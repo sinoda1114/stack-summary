@@ -48,6 +48,7 @@ const HORIZONTAL_MIN_WIDTH = 560;
 const LABEL_HEIGHT = 16;
 
 type Point = { x: number; y: number };
+type Box = { x: number; y: number; width: number; height: number };
 type Axis = "x" | "y";
 
 export function layoutRelations(
@@ -376,7 +377,7 @@ function routeEdges(
   containerWidth: number,
 ): PlacedEdge[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const routed: PlacedEdge[] = [];
+  const pending: { edge: RelationEdge; points: Point[] }[] = [];
   for (const edge of edges) {
     const from = byId.get(edge.fromId);
     const to = byId.get(edge.toId);
@@ -385,13 +386,19 @@ function routeEdges(
     }
     const start = borderPoint(from, center(to));
     const end = borderPoint(to, center(from));
-    const points = openPath(from, to, start, end, nodes, axis);
-    const label = labelPoint(points, edge.kind, nodes, containerWidth);
+    pending.push({ edge, points: openPath(from, to, start, end, nodes, axis) });
+  }
+  const taken: Box[] = [];
+  const routed: PlacedEdge[] = [];
+  for (const item of pending) {
+    const foreign = pending.filter((other) => other !== item).map((other) => other.points);
+    const label = labelPoint(item.points, item.edge.kind, nodes, containerWidth, taken, foreign);
+    taken.push(labelBox(label, item.edge.kind));
     routed.push({
-      fromId: edge.fromId,
-      toId: edge.toId,
-      kind: edge.kind,
-      points,
+      fromId: item.edge.fromId,
+      toId: item.edge.toId,
+      kind: item.edge.kind,
+      points: item.points,
       labelX: label.x,
       labelY: label.y,
     });
@@ -535,53 +542,100 @@ function labelPoint(
   kind: RelationKind,
   nodes: PlacedNode[],
   containerWidth: number,
+  taken: Box[],
+  foreign: Point[][],
 ): Point {
   const half = (kind.length * 7) / 2;
   const clampX = (point: Point): Point => ({
     x: Math.min(Math.max(point.x, MARGIN + half), Math.max(MARGIN + half, containerWidth - MARGIN - half)),
     y: point.y,
   });
-  const middles: Point[] = [];
+  const segments: { from: Point; to: Point; length: number }[] = [];
   for (let index = 1; index < points.length; index += 1) {
     const from = points[index - 1];
     const to = points[index];
     if (from === undefined || to === undefined) {
       continue;
     }
-    middles.push({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    if (length < 8) {
+      continue;
+    }
+    segments.push({ from, to, length });
   }
-  const offsets = [0, 28, -28, 48, -48];
-  for (const middle of middles) {
-    for (const offset of offsets) {
-      const candidate = clampX({ x: middle.x, y: middle.y + offset });
-      if (labelFits(candidate, kind, nodes)) {
+  segments.sort((left, right) => right.length - left.length);
+  for (const clearOfEdges of [true, false]) {
+    for (const segment of segments) {
+      const count = Math.max(2, Math.floor(segment.length / 8));
+      const spots = [0.5];
+      for (let step = 1; step < count; step += 1) {
+        spots.push(step / count);
+      }
+      for (const t of spots) {
+        const raw = {
+          x: segment.from.x + (segment.to.x - segment.from.x) * t,
+          y: segment.from.y + (segment.to.y - segment.from.y) * t,
+        };
+        const candidate = clampX(raw);
+        if (Math.hypot(candidate.x - raw.x, candidate.y - raw.y) > 8) {
+          continue;
+        }
+        if (!labelFits(candidate, kind, nodes, taken)) {
+          continue;
+        }
+        if (clearOfEdges && crossedBy(candidate, kind, foreign)) {
+          continue;
+        }
         return candidate;
       }
     }
   }
-  let bottom = MARGIN;
-  for (const node of nodes) {
-    bottom = Math.max(bottom, node.y + node.height);
+  const longest = segments[0];
+  if (longest !== undefined) {
+    return clampX({
+      x: (longest.from.x + longest.to.x) / 2,
+      y: (longest.from.y + longest.to.y) / 2,
+    });
   }
-  return clampX({ x: MARGIN + half, y: bottom + NODE_GAP + LABEL_HEIGHT / 2 });
+  return clampX(points[0] ?? { x: MARGIN + half, y: MARGIN + LABEL_HEIGHT / 2 });
 }
 
-function labelFits(point: Point, kind: RelationKind, nodes: PlacedNode[]): boolean {
-  const half = (kind.length * 7) / 2;
-  if (point.y - LABEL_HEIGHT / 2 < MARGIN || point.x - half < MARGIN) {
-    return false;
+function crossedBy(point: Point, kind: RelationKind, foreign: Point[][]): boolean {
+  const box = labelBox(point, kind);
+  for (const path of foreign) {
+    for (let index = 1; index < path.length; index += 1) {
+      const from = path[index - 1];
+      const to = path[index];
+      if (from === undefined || to === undefined) {
+        continue;
+      }
+      if (segmentHitsRect(from, to, box)) {
+        return true;
+      }
+    }
   }
-  return !labelHits(point, kind, nodes);
+  return false;
 }
 
-function labelHits(point: Point, kind: RelationKind, nodes: PlacedNode[]): boolean {
-  const box = {
-    x: point.x - (kind.length * 7) / 2,
+function labelBox(point: Point, kind: RelationKind): Box {
+  const width = kind.length * 7;
+  return {
+    x: point.x - width / 2,
     y: point.y - LABEL_HEIGHT / 2,
-    width: kind.length * 7,
+    width,
     height: LABEL_HEIGHT,
   };
-  return nodes.some((node) => rectsOverlap(box, node));
+}
+
+function labelFits(point: Point, kind: RelationKind, nodes: PlacedNode[], taken: Box[]): boolean {
+  const box = labelBox(point, kind);
+  if (box.y < MARGIN || box.x < MARGIN) {
+    return false;
+  }
+  if (nodes.some((node) => rectsOverlap(box, node))) {
+    return false;
+  }
+  return !taken.some((other) => rectsOverlap(box, other));
 }
 
 function pathHits(points: Point[], nodes: PlacedNode[], fromId: string, toId: string): boolean {
@@ -603,7 +657,7 @@ function pathHits(points: Point[], nodes: PlacedNode[], fromId: string, toId: st
   return false;
 }
 
-function segmentHitsRect(from: Point, to: Point, box: PlacedNode): boolean {
+function segmentHitsRect(from: Point, to: Point, box: Box): boolean {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const p = [-dx, dx, -dy, dy];

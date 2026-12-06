@@ -98,6 +98,66 @@ describe("関係の配置", () => {
     }
     expect(edgeHitsForeignNode(layout)).toBe(false);
     expect(labelHitsNode(layout)).toBe(false);
+    expect(labelsOverlap(layout)).toBe(false);
+    expect(labelLeavesOwnEdge(layout)).toBe(false);
+    expect(labelHitByOtherEdge(layout)).toBe(false);
+  });
+
+  it("幅297で迂回した矢印のラベルは自分の線に付き、別の矢印に乗らない", () => {
+    const layout = layoutRelations(
+      [
+        { id: "astro", name: "Astro" },
+        { id: "aws", name: "AWS SDK" },
+        { id: "workers", name: "Cloudflare Workers" },
+      ],
+      [
+        { fromId: "astro", toId: "aws", kind: "depends_on" },
+        { fromId: "astro", toId: "workers", kind: "runs_on" },
+      ],
+      297,
+    );
+    expect(labelsOverlap(layout)).toBe(false);
+    expect(labelLeavesOwnEdge(layout)).toBe(false);
+    expect(labelHitByOtherEdge(layout)).toBe(false);
+  });
+
+  it("幅900で近い矢印のラベルは重ならず、それぞれ自分の矢印に付く", () => {
+    const layout = layoutRelations(
+      [
+        { id: "astro", name: "Astro" },
+        { id: "bun", name: "Bun" },
+        { id: "d1", name: "D1" },
+        { id: "workers", name: "Cloudflare Workers" },
+      ],
+      [
+        { fromId: "astro", toId: "bun", kind: "depends_on" },
+        { fromId: "astro", toId: "d1", kind: "runs_on" },
+        { fromId: "workers", toId: "d1", kind: "related" },
+      ],
+      900,
+    );
+    expect(labelsOverlap(layout)).toBe(false);
+    expect(labelLeavesOwnEdge(layout)).toBe(false);
+    expect(labelHitByOtherEdge(layout)).toBe(false);
+  });
+
+  it("幅640で同じ技術から出るラベルは重ならず、自分の矢印に付く", () => {
+    const layout = layoutRelations(
+      [
+        { id: "d1", name: "D1" },
+        { id: "bun", name: "Bun" },
+        { id: "zod", name: "Zod" },
+        { id: "turso", name: "Turso" },
+      ],
+      [
+        { fromId: "d1", toId: "bun", kind: "runs_on" },
+        { fromId: "d1", toId: "zod", kind: "related" },
+        { fromId: "d1", toId: "turso", kind: "depends_on" },
+      ],
+      640,
+    );
+    expect(labelsOverlap(layout)).toBe(false);
+    expect(labelLeavesOwnEdge(layout)).toBe(false);
   });
 
   it("段を飛ばす矢印は途中のノードに乗らない", () => {
@@ -255,6 +315,114 @@ function edgeHitsForeignNode(layout: RelationLayout): boolean {
             return true;
           }
         }
+      }
+    }
+  }
+  return false;
+}
+
+function labelLeavesOwnEdge(layout: RelationLayout): boolean {
+  return layout.edges.some(
+    (edge) => distanceToPolyline({ x: edge.labelX, y: edge.labelY }, edge.points) > 12,
+  );
+}
+
+function labelHitByOtherEdge(layout: RelationLayout): boolean {
+  for (const edge of layout.edges) {
+    const box = {
+      x: edge.labelX - (edge.kind.length * 7) / 2,
+      y: edge.labelY - 8,
+      width: edge.kind.length * 7,
+      height: 16,
+    };
+    for (const other of layout.edges) {
+      if (other === edge) {
+        continue;
+      }
+      if (polylineHitsBox(other.points, box)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function distanceToPolyline(
+  point: { x: number; y: number },
+  points: { x: number; y: number }[],
+): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (let index = 1; index < points.length; index += 1) {
+    const from = points[index - 1];
+    const to = points[index];
+    if (from === undefined || to === undefined) {
+      continue;
+    }
+    best = Math.min(best, distanceToSegment(point, from, to));
+  }
+  return best;
+}
+
+function distanceToSegment(
+  point: { x: number; y: number },
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): number {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = dx * dx + dy * dy;
+  if (length === 0) {
+    return Math.hypot(point.x - from.x, point.y - from.y);
+  }
+  const ratio = ((point.x - from.x) * dx + (point.y - from.y) * dy) / length;
+  const t = Math.min(1, Math.max(0, ratio));
+  return Math.hypot(point.x - (from.x + dx * t), point.y - (from.y + dy * t));
+}
+
+function polylineHitsBox(
+  points: { x: number; y: number }[],
+  box: { x: number; y: number; width: number; height: number },
+): boolean {
+  for (let index = 1; index < points.length; index += 1) {
+    const from = points[index - 1];
+    const to = points[index];
+    if (from === undefined || to === undefined) {
+      continue;
+    }
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    const steps = Math.max(2, Math.ceil(length / 4));
+    for (let step = 0; step <= steps; step += 1) {
+      const t = step / steps;
+      const x = from.x + (to.x - from.x) * t;
+      const y = from.y + (to.y - from.y) * t;
+      const inside = x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+      if (inside) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function labelsOverlap(layout: RelationLayout): boolean {
+  const boxes = layout.edges.map((edge) => ({
+    x: edge.labelX - (edge.kind.length * 7) / 2,
+    y: edge.labelY - 8,
+    width: edge.kind.length * 7,
+    height: 16,
+  }));
+  for (const left of boxes) {
+    for (const right of boxes) {
+      if (left === right) {
+        continue;
+      }
+      const hits =
+        left.x < right.x + right.width &&
+        right.x < left.x + left.width &&
+        left.y < right.y + right.height &&
+        right.y < left.y + left.height;
+      if (hits) {
+        return true;
       }
     }
   }
