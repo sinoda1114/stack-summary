@@ -205,6 +205,30 @@ body:has(.sidebar-drawer) {
   padding: 20px 22px 22px;
 }
 
+.relation-map {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.relation-map svg {
+  display: block;
+  color: var(--mantine-color-text);
+}
+
+.relation-map a {
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.relation-map a:focus-visible {
+  outline: none;
+}
+
+.relation-map a:focus-visible rect {
+  stroke: var(--mantine-color-accent-6);
+  stroke-width: 2;
+}
+
 .record-list {
   background: var(--mantine-color-white);
   border: 1px solid var(--mantine-color-default-border);

@@ -1,7 +1,8 @@
 import { Stack, Text, Title } from "@mantine/core";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { RelationKind } from "../../shared/relations";
+import { layoutRelations } from "../relation-layout";
 import { requestJson } from "../api";
 
 type RelationGraph = {
@@ -9,8 +10,7 @@ type RelationGraph = {
   edges: { fromId: string; toId: string; kind: RelationKind }[];
 };
 
-const COLUMN_WIDTH = 180;
-const ROW_HEIGHT = 88;
+const FALLBACK_WIDTH = 640;
 
 export function RelationsPage() {
   const [graph, setGraph] = useState<RelationGraph | null>(null);
@@ -57,105 +57,108 @@ function RelationBody(props: { graph: RelationGraph | null; loadError: string | 
 }
 
 function RelationMap(props: { graph: RelationGraph }) {
-  const columns = Math.max(1, Math.ceil(Math.sqrt(props.graph.nodes.length)));
-  const rows = Math.ceil(props.graph.nodes.length / columns);
-  const width = columns * COLUMN_WIDTH;
-  const height = rows * ROW_HEIGHT;
-  const points = new Map(
-    props.graph.nodes.map((node, index) => {
-      const column = index % columns;
-      const row = Math.floor(index / columns);
-      return [
-        node.id,
-        {
-          x: column * COLUMN_WIDTH + COLUMN_WIDTH / 2,
-          y: row * ROW_HEIGHT + ROW_HEIGHT / 2,
-        },
-      ];
-    }),
-  );
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(FALLBACK_WIDTH);
+
+  useLayoutEffect(() => {
+    const element = boxRef.current;
+    if (element === null) {
+      return;
+    }
+    const apply = () => {
+      const next = element.clientWidth;
+      if (next > 0) {
+        setWidth(next);
+      }
+    };
+    apply();
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(apply);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  const layout = layoutRelations(props.graph.nodes, props.graph.edges, width);
 
   return (
     <div className="section-card">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label="技術の関係"
-        style={{ display: "block", width: "100%", height: "auto" }}
-      >
-        <defs>
-          <marker
-            id="relation-arrow"
-            markerWidth="8"
-            markerHeight="8"
-            refX="8"
-            refY="4"
-            orient="auto"
-          >
-            <path d="M0,0 L8,4 L0,8 Z" fill="currentColor" />
-          </marker>
-        </defs>
-        {props.graph.edges.map((edge) => {
-          const from = points.get(edge.fromId);
-          const to = points.get(edge.toId);
-          if (from === undefined || to === undefined) {
-            return null;
-          }
-          const end = stopBefore(from, to, 36);
-          const labelX = (from.x + end.x) / 2;
-          const labelY = (from.y + end.y) / 2 - 8;
-          return (
-            <g key={`${edge.fromId}:${edge.toId}`}>
-              <line
-                x1={from.x}
-                y1={from.y}
-                x2={end.x}
-                y2={end.y}
-                stroke="currentColor"
-                strokeWidth="1"
-                markerEnd="url(#relation-arrow)"
-              />
-              <text x={labelX} y={labelY} textAnchor="middle" fontSize="12">
-                {edge.kind}
-              </text>
-            </g>
-          );
-        })}
-        {props.graph.nodes.map((node) => {
-          const point = points.get(node.id);
-          if (point === undefined) {
-            return null;
-          }
-          return (
+      <div className="relation-map" ref={boxRef}>
+        <svg
+          width={layout.width}
+          height={layout.height}
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          role="group"
+          aria-label="技術の関係"
+        >
+          <defs>
+            <marker
+              id="relation-arrow"
+              markerWidth="8"
+              markerHeight="8"
+              refX="8"
+              refY="4"
+              orient="auto"
+            >
+              <path d="M0,0 L8,4 L0,8 Z" fill="currentColor" />
+            </marker>
+          </defs>
+          {layout.edges.map((edge) => (
+            <line
+              key={`${edge.fromId}:${edge.toId}:${edge.kind}:line`}
+              x1={edge.x1}
+              y1={edge.y1}
+              x2={edge.x2}
+              y2={edge.y2}
+              stroke="currentColor"
+              strokeWidth="1"
+              markerEnd="url(#relation-arrow)"
+            />
+          ))}
+          {layout.nodes.map((node) => (
             <Link key={node.id} to={`/techs/${node.id}`}>
+              <rect
+                x={node.x}
+                y={node.y}
+                width={node.width}
+                height={node.height}
+                rx={node.height / 2}
+                fill="var(--mantine-color-white)"
+                stroke="var(--mantine-color-default-border)"
+              />
               <text
-                x={point.x}
-                y={point.y}
+                x={node.x + node.width / 2}
+                y={node.y + node.height / 2}
                 textAnchor="middle"
                 dominantBaseline="middle"
                 fontSize="14"
+                fill="var(--mantine-color-accent-6)"
               >
                 {node.name}
               </text>
             </Link>
-          );
-        })}
-      </svg>
+          ))}
+          {layout.edges.map((edge) => (
+            <text
+              key={`${edge.fromId}:${edge.toId}:${edge.kind}`}
+              x={edge.labelX}
+              y={edge.labelY}
+              textAnchor="middle"
+              dominantBaseline="middle"
+              fontSize="12"
+              fill="currentColor"
+              stroke="var(--mantine-color-white)"
+              strokeWidth="3"
+              paintOrder="stroke"
+            >
+              {edge.kind}
+            </text>
+          ))}
+        </svg>
+      </div>
     </div>
   );
-}
-
-function stopBefore(
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-  gap: number,
-): { x: number; y: number } {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const length = Math.hypot(dx, dy);
-  if (length <= gap) {
-    return to;
-  }
-  const scale = (length - gap) / length;
-  return { x: from.x + dx * scale, y: from.y + dy * scale };
 }
