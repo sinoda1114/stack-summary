@@ -577,25 +577,25 @@ function labelPoint(
           y: segment.from.y + (segment.to.y - segment.from.y) * t,
         };
         const candidate = clampX(raw);
-        if (Math.hypot(candidate.x - raw.x, candidate.y - raw.y) > 8) {
+        const spot = Math.hypot(candidate.x - raw.x, candidate.y - raw.y) > 8 ? raw : candidate;
+        if (!labelFits(spot, kind, nodes, taken)) {
           continue;
         }
-        if (!labelFits(candidate, kind, nodes, taken)) {
+        if (clearOfEdges && crossedBy(spot, kind, foreign)) {
           continue;
         }
-        if (clearOfEdges && crossedBy(candidate, kind, foreign)) {
-          continue;
-        }
-        return candidate;
+        return spot;
       }
     }
   }
   const longest = segments[0];
   if (longest !== undefined) {
-    return clampX({
+    const raw = {
       x: (longest.from.x + longest.to.x) / 2,
       y: (longest.from.y + longest.to.y) / 2,
-    });
+    };
+    const candidate = clampX(raw);
+    return Math.hypot(candidate.x - raw.x, candidate.y - raw.y) > 8 ? raw : candidate;
   }
   return clampX(points[0] ?? { x: MARGIN + half, y: MARGIN + LABEL_HEIGHT / 2 });
 }

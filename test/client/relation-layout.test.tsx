@@ -103,6 +103,24 @@ describe("関係の配置", () => {
     expect(labelHitByOtherEdge(layout)).toBe(false);
   });
 
+  it("幅240で枠の外に出た迂回のラベルは、矢印に付きノードに乗らない", () => {
+    const layout = layoutRelations(
+      [
+        { id: "workers", name: "Cloudflare Workers" },
+        { id: "query", name: "TanStack Query" },
+        { id: "objects", name: "Durable Objects" },
+      ],
+      [
+        { fromId: "workers", toId: "query", kind: "runs_on" },
+        { fromId: "query", toId: "objects", kind: "related" },
+        { fromId: "workers", toId: "objects", kind: "depends_on" },
+      ],
+      240,
+    );
+    expect(labelLeavesOwnEdge(layout)).toBe(false);
+    expect(labelHitsNode(layout)).toBe(false);
+  });
+
   it("幅297で迂回した矢印のラベルは自分の線に付き、別の矢印に乗らない", () => {
     const layout = layoutRelations(
       [
