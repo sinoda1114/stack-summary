@@ -107,12 +107,10 @@ function RelationMap(props: { graph: RelationGraph }) {
             </marker>
           </defs>
           {layout.edges.map((edge) => (
-            <line
+            <polyline
               key={`${edge.fromId}:${edge.toId}:${edge.kind}:line`}
-              x1={edge.x1}
-              y1={edge.y1}
-              x2={edge.x2}
-              y2={edge.y2}
+              points={edge.points.map((point) => `${point.x},${point.y}`).join(" ")}
+              fill="none"
               stroke="currentColor"
               strokeWidth="1"
               markerEnd="url(#relation-arrow)"

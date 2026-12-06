@@ -52,6 +52,7 @@ describe("関係の配置", () => {
     }
     expectNoOverlap(layout.nodes);
     expect(edgeHitsForeignNode(layout)).toBe(false);
+    expect(labelHitsNode(layout)).toBe(false);
   });
 
   it("段が続く関係も狭い幅では下へ、広い幅では右へ進む", () => {
@@ -74,6 +75,50 @@ describe("関係の配置", () => {
     expectForward(wide, links, "x");
   });
 
+  it("3件が同じ技術へ向かっても、線とラベルは他のノードに乗らない", () => {
+    const layout = layoutRelations(
+      [
+        { id: "astro", name: "Astro" },
+        { id: "next", name: "Next.js" },
+        { id: "remix", name: "Remix" },
+        { id: "react", name: "React" },
+      ],
+      [
+        { fromId: "astro", toId: "react", kind: "depends_on" },
+        { fromId: "next", toId: "react", kind: "depends_on" },
+        { fromId: "remix", toId: "react", kind: "depends_on" },
+      ],
+      320,
+    );
+    expect(layout.width).toBeLessThanOrEqual(320);
+    const react = placed(layout, "react");
+    for (const id of ["astro", "next", "remix"]) {
+      const source = placed(layout, id);
+      expect(react.y).toBeGreaterThan(source.y + source.height);
+    }
+    expect(edgeHitsForeignNode(layout)).toBe(false);
+    expect(labelHitsNode(layout)).toBe(false);
+  });
+
+  it("段を飛ばす矢印は途中のノードに乗らない", () => {
+    const layout = layoutRelations(
+      [
+        { id: "hono", name: "Hono" },
+        { id: "react", name: "React" },
+        { id: "workers", name: "Cloudflare Workers" },
+      ],
+      [
+        { fromId: "hono", toId: "react", kind: "depends_on" },
+        { fromId: "react", toId: "workers", kind: "runs_on" },
+        { fromId: "hono", toId: "workers", kind: "related" },
+      ],
+      900,
+    );
+    expect(layout.width).toBeLessThanOrEqual(900);
+    expect(edgeHitsForeignNode(layout)).toBe(false);
+    expect(labelHitsNode(layout)).toBe(false);
+  });
+
   it("同じ技術から複数の矢印が出ても、他のノードを横切らない", () => {
     const layout = layoutRelations(
       [
@@ -93,6 +138,53 @@ describe("関係の配置", () => {
     expect(placed(layout, "react").y).toBeGreaterThan(hono.y + hono.height);
     expectNoOverlap(layout.nodes);
     expect(edgeHitsForeignNode(layout)).toBe(false);
+  });
+
+  it("共有の先より手前にある技術は、その先より上に置く", () => {
+    const layout = layoutRelations(
+      [
+        { id: "hono", name: "Hono" },
+        { id: "workers", name: "Workers" },
+        { id: "cf", name: "Cloudflare" },
+        { id: "next", name: "Next.js" },
+      ],
+      [
+        { fromId: "hono", toId: "workers", kind: "runs_on" },
+        { fromId: "workers", toId: "cf", kind: "depends_on" },
+        { fromId: "next", toId: "cf", kind: "related" },
+      ],
+      320,
+    );
+    expect(layout.width).toBeLessThanOrEqual(320);
+    const hono = placed(layout, "hono");
+    const workers = placed(layout, "workers");
+    const cloudflare = placed(layout, "cf");
+    expect(workers.y).toBeGreaterThan(hono.y + hono.height);
+    expect(cloudflare.y).toBeGreaterThan(workers.y + workers.height);
+    expect(cloudflare.y).toBeGreaterThan(placed(layout, "next").y + placed(layout, "next").height);
+    expect(edgeHitsForeignNode(layout)).toBe(false);
+    expect(labelHitsNode(layout)).toBe(false);
+  });
+
+  it("同じ段をつなぐ矢印は隣のノードに乗らない", () => {
+    const layout = layoutRelations(
+      [
+        { id: "zod", name: "Zod" },
+        { id: "kv", name: "KV" },
+        { id: "r2", name: "R2" },
+        { id: "durable", name: "Durable Objects" },
+      ],
+      [
+        { fromId: "zod", toId: "durable", kind: "depends_on" },
+        { fromId: "kv", toId: "durable", kind: "depends_on" },
+        { fromId: "r2", toId: "durable", kind: "depends_on" },
+        { fromId: "zod", toId: "kv", kind: "related" },
+      ],
+      320,
+    );
+    expect(layout.width).toBeLessThanOrEqual(320);
+    expect(edgeHitsForeignNode(layout)).toBe(false);
+    expect(labelHitsNode(layout)).toBe(false);
   });
 
   it("循環しても両方のノードと矢印を幅の中に置く", () => {
@@ -140,31 +232,52 @@ function expectForward(
 
 function edgeHitsForeignNode(layout: RelationLayout): boolean {
   for (const edge of layout.edges) {
-    for (const node of layout.nodes) {
-      if (node.id === edge.fromId || node.id === edge.toId) {
+    for (let index = 1; index < edge.points.length; index += 1) {
+      const from = edge.points[index - 1];
+      const to = edge.points[index];
+      if (from === undefined || to === undefined) {
         continue;
       }
-      if (segmentHitsBox(edge, node)) {
-        return true;
+      for (let step = 1; step < 24; step += 1) {
+        const t = step / 24;
+        const x = from.x + (to.x - from.x) * t;
+        const y = from.y + (to.y - from.y) * t;
+        for (const node of layout.nodes) {
+          if (node.id === edge.fromId || node.id === edge.toId) {
+            continue;
+          }
+          const inside =
+            x >= node.x &&
+            x <= node.x + node.width &&
+            y >= node.y &&
+            y <= node.y + node.height;
+          if (inside) {
+            return true;
+          }
+        }
       }
     }
   }
   return false;
 }
 
-function segmentHitsBox(
-  edge: { x1: number; y1: number; x2: number; y2: number },
-  box: PlacedNode,
-): boolean {
-  const steps = 12;
-  for (let step = 1; step < steps; step += 1) {
-    const t = step / steps;
-    const x = edge.x1 + (edge.x2 - edge.x1) * t;
-    const y = edge.y1 + (edge.y2 - edge.y1) * t;
-    const inside =
-      x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height;
-    if (inside) {
-      return true;
+function labelHitsNode(layout: RelationLayout): boolean {
+  for (const edge of layout.edges) {
+    const box = {
+      x: edge.labelX - (edge.kind.length * 7) / 2,
+      y: edge.labelY - 8,
+      width: edge.kind.length * 7,
+      height: 16,
+    };
+    for (const node of layout.nodes) {
+      const hits =
+        box.x < node.x + node.width &&
+        node.x < box.x + box.width &&
+        box.y < node.y + node.height &&
+        node.y < box.y + box.height;
+      if (hits) {
+        return true;
+      }
     }
   }
   return false;

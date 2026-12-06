@@ -215,6 +215,10 @@ body:has(.sidebar-drawer) {
   color: var(--mantine-color-text);
 }
 
+.relation-map svg > text {
+  pointer-events: none;
+}
+
 .relation-map a {
   cursor: pointer;
   text-decoration: none;
