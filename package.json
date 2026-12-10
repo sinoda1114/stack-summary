@@ -14,7 +14,7 @@
     "node": "^22.13.0 || >=24.0.0"
   },
   "dependencies": {
-    "@google/genai": "2.28.0",
+    "@google/genai": "2.29.1",
     "@mantine/core": "9.7.1",
     "@mantine/hooks": "9.7.1",
     "hono": "4.13.13",
