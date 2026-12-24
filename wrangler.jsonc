@@ -32,6 +32,7 @@
     }
   ],
   "assets": {
+    // テスト用の未ビルド殻。vite build 後の deploy は dist/client を使う。
     "directory": "./client-shell",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",

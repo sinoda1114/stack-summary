@@ -162,7 +162,7 @@ line-send と共通の部分（Hono、React、Mantine、Vite、テスト）は�
 | 9 | メモ検索・言及の格上げ・書き出し | 書き出しから全データが読める | FR-11, FR-44, FR-50 |
 | 10 | スマホ閲覧と PWA、本番デプロイ | 375px で全体図を見られる。`OWNER_EMAIL` があるとき未認証の `/api` が拒否される。main マージで自動デプロイされる | NFR-10, NFR-12, AC-10 |
 
-各段階は feature ブランチと PR で進める。段階 1 の CI は、push と pull_request でテストが走ることである。自動デプロイの workflow は段階 10 で足す。段階 1 の CI はその入口になる。
+各段階は feature ブランチと PR で進める。段階 1 の CI は、push と pull_request でテストが走ることである。自動デプロイの workflow は段階 10 で足す。その workflow は `vite build` のあと deploy する。`wrangler deploy` だけだと `client-shell` が載る。段階 1 の CI はその入口になる。
 
 段階 1 で置くファイルは次のとおり。
 
