@@ -172,7 +172,7 @@ line-send と共通の部分（Hono、React、Mantine、Vite、テスト）は�
 - `test/worker/access-auth.test.ts`
 - `wrangler types` が書く `worker-configuration.d.ts`
 
-`ci.yml` は `sinoda1114/ci-standard` の Node CI を呼ぶ。Dependabot は npm と github-actions を週次で見る。`wrangler.jsonc` は `workers_dev = false`、`preview_urls = false` とする。D1 バインディング、Gemini、画面、`origin-check.ts` は段階 1 に含めない。
+`ci.yml` は `sinoda1114/ci-standard` の Node CI を呼ぶ。Dependabot は npm と github-actions を週次で見る。`wrangler.jsonc` は `workers_dev = true`、`preview_urls = false` とする。公開先は workers.dev である。D1 バインディング、Gemini、画面、`origin-check.ts` は段階 1 に含めない。
 
 段階 2 で置くファイルは次のとおり。
 
