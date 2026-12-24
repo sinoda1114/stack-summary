@@ -4,8 +4,13 @@ import {
   type StructuredGenerator,
 } from "./model-output";
 
-// 仮。llama-3.3 の既定 max_tokens は 256。分割結果はこれを超えうる。実測前の置き値。
+// 仮。llama-3.3 の既定 max_tokens は 256。分割以外の生成向け。実測前の置き値。
 export const WORKERS_AI_MAX_TOKENS = 8192;
+
+// 仮。50000 字の分割は本文を JSON に戻すので 8192 では足りない。
+// 1 文字を 1 トークンと置くと約 5 万トークン。65536 なら scout の 131000 文脈にも、
+// 50000 字入力と足して収まる想定。実測前の置き値。
+export const WORKERS_AI_SPLIT_MAX_TOKENS = 65536;
 
 const JSON_MODE_FAILED = "JSON Mode couldn't be met";
 

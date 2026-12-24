@@ -21,7 +21,11 @@ import {
   reprocessImport,
   type ImportWorkflowClient,
 } from "../../src/worker/routes/imports";
-import { IMPORT_STEP_RETRY } from "../../src/worker/workflows/import-steps";
+import {
+  IMPORT_STEP_RETRY,
+  extractSavedMemo,
+  splitImport,
+} from "../../src/worker/workflows/import-steps";
 import {
   executeImport,
   type ImportStepRunner,
@@ -467,6 +471,29 @@ describe("取り込み", () => {
       "test-model-light",
     ]);
   });
+
+  it("分割は splitGenerator、抽出は generator を使う", async () => {
+    const importId = await queue("Hono がよい");
+    const split = scripted([splitBody("Hono がよい", 0)]);
+    const extract = scripted([extractBody("Hono", "subject", [], "Cloudflare")]);
+    const splitOnly = runner(extract.generator);
+    splitOnly.splitGenerator = split.generator;
+
+    await expect(splitImport(splitOnly, importId)).resolves.toMatchObject({
+      skippedCount: 0,
+    });
+    expect(split.requests).toHaveLength(1);
+    expect(extract.requests).toHaveLength(0);
+
+    await extractSavedMemo(splitOnly, {
+      id: "memo-1",
+      title: "題",
+      body: "Hono がよい",
+      urls: [],
+    });
+    expect(extract.requests).toHaveLength(1);
+    expect(split.requests).toHaveLength(1);
+  });
 });
 
 function runner(
@@ -481,6 +508,7 @@ function runner(
   return {
     db: env.DB,
     generator,
+    splitGenerator: generator,
     modelLight: "test-model-light",
     modelHeavy: "test-model-heavy",
     now: NOW,

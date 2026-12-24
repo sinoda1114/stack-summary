@@ -7,7 +7,11 @@ import { clefBinding, clefDecider } from "../ai/clef";
 import { clefClassifier } from "../ai/clef-classifier";
 import { clefRelationJudge } from "../ai/relation-judge";
 import { nearTechMatcher } from "../ai/clef-name-match";
-import { workersAiBinding, workersAiGenerator } from "../ai/workers-ai";
+import {
+  WORKERS_AI_SPLIT_MAX_TOKENS,
+  workersAiBinding,
+  workersAiGenerator,
+} from "../ai/workers-ai";
 import { readGeminiRuntime } from "../env";
 import { executeImport, type ImportStepRunner } from "./import-run";
 
@@ -31,6 +35,9 @@ export class ImportWorkflow extends WorkflowEntrypoint<Env, ImportWorkflowParams
       {
         db: this.env.DB,
         generator: workersAiGenerator(workersAiBinding(this.env.AI)),
+        splitGenerator: workersAiGenerator(workersAiBinding(this.env.AI), {
+          maxTokens: WORKERS_AI_SPLIT_MAX_TOKENS,
+        }),
         modelLight: runtime.modelLight,
         modelHeavy: runtime.modelHeavy,
         now: new Date().toISOString(),

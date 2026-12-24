@@ -43,6 +43,7 @@ export const IMPORT_STEP_RETRY = {
 export type ImportRunner = {
   db: D1Database;
   generator: StructuredGenerator;
+  splitGenerator: StructuredGenerator;
   modelLight: string;
   modelHeavy: string;
   now: string;
@@ -67,7 +68,7 @@ export async function splitImport(
   importId: string,
 ): Promise<SplitMemoOutput> {
   const row = await requireImport(runner.db, importId);
-  return splitMemos(runner.generator, {
+  return splitMemos(runner.splitGenerator, {
     // 原文からメモの題、本文、日付を作るので、重いモデルを使う。
     model: runner.modelHeavy,
     text: row.rawText,

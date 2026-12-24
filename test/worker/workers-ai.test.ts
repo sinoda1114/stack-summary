@@ -5,8 +5,10 @@ import {
   generateValidated,
   type StructuredGenerateRequest,
 } from "../../src/worker/ai/model-output";
+import { splitMemos } from "../../src/worker/ai/split-memos";
 import {
   WORKERS_AI_MAX_TOKENS,
+  WORKERS_AI_SPLIT_MAX_TOKENS,
   jsonTextFromWorkersAi,
   workersAiGenerator,
   type WorkersAiBinding,
@@ -117,6 +119,57 @@ describe("Workers AI 生成器", () => {
     });
     await expect(generator.generate(request)).rejects.toThrow("network");
   });
+
+  it("50000 字の分割 JSON は出力上限で切れず、再試行も同じ上限を使う", async () => {
+    const text = "あ".repeat(50000);
+    const output = {
+      memos: [
+        {
+          title: "長いメモ",
+          body: text,
+          memoDate: null,
+          urls: [] as string[],
+        },
+      ],
+      skippedCount: 0,
+    };
+    const json = JSON.stringify(output);
+    // 実測前の下限。1 文字を 1 トークンと置くと、8192 ではこの JSON が入らない。
+    expect(json.length).toBeGreaterThan(WORKERS_AI_MAX_TOKENS);
+
+    const binding = truncatingBinding(json);
+    const split = await splitMemos(
+      workersAiGenerator(binding, { maxTokens: WORKERS_AI_SPLIT_MAX_TOKENS }),
+      {
+        model: "test-model-heavy",
+        text,
+      },
+    );
+    expect(split).toEqual(output);
+    expect(binding.calls).toHaveLength(1);
+    expect(binding.calls[0]?.input.max_tokens).toBe(WORKERS_AI_SPLIT_MAX_TOKENS);
+    expect(WORKERS_AI_SPLIT_MAX_TOKENS).toBeGreaterThanOrEqual(json.length);
+
+    const retryBinding = truncatingBinding(json, { failFirst: true });
+    await expect(
+      splitMemos(
+        workersAiGenerator(retryBinding, {
+          maxTokens: WORKERS_AI_SPLIT_MAX_TOKENS,
+        }),
+        {
+          model: "test-model-heavy",
+          text,
+        },
+      ),
+    ).resolves.toEqual(output);
+    expect(retryBinding.calls).toHaveLength(2);
+    expect(retryBinding.calls[0]?.input.max_tokens).toBe(
+      retryBinding.calls[1]?.input.max_tokens,
+    );
+    expect(retryBinding.calls[1]?.input.max_tokens).toBeGreaterThanOrEqual(
+      json.length,
+    );
+  });
 });
 
 describe("Workers AI の戻り", () => {
@@ -132,6 +185,32 @@ describe("Workers AI の戻り", () => {
     );
   });
 });
+
+function truncatingBinding(
+  json: string,
+  options?: { failFirst?: boolean },
+): WorkersAiBinding & {
+  calls: { model: string; input: Record<string, unknown> }[];
+} {
+  const calls: { model: string; input: Record<string, unknown> }[] = [];
+  return {
+    calls,
+    run: vi.fn(async (model: string, input: Record<string, unknown>) => {
+      calls.push({ model, input });
+      if (options?.failFirst === true && calls.length === 1) {
+        return { response: "JSON Mode couldn't be met" };
+      }
+      const maxTokens = input.max_tokens;
+      if (typeof maxTokens !== "number") {
+        throw new Error("max_tokens がありません");
+      }
+      if (json.length > maxTokens) {
+        return { response: json.slice(0, maxTokens) };
+      }
+      return { response: json };
+    }),
+  };
+}
 
 function fakeBinding(responses: readonly unknown[]): WorkersAiBinding & {
   calls: { model: string; input: Record<string, unknown> }[];
