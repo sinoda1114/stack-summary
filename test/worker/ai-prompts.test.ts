@@ -8,7 +8,6 @@ import { extractTechs } from "../../src/worker/ai/extract-techs";
 import { classifyTech, geminiClassifier } from "../../src/worker/ai/gemini-classifier";
 import {
   InvalidModelOutput,
-  geminiResponseSchema,
   generateValidated,
   type StructuredGenerateRequest,
   type StructuredGenerator,
@@ -358,13 +357,14 @@ describe("Gemini の指示とモック", () => {
     });
     expect(generator.requests[0]?.system).toContain("existing");
     expect(generator.requests[0]?.system).toBe(classifySystemPrompt);
-    const classifyJson = JSON.stringify(geminiResponseSchema(classifySchema));
+    const classifyJson = JSON.stringify(classifySchema.toJSONSchema());
     expect(classifyJson).toContain('"existing"');
     expect(classifyJson).toContain('"new"');
-    expect(classifyJson).not.toContain('"const"');
-    const splitJson = JSON.stringify(geminiResponseSchema(splitMemoSchema));
-    expect(splitJson).toContain('"format":"date"');
-    expect(splitJson).not.toContain("pattern");
+    const splitJson = JSON.stringify(splitMemoSchema.toJSONSchema());
+    expect(splitJson).toContain("pattern");
+    expect(generator.requests[0]?.responseJsonSchema).toEqual(
+      classifySchema.toJSONSchema(),
+    );
     expect(generator.requests[0]?.contents).toContain("provisionalGuidance");
     expect(provisionalCategoryGuidance).toHaveLength(9);
   });
@@ -377,7 +377,6 @@ describe("仮の取り込み上限", () => {
     expect(importTextProblem("a".repeat(50001), 50000)).toBe("too_long");
     expect(
       readGeminiRuntime({
-        GEMINI_API_KEY: "key",
         GEMINI_MODEL_LIGHT: " ",
         GEMINI_MODEL_HEAVY: "heavy-model",
         IMPORT_MAX_CHARS: "50000",
@@ -385,7 +384,6 @@ describe("仮の取り込み上限", () => {
     ).toBeNull();
     expect(
       readGeminiRuntime({
-        GEMINI_API_KEY: "key",
         GEMINI_MODEL_LIGHT: "light-model",
         GEMINI_MODEL_HEAVY: " ",
         IMPORT_MAX_CHARS: "50000",
@@ -393,13 +391,11 @@ describe("仮の取り込み上限", () => {
     ).toBeNull();
     expect(
       readGeminiRuntime({
-        GEMINI_API_KEY: "key",
         GEMINI_MODEL_LIGHT: "light-model",
         GEMINI_MODEL_HEAVY: "heavy-model",
         IMPORT_MAX_CHARS: "50000",
       }),
     ).toEqual({
-      apiKey: "key",
       modelLight: "light-model",
       modelHeavy: "heavy-model",
       importMaxChars: 50000,

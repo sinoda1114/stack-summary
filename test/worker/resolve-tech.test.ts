@@ -841,6 +841,11 @@ function annotationRunner(techId: string): ImportRunner {
         throw new Error("呼ばない");
       },
     },
+    splitGenerator: {
+      async generate() {
+        throw new Error("呼ばない");
+      },
+    },
     modelLight: "test-model-light",
     modelHeavy: "test-model-heavy",
     now: NOW,

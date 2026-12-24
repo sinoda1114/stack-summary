@@ -4,7 +4,6 @@ import {
   type ClassifierInput,
 } from "./classifier";
 import {
-  geminiResponseSchema,
   generateValidated,
   type StructuredGenerator,
 } from "./model-output";
@@ -31,7 +30,6 @@ export function geminiClassifier(
           model,
           system: classifySystemPrompt,
           contents: classifyContents(input),
-          responseJsonSchema: geminiResponseSchema(classifySchema),
         },
         classifySchema,
       );

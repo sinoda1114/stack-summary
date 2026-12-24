@@ -1,5 +1,4 @@
 import {
-  geminiResponseSchema,
   generateValidated,
   type StructuredGenerator,
 } from "./model-output";
@@ -27,7 +26,6 @@ export async function extractRelationCandidates(
         context: input.context,
         techs: input.techs,
       }),
-      responseJsonSchema: geminiResponseSchema(relateCandidatesSchema),
     },
     relateCandidatesSchema,
   );

@@ -14,10 +14,10 @@
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": "",
     "APP_ORIGIN": "https://stack-summary.sinoda.workers.dev",
-    // 仮。生成のみ。技術名の抽出と、問い合わせの答え。コードには埋め込まない。
-    "GEMINI_MODEL_LIGHT": "gemini-flash-lite-latest",
-    // 仮。生成のみ。メモの題、本文、日付。コードには埋め込まない。
-    "GEMINI_MODEL_HEAVY": "gemini-flash-latest",
+    // 仮。生成のみ。問い合わせ一覧と長いメモが 24000 トークンに入らないので、文脈 131000 のカタログ ID。JSON Mode 対応表には無い。実測前。コードには埋め込まない。
+    "GEMINI_MODEL_LIGHT": "@cf/meta/llama-4-scout-17b-16e-instruct",
+    // 仮。生成のみ。LIGHT と同じ。50000 字の分割入力向け。実測前。コードには埋め込まない。
+    "GEMINI_MODEL_HEAVY": "@cf/meta/llama-4-scout-17b-16e-instruct",
     "IMPORT_MAX_CHARS": "50000"
   },
   "secrets": {

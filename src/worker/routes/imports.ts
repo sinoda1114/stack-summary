@@ -41,7 +41,7 @@ export function registerImportRoutes(app: Hono<{ Bindings: Env }>): void {
     }
     const runtime = readGeminiRuntime(c.env);
     if (runtime === null) {
-      return c.json(fail("config", "Gemini の設定がありません"), 500);
+      return c.json(fail("config", "生成の設定がありません"), 500);
     }
     const result = await createImport({
       db: c.env.DB,

@@ -7,7 +7,11 @@ import { clefBinding, clefDecider } from "../ai/clef";
 import { clefClassifier } from "../ai/clef-classifier";
 import { clefRelationJudge } from "../ai/relation-judge";
 import { nearTechMatcher } from "../ai/clef-name-match";
-import { geminiGeneratorFromApiKey } from "../ai/gemini";
+import {
+  WORKERS_AI_SPLIT_MAX_TOKENS,
+  workersAiBinding,
+  workersAiGenerator,
+} from "../ai/workers-ai";
 import { readGeminiRuntime } from "../env";
 import { executeImport, type ImportStepRunner } from "./import-run";
 
@@ -23,14 +27,17 @@ export class ImportWorkflow extends WorkflowEntrypoint<Env, ImportWorkflowParams
   ): Promise<void> {
     const runtime = readGeminiRuntime(this.env);
     if (runtime === null) {
-      throw new Error("Gemini の設定がありません");
+      throw new Error("生成の設定がありません");
     }
     const decider = clefDecider(clefBinding(this.env.AI));
     await executeImport(
       step as ImportStepRunner,
       {
         db: this.env.DB,
-        generator: geminiGeneratorFromApiKey(runtime.apiKey),
+        generator: workersAiGenerator(workersAiBinding(this.env.AI)),
+        splitGenerator: workersAiGenerator(workersAiBinding(this.env.AI), {
+          maxTokens: WORKERS_AI_SPLIT_MAX_TOKENS,
+        }),
         modelLight: runtime.modelLight,
         modelHeavy: runtime.modelHeavy,
         now: new Date().toISOString(),
