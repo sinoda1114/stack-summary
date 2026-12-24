@@ -46,12 +46,12 @@
 | `ACCESS_TEAM_DOMAIN` | var | `https://<team>.cloudflareaccess.com`。末尾スラッシュは付けない |
 | `ACCESS_AUD` | var | Access アプリケーションの AUD タグ |
 | `OWNER_EMAIL` | secret | 利用者本人のメールアドレス。リポジトリに書かない |
-| `APP_ORIGIN` | var | 公開 URL（独自ドメイン） |
+| `APP_ORIGIN` | var | 公開 URL（workers.dev） |
 | `IMPORT_MAX_CHARS` | var | 仮として 50000。空、または超えた取り込みは 400 |
 
 指示文の版は環境変数にしない。記録する値は各ファイルの定数（`split.v1`、`extract.v1`、`classify.v1`）であり、環境変数の文字列では文面を選ばない。
 
-`wrangler` の設定で `workers_dev = false`、`preview_urls = false` とする。この 2 つは到達経路を狭めるだけで、認証の代わりにはしない。`OWNER_EMAIL` があるとき、JWT が無い `/api` は 403 にする。`OWNER_EMAIL` が空、またはバインディングが無いときは認証をスキップし、その経路の JSON を返す（NFR-01）。
+`wrangler` の設定で `workers_dev = true`、`preview_urls = false` とする。公開先は workers.dev とする。`preview_urls` は到達経路を狭めるだけで、認証の代わりにはしない。`OWNER_EMAIL` があるとき、JWT が無い `/api` は 403 にする。`OWNER_EMAIL` が空、またはバインディングが無いときは認証をスキップし、その経路の JSON を返す（NFR-01）。
 
 ## 3. 状態と区分
 
@@ -500,9 +500,9 @@ Markdown は同じ表と同じ列を、見出しと行で書く。
 | 環境 | 配置先 | 反映方法 |
 | --- | --- | --- |
 | ローカル | `vite dev` + ローカル D1。固定ユーザーを使う場合も、本番エントリのモジュールには入れない | 手動 |
-| Production | 独自ドメインの Workers + Access | main マージで自動デプロイ（NFR-12）。workflow は段階 10 で足す |
+| Production | workers.dev の Workers + Access | main マージで自動デプロイ（NFR-12）。workflow は段階 10 で足す |
 
-Preview URL は無効にするため（§2）、確認はローカルで行う。`OWNER_EMAIL` があるとき、無効化しても JWT が無い `/api` は 403 のままである。
+Preview URL は無効にするため（§2）、確認はローカルで行う。公開ホストは workers.dev である。`OWNER_EMAIL` があるとき、Preview URL を無効化しても JWT が無い `/api` は 403 のままである。
 
 ## 10. 検証仕様
 
