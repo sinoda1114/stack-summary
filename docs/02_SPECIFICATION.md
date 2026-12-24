@@ -500,7 +500,7 @@ Markdown は同じ表と同じ列を、見出しと行で書く。
 | 環境 | 配置先 | 反映方法 |
 | --- | --- | --- |
 | ローカル | `vite dev` + ローカル D1。固定ユーザーを使う場合も、本番エントリのモジュールには入れない | 手動 |
-| Production | workers.dev の Workers + Access | main マージで自動デプロイ（NFR-12）。workflow は段階 10 で足す |
+| Production | workers.dev の Workers + Access | `vite build` のあと deploy。main マージで自動デプロイ（NFR-12）。workflow は段階 10 で足す |
 
 Preview URL は無効にするため（§2）、確認はローカルで行う。公開ホストは workers.dev である。`OWNER_EMAIL` があるとき、Preview URL を無効化しても JWT が無い `/api` は 403 のままである。
 
