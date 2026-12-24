@@ -67,9 +67,6 @@ export function jsonTextFromWorkersAi(raw: unknown): string {
 }
 
 function extractJsonText(raw: unknown): string | null {
-  if (typeof raw === "string") {
-    return raw;
-  }
   if (typeof raw !== "object" || raw === null || !("response" in raw)) {
     return null;
   }

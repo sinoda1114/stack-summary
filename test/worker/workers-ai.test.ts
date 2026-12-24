@@ -120,8 +120,16 @@ describe("Workers AI 生成器", () => {
 });
 
 describe("Workers AI の戻り", () => {
-  it("文字列そのものも JSON テキストとして受ける", () => {
-    expect(jsonTextFromWorkersAi('{"answer":"Hono"}')).toBe('{"answer":"Hono"}');
+  it("response の文字列とオブジェクトだけを JSON テキストにする", () => {
+    expect(jsonTextFromWorkersAi({ response: '{"answer":"Hono"}' })).toBe(
+      '{"answer":"Hono"}',
+    );
+    expect(jsonTextFromWorkersAi({ response: { answer: "Hono" } })).toBe(
+      '{"answer":"Hono"}',
+    );
+    expect(() => jsonTextFromWorkersAi('{"answer":"Hono"}')).toThrow(
+      InvalidModelOutput,
+    );
   });
 });
 
