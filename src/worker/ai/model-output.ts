@@ -1,33 +1,5 @@
 import type { ZodType } from "zod";
 
-const MEMO_DATE_PATTERN = String.raw`^\d{4}-\d{2}-\d{2}$`;
-
-export function geminiResponseSchema(schema: ZodType): unknown {
-  return adaptGeminiSchema(schema.toJSONSchema());
-}
-
-function adaptGeminiSchema(node: unknown): unknown {
-  if (Array.isArray(node)) {
-    return node.map((item) => adaptGeminiSchema(item));
-  }
-  if (typeof node !== "object" || node === null) {
-    return node;
-  }
-  const record: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(node)) {
-    record[key] = adaptGeminiSchema(value);
-  }
-  if (typeof record.const === "string") {
-    record.enum = [record.const];
-    delete record.const;
-  }
-  if (record.pattern === MEMO_DATE_PATTERN) {
-    delete record.pattern;
-    record.format = "date";
-  }
-  return record;
-}
-
 export class InvalidModelOutput extends Error {
   constructor(message = "モデルの出力が不正です") {
     super(message);
@@ -35,10 +7,13 @@ export class InvalidModelOutput extends Error {
   }
 }
 
-export type StructuredGenerateRequest = {
+export type StructuredPrompt = {
   model: string;
   system: string;
   contents: string;
+};
+
+export type StructuredGenerateRequest = StructuredPrompt & {
   responseJsonSchema: unknown;
 };
 
@@ -48,9 +23,15 @@ export type StructuredGenerator = {
 
 export async function generateValidated<T>(
   generator: StructuredGenerator,
-  request: StructuredGenerateRequest,
+  prompt: StructuredPrompt,
   schema: ZodType<T>,
 ): Promise<T> {
+  const request: StructuredGenerateRequest = {
+    model: prompt.model,
+    system: prompt.system,
+    contents: prompt.contents,
+    responseJsonSchema: schema.toJSONSchema(),
+  };
   let last = new InvalidModelOutput();
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let text: string;

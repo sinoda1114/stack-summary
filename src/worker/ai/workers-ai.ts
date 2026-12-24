@@ -60,7 +60,7 @@ export function jsonTextFromWorkersAi(raw: unknown): string {
   if (text === null || text.length === 0) {
     throw new InvalidModelOutput("モデルの出力が空です");
   }
-  if (text.includes(JSON_MODE_FAILED)) {
+  if (text === JSON_MODE_FAILED) {
     throw new InvalidModelOutput(JSON_MODE_FAILED);
   }
   return text;
@@ -70,28 +70,22 @@ function extractJsonText(raw: unknown): string | null {
   if (typeof raw === "string") {
     return raw;
   }
-  if (typeof raw !== "object" || raw === null) {
+  if (typeof raw !== "object" || raw === null || !("response" in raw)) {
     return null;
   }
-  if ("response" in raw) {
-    const response = raw.response;
-    if (typeof response === "string") {
-      return response;
-    }
-    if (typeof response === "object" && response !== null) {
-      return JSON.stringify(response);
-    }
-    return null;
+  const response = raw.response;
+  if (typeof response === "string") {
+    return response;
   }
-  if (Object.keys(raw).length === 0) {
-    return null;
+  if (typeof response === "object" && response !== null) {
+    return JSON.stringify(response);
   }
-  return JSON.stringify(raw);
+  return null;
 }
 
 function isJsonModeFailure(value: unknown): boolean {
   if (typeof value === "string") {
-    return value.includes(JSON_MODE_FAILED);
+    return value === JSON_MODE_FAILED;
   }
   if (value instanceof Error) {
     return value.message.includes(JSON_MODE_FAILED);
@@ -99,13 +93,10 @@ function isJsonModeFailure(value: unknown): boolean {
   if (typeof value !== "object" || value === null) {
     return false;
   }
-  if ("error" in value && isJsonModeFailure(value.error)) {
+  if ("error" in value && value.error === JSON_MODE_FAILED) {
     return true;
   }
-  if ("response" in value && isJsonModeFailure(value.response)) {
-    return true;
-  }
-  if ("message" in value && isJsonModeFailure(value.message)) {
+  if ("response" in value && value.response === JSON_MODE_FAILED) {
     return true;
   }
   return false;

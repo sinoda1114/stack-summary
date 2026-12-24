@@ -1,6 +1,5 @@
 import type { InquiryContext } from "../db/inquiry-context";
 import {
-  geminiResponseSchema,
   generateValidated,
   type StructuredGenerator,
 } from "./model-output";
@@ -32,7 +31,6 @@ export async function inquireStack(
         question: input.question,
         ...input.context,
       }),
-      responseJsonSchema: geminiResponseSchema(inquireSchema),
     },
     inquireSchema,
   );

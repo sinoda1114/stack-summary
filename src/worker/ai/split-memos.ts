@@ -1,5 +1,4 @@
 import {
-  geminiResponseSchema,
   generateValidated,
   type StructuredGenerator,
 } from "./model-output";
@@ -22,7 +21,6 @@ export async function splitMemos(
       model: input.model,
       system: splitSystemPrompt,
       contents: input.text,
-      responseJsonSchema: geminiResponseSchema(splitMemoSchema),
     },
     splitMemoSchema,
   );

@@ -1,5 +1,4 @@
 import {
-  geminiResponseSchema,
   generateValidated,
   type StructuredGenerator,
 } from "./model-output";
@@ -22,7 +21,6 @@ export async function extractTechs(
       model: input.model,
       system: extractSystemPrompt,
       contents: JSON.stringify({ title: input.title, body: input.body }),
-      responseJsonSchema: geminiResponseSchema(extractTechSchema),
     },
     extractTechSchema,
   );

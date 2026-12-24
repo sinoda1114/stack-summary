@@ -49,9 +49,11 @@ describe("Workers AI 生成器", () => {
     await expect(generator.generate(request)).resolves.toBe('{"answer":"Hono"}');
   });
 
-  it("response 欄が無いオブジェクトも JSON テキストにする", async () => {
+  it("response 欄が無い戻りは InvalidModelOutput にする", async () => {
     const generator = workersAiGenerator(fakeBinding([{ answer: "Hono" }]));
-    await expect(generator.generate(request)).resolves.toBe('{"answer":"Hono"}');
+    await expect(generator.generate(request)).rejects.toBeInstanceOf(
+      InvalidModelOutput,
+    );
   });
 
   it("空応答は InvalidModelOutput にする", async () => {
@@ -94,6 +96,17 @@ describe("Workers AI 生成器", () => {
     await expect(
       generateValidated(generator, request, inquireSchema),
     ).rejects.toBeInstanceOf(InvalidModelOutput);
+  });
+
+  it("generateValidated は Zod から JSON Schema を作って渡す", async () => {
+    const binding = fakeBinding([{ response: '{"answer":"Hono"}' }]);
+    await expect(
+      generateValidated(workersAiGenerator(binding), request, inquireSchema),
+    ).resolves.toEqual({ answer: "Hono" });
+    expect(binding.calls[0]?.input.response_format).toEqual({
+      type: "json_schema",
+      json_schema: inquireSchema.toJSONSchema(),
+    });
   });
 
   it("通信の失敗はそのまま投げる", async () => {

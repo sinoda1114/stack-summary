@@ -14,10 +14,10 @@
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": "",
     "APP_ORIGIN": "https://stack-summary.sinoda.workers.dev",
-    // 仮。生成のみ。技術名の抽出と、問い合わせの答え。コードには埋め込まない。
-    "GEMINI_MODEL_LIGHT": "gemini-flash-lite-latest",
-    // 仮。生成のみ。メモの題、本文、日付。コードには埋め込まない。
-    "GEMINI_MODEL_HEAVY": "gemini-flash-latest",
+    // 仮。生成のみ。Workers AI の JSON Mode 対応表に残るカタログ ID。実測前。コードには埋め込まない。
+    "GEMINI_MODEL_LIGHT": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    // 仮。生成のみ。LIGHT と同じ。文脈長と 50000 字入力は未測。コードには埋め込まない。
+    "GEMINI_MODEL_HEAVY": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "IMPORT_MAX_CHARS": "50000"
   },
   "secrets": {
