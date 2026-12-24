@@ -23,7 +23,6 @@
   "secrets": {
     "required": ["OWNER_EMAIL", "GEMINI_API_KEY"]
   },
-  // 段階 2 はローカル D1。リモートの database_id は本番配置の前に置く。
   "workflows": [
     {
       "name": "stack-summary-import",
@@ -38,10 +37,12 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api", "/api/*"]
   },
+  // 本番 D1 は既存データがある stack-summary-verify に固定する。空の stack-summary は使わない。
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "stack-summary",
+      "database_name": "stack-summary-verify",
+      "database_id": "069b92a9-4af2-4d1c-8930-e079583b939c",
       "migrations_dir": "migrations"
     }
   ],
