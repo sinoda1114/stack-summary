@@ -6,13 +6,13 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": false,
+  // ACCESS_TEAM_DOMAIN と ACCESS_AUD はダッシュボードの Variables。vars に空文字を書くと deploy で上書きされる。
+  "keep_vars": true,
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1
   },
   "vars": {
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": "",
     "APP_ORIGIN": "https://stack-summary.sinoda.workers.dev",
     // 仮。生成のみ。問い合わせ一覧と長いメモが 24000 トークンに入らないので、文脈 131000 のカタログ ID。JSON Mode 対応表には無い。実測前。コードには埋め込まない。
     "GEMINI_MODEL_LIGHT": "@cf/meta/llama-4-scout-17b-16e-instruct",
