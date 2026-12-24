@@ -5,8 +5,8 @@ ACCESS_AUD=replace-me
 OWNER_EMAIL=owner@example.com
 APP_ORIGIN=http://localhost:8787
 GEMINI_API_KEY=replace-me
-# 仮。生成のみ。Workers AI の JSON Mode 対応表に残るカタログ ID。実測前。
-GEMINI_MODEL_LIGHT=@cf/meta/llama-3.3-70b-instruct-fp8-fast
-# 仮。生成のみ。50000 字の分割入力向け。文脈 131000。JSON Mode 対応表には無い。実測前。
+# 仮。生成のみ。文脈 131000 のカタログ ID。JSON Mode 対応表には無い。実測前。
+GEMINI_MODEL_LIGHT=@cf/meta/llama-4-scout-17b-16e-instruct
+# 仮。生成のみ。LIGHT と同じ。50000 字の分割入力向け。実測前。
 GEMINI_MODEL_HEAVY=@cf/meta/llama-4-scout-17b-16e-instruct
 IMPORT_MAX_CHARS=50000
