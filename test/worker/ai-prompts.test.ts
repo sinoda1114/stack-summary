@@ -377,7 +377,6 @@ describe("仮の取り込み上限", () => {
     expect(importTextProblem("a".repeat(50001), 50000)).toBe("too_long");
     expect(
       readGeminiRuntime({
-        GEMINI_API_KEY: "key",
         GEMINI_MODEL_LIGHT: " ",
         GEMINI_MODEL_HEAVY: "heavy-model",
         IMPORT_MAX_CHARS: "50000",
@@ -385,7 +384,6 @@ describe("仮の取り込み上限", () => {
     ).toBeNull();
     expect(
       readGeminiRuntime({
-        GEMINI_API_KEY: "key",
         GEMINI_MODEL_LIGHT: "light-model",
         GEMINI_MODEL_HEAVY: " ",
         IMPORT_MAX_CHARS: "50000",
@@ -393,13 +391,11 @@ describe("仮の取り込み上限", () => {
     ).toBeNull();
     expect(
       readGeminiRuntime({
-        GEMINI_API_KEY: "key",
         GEMINI_MODEL_LIGHT: "light-model",
         GEMINI_MODEL_HEAVY: "heavy-model",
         IMPORT_MAX_CHARS: "50000",
       }),
     ).toEqual({
-      apiKey: "key",
       modelLight: "light-model",
       modelHeavy: "heavy-model",
       importMaxChars: 50000,

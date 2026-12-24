@@ -1,9 +1,9 @@
 import type { Hono } from "hono";
 import { clefChatRouter, routedChatAnswer } from "../ai/chat-router";
 import { clefBinding, clefDecider } from "../ai/clef";
-import { geminiGeneratorFromApiKey } from "../ai/gemini";
 import { inquireStack } from "../ai/inquire";
 import { InvalidModelOutput } from "../ai/model-output";
+import { workersAiBinding, workersAiGenerator } from "../ai/workers-ai";
 import { loadInquiryContext } from "../db/inquiry-context";
 import { readGeminiRuntime } from "../env";
 import { fail, ok, readRecord } from "../http";
@@ -26,15 +26,18 @@ export function registerInquiryRoutes(app: Hono<{ Bindings: Env }>): void {
       }
       const runtime = readGeminiRuntime(c.env);
       if (runtime === null) {
-        return c.json(fail("config", "Gemini の設定がありません"), 500);
+        return c.json(fail("config", "生成の設定がありません"), 500);
       }
       const context = await loadInquiryContext(c.env.DB);
-      const result = await inquireStack(geminiGeneratorFromApiKey(runtime.apiKey), {
-        // 渡した一覧から答えの文を書くので、軽いモデルを使う。
-        model: runtime.modelLight,
-        question: question.text,
-        context,
-      });
+      const result = await inquireStack(
+        workersAiGenerator(workersAiBinding(c.env.AI)),
+        {
+          // 渡した一覧から答えの文を書くので、軽いモデルを使う。
+          model: runtime.modelLight,
+          question: question.text,
+          context,
+        },
+      );
       return c.json(ok({ answer: result.answer }));
     } catch (error) {
       if (error instanceof InvalidModelOutput) {
