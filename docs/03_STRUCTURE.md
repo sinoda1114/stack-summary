@@ -112,14 +112,14 @@ stack-summary/
 | 仕様（02） | 担当ファイル |
 | --- | --- |
 | §1 構成 | `vite.config.ts`、`wrangler.jsonc`、`src/worker/index.ts`、`src/worker/app.ts` |
-| §2 設定値 | `src/worker/env.ts`、`wrangler.jsonc`、`.dev.vars.example` |
+| §2 設定値 | `src/worker/env.ts`、`src/worker/middleware/rate-limit.ts`、`wrangler.jsonc`、`.dev.vars.example` |
 | §3 状態と区分 | `src/shared/schema.ts`、`src/shared/labels.ts` |
 | §4 データ構造 | `migrations/0001_init.sql`、`src/worker/db/*` |
 | §4.1 自然キー、§6.2 原文、§6.4 別名キー、§6.5 URL 集合 | `src/worker/ingest/normalize.ts`、`src/worker/ingest/resolve-tech.ts`、`src/worker/ingest/name-candidates.ts`、`src/worker/ai/clef-name-match.ts` |
 | §5 認証 | `src/worker/middleware/access-auth.ts`。`origin-check.ts` は状態を変える API の段階 |
 | §6 取り込み処理 | `src/worker/workflows/import-workflow.ts` |
-| §6.8 生成モデルの呼び出し | `src/worker/ai/generators.ts`、`workers-ai.ts`、`gemini.ts`、`split-memos.ts`、`extract-techs.ts`、`inquire.ts`、`prompts/*` |
-| §6.7 分類器 | `src/worker/ai/classifier.ts`、`clef-classifier.ts`、`clef.ts`、`chat-route.ts`、`gemini-classifier.ts`、`prompts/classify.v1.ts`、`relation-judge.ts`、`relate-candidates.ts` |
+| §6.8 生成モデルの呼び出し | `src/worker/ai/generators.ts`、`workers-ai.ts`、`claude.ts`、`gemini.ts`、`split-memos.ts`、`extract-techs.ts`、`inquire.ts`、`prompts/*` |
+| §6.7 分類器 | `src/worker/ai/classifier.ts`、`clef-classifier.ts`、`clef.ts`、`gemini-classifier.ts`、`prompts/classify.v1.ts`、`relation-judge.ts`、`relate-candidates.ts` |
 | §6.10 統合、§6.6 格上げ | `src/worker/routes/techs.ts`、`src/worker/db/merge-tech.ts`、`src/worker/routes/mentions.ts`、`src/worker/db/promote-mention.ts` |
 | §7 メモ検索、書き出し | `src/worker/routes/memos.ts`、`src/worker/db/memo-search.ts`、`src/worker/routes/export.ts`、`src/worker/db/export-data.ts` |
 | §7 JSON API | `src/worker/routes/*`、`src/client/api.ts`。資源ごとにファイルを分ける |
@@ -134,6 +134,7 @@ stack-summary/
 | `hono` | API | 本番 |
 | `zod` | 入力・出力の検証 | 本番 |
 | `jose` | Access JWT の検証 | 本番 |
+| `@anthropic-ai/sdk` | Claude API。`GENERATION_PROVIDER` が `claude` のときだけ呼ぶ | 本番 |
 | `@google/genai` | Gemini API。`GENERATION_PROVIDER` が `gemini` のときだけ呼ぶ | 本番。段階 4 以降 |
 | `react` / `react-dom` / `react-router` | 画面とルーティング | 本番。段階 7 以降 |
 | `@mantine/core` / `@mantine/hooks` | UI 部品 | 本番。段階 7 以降 |

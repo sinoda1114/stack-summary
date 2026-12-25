@@ -7,9 +7,10 @@ import {
   inquireSchema,
   inquireSystemPrompt,
   type InquireOutput,
-} from "./prompts/inquire.v1";
+} from "./prompts/inquire.v3";
 
-export const EMPTY_INQUIRY_ANSWER = "取り込んだメモと技術がまだありません";
+export const EMPTY_INQUIRY_ANSWER =
+  "取り込んだメモと技術がまだありません。「取り込む」に文章を貼ると、メモと技術になります。";
 
 export async function inquireStack(
   generator: StructuredGenerator,

@@ -160,7 +160,7 @@ export function ChatFab() {
                 <div ref={listRef} className="chat-log">
                   {messages.length === 0 ? (
                     <Text size="sm" c="dimmed">
-                      取り込んだメモと技術について聞けます。使い方は、全体図、取り込み、メモ、受け箱、分類の設定、書き出しです。
+                      取り込んだメモと技術、このアプリの使い方について聞けます。
                     </Text>
                   ) : (
                     messages.map((message, index) => (

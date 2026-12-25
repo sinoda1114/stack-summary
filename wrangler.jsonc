@@ -14,19 +14,22 @@
   },
   "vars": {
     "APP_ORIGIN": "https://stack-summary.sinoda.workers.dev",
-    // 生成（分割・抽出・関係候補・問い合わせ）の担当。"workers-ai" か "gemini"。
-    // Gemini に戻すときは "gemini" にして deploy する。secret の GEMINI_API_KEY が要る。
-    "GENERATION_PROVIDER": "workers-ai",
+    // 生成（分割・抽出・関係候補・問い合わせ）の担当。"workers-ai"、"claude"、"gemini" のどれか。
+    // 替えるときは値を変えて deploy する。"claude" は CLAUDE の束ね（docs/02_SPECIFICATION.md §6.8）、"gemini" は secret の GEMINI_API_KEY が要る。
+    "GENERATION_PROVIDER": "claude",
     // 仮。問い合わせ一覧と長いメモが 24000 トークンに入らないので、文脈 131000 のカタログ ID。
     "WORKERS_AI_MODEL_LIGHT": "@cf/meta/llama-4-scout-17b-16e-instruct",
     // メモの分割。Cloudflare の有料の支払い方法が要るモデル。選んだ理由は docs/02_SPECIFICATION.md §6.8。
     "WORKERS_AI_MODEL_HEAVY": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+    // GENERATION_PROVIDER が "claude" のときだけ使う。選んだ理由は docs/02_SPECIFICATION.md §6.8。
+    "CLAUDE_MODEL_LIGHT": "claude-haiku-5-5",
+    "CLAUDE_MODEL_HEAVY": "claude-sonnet-5-6",
     // 仮。GENERATION_PROVIDER が "gemini" のときだけ使う。
     "GEMINI_MODEL_LIGHT": "gemini-flash-lite-latest",
     "GEMINI_MODEL_HEAVY": "gemini-flash-latest",
     "IMPORT_MAX_CHARS": "50000"
   },
-  // GEMINI_API_KEY は Gemini に戻すときだけ要る secret なので、必須にしない。
+  // GEMINI_API_KEY は、GENERATION_PROVIDER が "gemini" のときだけ要る secret なので、必須にしない。
   "secrets": {
     "required": ["OWNER_EMAIL"]
   },
@@ -51,6 +54,21 @@
       "database_name": "stack-summary-verify",
       "database_id": "069b92a9-4af2-4d1c-8930-e079583b939c",
       "migrations_dir": "migrations"
+    }
+  ],
+  // AI を呼ぶ入口の回数の上限。period は 10 秒か 60 秒だけ選べる。
+  // 数えるのは Cloudflare の拠点ごとで、おおよその上限である。費用の上限は Claude Console で決める。
+  // namespace_id は、アカウントの中でほかと重ならない数にする。
+  "ratelimits": [
+    {
+      "name": "INQUIRY_LIMIT",
+      "namespace_id": "2026122501",
+      "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      "name": "IMPORT_LIMIT",
+      "namespace_id": "2026122502",
+      "simple": { "limit": 10, "period": 60 }
     }
   ],
   // Workers AI。決定は @cf/cloudflare/clef-flash。秘密情報は要らない。

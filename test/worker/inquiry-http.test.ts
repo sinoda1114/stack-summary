@@ -6,6 +6,7 @@ import { env } from "cloudflare:workers";
 import { exportJWK, generateKeyPair, SignJWT, type JWK } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import worker from "../../src/worker/index";
+import { EMPTY_INQUIRY_ANSWER } from "../../src/worker/ai/inquire";
 import { FORBIDDEN_MESSAGE } from "../../src/worker/http";
 
 const TEAM_DOMAIN = "https://team.cloudflareaccess.com";
@@ -62,11 +63,43 @@ describe("問い合わせ API", () => {
       error: { code: "empty", message: "質問が空です" },
     });
   });
+
+  it("メモも技術も無ければ、モデルを呼ばずに始め方を答える", async () => {
+    const response = await call({
+      origin: "https://stack.example.com",
+      body: JSON.stringify({ question: "取り込みはどうやる？" }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      success: true,
+      data: { answer: EMPTY_INQUIRY_ANSWER },
+    });
+  });
+
+  it("上限を超えた質問は 429 で止める", async () => {
+    const keys: string[] = [];
+    const response = await call({
+      origin: "https://stack.example.com",
+      body: JSON.stringify({ question: "Hono は？" }),
+      env: {
+        INQUIRY_LIMIT: {
+          async limit(options: { key: string }) {
+            keys.push(options.key);
+            return { success: false };
+          },
+        },
+      },
+    });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ error: { code: "rate_limited" } });
+    expect(keys).toEqual(["owner"]);
+  });
 });
 
 async function call(input: {
   origin: string | null;
   body: string;
+  env?: Record<string, unknown>;
 }): Promise<Response> {
   const token = await new SignJWT({ email: OWNER_EMAIL })
     .setProtectedHeader({ alg: "RS256", kid: "test" })
@@ -88,7 +121,7 @@ async function call(input: {
       headers,
       body: input.body,
     }),
-    env,
+    { ...env, ...input.env },
     ctx,
   );
   await waitOnExecutionContext(ctx);

@@ -4,11 +4,14 @@ ACCESS_TEAM_DOMAIN=https://example.cloudflareaccess.com
 ACCESS_AUD=replace-me
 OWNER_EMAIL=owner@example.com
 APP_ORIGIN=http://localhost:8787
-# 生成の担当。workers-ai か gemini。
+# 生成の担当。workers-ai、claude、gemini のどれか。
 GENERATION_PROVIDER=workers-ai
 # 仮。文脈 131000 のカタログ ID。
 WORKERS_AI_MODEL_LIGHT=@cf/meta/llama-4-scout-17b-16e-instruct
 WORKERS_AI_MODEL_HEAVY=@cf/deepseek-ai/deepseek-v4.1-flash-1214
+# GENERATION_PROVIDER=claude のときだけ使う。API キーは使わない。認証の識別子は .env.local に書く（docs/02_SPECIFICATION.md §6.8）。
+CLAUDE_MODEL_LIGHT=claude-haiku-5-5
+CLAUDE_MODEL_HEAVY=claude-sonnet-5-6
 # GENERATION_PROVIDER=gemini のときだけ使う。
 GEMINI_API_KEY=replace-me
 GEMINI_MODEL_LIGHT=gemini-flash-lite-latest

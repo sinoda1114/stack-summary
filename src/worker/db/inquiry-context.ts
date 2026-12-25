@@ -1,8 +1,10 @@
 import { TECH_STATUS_LABELS, type TechStatus } from "../../shared/labels";
+import { selectForQuestion } from "./relevance";
 
-const MEMO_LIMIT = 40;
-const TECH_LIMIT = 80;
-const BODY_LIMIT = 400;
+const MEMO_LIMIT = { total: 40, newest: 10 };
+const TECH_LIMIT = { total: 80, newest: 20 };
+// 質問に当たった場所が切れにくいよう、分割の 1 区切り（約 2000 字）までは渡す。
+const BODY_LIMIT = 2000;
 const REASON_LIMIT = 200;
 
 export type InquiryMemo = {
@@ -20,32 +22,51 @@ export type InquiryTech = {
 export type InquiryContext = {
   memos: InquiryMemo[];
   techs: InquiryTech[];
+  memoTotal: number;
+  techTotal: number;
   memoTruncated: boolean;
   techTruncated: boolean;
   detailTruncated: boolean;
 };
 
-export async function loadInquiryContext(db: D1Database): Promise<InquiryContext> {
+export async function loadInquiryContext(
+  db: D1Database,
+  question: string,
+): Promise<InquiryContext> {
   const memos = await db
     .prepare(
       `SELECT title, body, memo_date
        FROM memos
-       ORDER BY memo_date DESC, created_at DESC, id ASC
-       LIMIT ?`,
+       ORDER BY memo_date DESC, created_at DESC, id ASC`,
     )
-    .bind(MEMO_LIMIT + 1)
     .all<{ title: string; body: string; memo_date: string | null }>();
   const techs = await db
     .prepare(
-      `SELECT name, status, reason
-       FROM techs
-       ORDER BY updated_at DESC, name ASC
-       LIMIT ?`,
+      `SELECT t.name, t.status, t.reason,
+              (SELECT group_concat(a.alias, ' ') FROM tech_aliases a WHERE a.tech_id = t.id) AS aliases
+       FROM techs t
+       ORDER BY t.updated_at DESC, t.name ASC`,
     )
-    .bind(TECH_LIMIT + 1)
-    .all<{ name: string; status: TechStatus; reason: string | null }>();
+    .all<{
+      name: string;
+      status: TechStatus;
+      reason: string | null;
+      aliases: string | null;
+    }>();
+  const chosenMemos = selectForQuestion(
+    question,
+    memos.results,
+    (memo) => `${memo.title}\n${memo.body}`,
+    MEMO_LIMIT,
+  );
+  const chosenTechs = selectForQuestion(
+    question,
+    techs.results,
+    (tech) => `${tech.name}\n${tech.aliases ?? ""}\n${TECH_STATUS_LABELS[tech.status]}\n${tech.reason ?? ""}`,
+    TECH_LIMIT,
+  );
   let detailTruncated = false;
-  const clippedMemos = memos.results.slice(0, MEMO_LIMIT).map((memo) => {
+  const clippedMemos = chosenMemos.map((memo) => {
     const body = clip(memo.body, BODY_LIMIT);
     detailTruncated = detailTruncated || body.clipped;
     return {
@@ -54,7 +75,7 @@ export async function loadInquiryContext(db: D1Database): Promise<InquiryContext
       memoDate: memo.memo_date,
     };
   });
-  const clippedTechs = techs.results.slice(0, TECH_LIMIT).map((tech) => {
+  const clippedTechs = chosenTechs.map((tech) => {
     const reason = tech.reason === null ? null : clip(tech.reason, REASON_LIMIT);
     detailTruncated = detailTruncated || (reason?.clipped ?? false);
     return {
@@ -66,8 +87,10 @@ export async function loadInquiryContext(db: D1Database): Promise<InquiryContext
   return {
     memos: clippedMemos,
     techs: clippedTechs,
-    memoTruncated: memos.results.length > MEMO_LIMIT,
-    techTruncated: techs.results.length > TECH_LIMIT,
+    memoTotal: memos.results.length,
+    techTotal: techs.results.length,
+    memoTruncated: memos.results.length > MEMO_LIMIT.total,
+    techTruncated: techs.results.length > TECH_LIMIT.total,
     detailTruncated,
   };
 }

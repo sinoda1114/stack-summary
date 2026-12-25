@@ -1,6 +1,4 @@
 import type { Hono } from "hono";
-import { clefChatRouter, routedChatAnswer } from "../ai/chat-router";
-import { clefBinding, clefDecider } from "../ai/clef";
 import { generatorFor } from "../ai/generators";
 import { inquireStack } from "../ai/inquire";
 import { InvalidModelOutput } from "../ai/model-output";
@@ -8,28 +6,22 @@ import { workersAiBinding } from "../ai/workers-ai";
 import { loadInquiryContext } from "../db/inquiry-context";
 import { readGenerationRuntime } from "../env";
 import { fail, ok, readRecord } from "../http";
+import { rateLimit } from "../middleware/rate-limit";
 
 const QUESTION_MAX = 2000;
 
 export function registerInquiryRoutes(app: Hono<{ Bindings: Env }>): void {
-  app.post("/api/inquiries", async (c) => {
+  app.post("/api/inquiries", rateLimit("INQUIRY_LIMIT"), async (c) => {
     const question = await readQuestion(c.req.raw);
     if (!question.ok) {
       return c.json(fail(question.code, question.message), 400);
     }
     try {
-      const fixed = await routedChatAnswer(
-        question.text,
-        clefChatRouter(clefDecider(clefBinding(c.env.AI))),
-      );
-      if (fixed !== null) {
-        return c.json(ok({ answer: fixed }));
-      }
       const runtime = readGenerationRuntime(c.env);
       if (runtime === null) {
         return c.json(fail("config", "生成の設定がありません"), 500);
       }
-      const context = await loadInquiryContext(c.env.DB);
+      const context = await loadInquiryContext(c.env.DB, question.text);
       const generator = generatorFor(runtime, workersAiBinding(c.env.AI));
       const result = await inquireStack(generator, {
         // 渡した一覧から答えの文を書くので、軽いモデルを使う。

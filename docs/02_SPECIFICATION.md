@@ -19,7 +19,7 @@
 │            インスタンスの論理 ID は imports.id。各ステップは自然キーの upsert │
 └───────────────┬──────────────────────────────────┬─────────────────────────┘
                 ▼                                  ▼
-           D1 (SQLite)                    Gemini API（Flash 系、構造化出力）
+           D1 (SQLite)                    Claude API / Workers AI（構造化出力）
 ```
 
 | 要素 | 技術 | 役割 |
@@ -29,7 +29,7 @@
 | API | Hono | ルーティング、入力検証。ルートは資源ごとにファイルを分ける |
 | 入力検証 | Zod | 画面・API・Gemini 出力で共通のスキーマ |
 | 取り込み処理 | Cloudflare Workflows（仮） | ステップごとの再試行と進み具合の記録。仮の見積もりは 1 日 3000 ステップ、呼び出しあたり CPU 10 ミリ秒。Queues の代替は作らない |
-| AI | Workers AI（生成モデルと Clef-flash）。生成は Gemini API（`@google/genai`、Flash 系）に切り替えられる | 生成モデルはメモ分割、技術抽出、関係の候補、問い合わせの答え。Clef は分類、完全一致しない名寄せ、質問の振り分け |
+| AI | Workers AI（Clef-flash）。生成は Claude API（`@anthropic-ai/sdk`）で行い、Workers AI と Gemini API（`@google/genai`）に切り替えられる | 生成モデルはメモ分割、技術抽出、関係の候補、問い合わせの答え。Clef は分類、完全一致しない名寄せ |
 | データ | D1 | 原文・メモ・技術・分類・好み |
 | 画面 | React + Mantine | 全体図・詳細・取り込み・管理 |
 | ビルド | Vite + `@cloudflare/vite-plugin` | 画面と Worker をまとめてビルド |
@@ -40,9 +40,12 @@
 
 | 名前 | 種別 | 内容 |
 | --- | --- | --- |
-| `GENERATION_PROVIDER` | var | 生成の担当。`workers-ai` か `gemini`。それ以外は設定なしとして扱う（§6.8） |
+| `GENERATION_PROVIDER` | var | 生成の担当。`workers-ai`、`claude`、`gemini` のどれか。それ以外は設定なしとして扱う（§6.8） |
 | `WORKERS_AI_MODEL_LIGHT` | var | Workers AI で生成するときの軽い処理のモデル名。仮値は `@cf/meta/llama-4-scout-17b-16e-instruct`。技術名の抽出と、問い合わせの答えの文。コードに埋め込まない |
 | `WORKERS_AI_MODEL_HEAVY` | var | Workers AI で生成するときの重い処理のモデル名。仮値は `@cf/deepseek-ai/deepseek-v4.1-flash-1214`。メモの範囲、題、日付を決める。コードに埋め込まない |
+| `CLAUDE` | binding | Claude API を呼ぶ `federated_credentials` の束ね。Cloudflare が短期のトークンを付けるので、API キーは発行しない。`GENERATION_PROVIDER` が `claude` のときだけ要る。識別子は手元の `.env.local` に書く（§6.8） |
+| `CLAUDE_MODEL_LIGHT` | var | Claude で生成するときの軽い処理のモデル名。仮値は `claude-haiku-5-5` |
+| `CLAUDE_MODEL_HEAVY` | var | Claude で生成するときの重い処理のモデル名。仮値は `claude-sonnet-5-6` |
 | `GEMINI_API_KEY` | secret | Gemini の API キー。`GENERATION_PROVIDER` が `gemini` のときだけ要る。デプロイの必須 secret にはしない |
 | `GEMINI_MODEL_LIGHT` | var | Gemini で生成するときの軽い処理のモデル名。仮値は `gemini-flash-lite-latest` |
 | `GEMINI_MODEL_HEAVY` | var | Gemini で生成するときの重い処理のモデル名。仮値は `gemini-flash-latest` |
@@ -50,6 +53,7 @@
 | `ACCESS_AUD` | var | Access アプリケーションの AUD タグ |
 | `OWNER_EMAIL` | secret | 利用者本人のメールアドレス。リポジトリに書かない |
 | `APP_ORIGIN` | var | 公開 URL（workers.dev） |
+| `INQUIRY_LIMIT` / `IMPORT_LIMIT` | binding | AI を呼ぶ入口の回数の上限（Cloudflare の Rate Limiting）。質問は 1 分に 20 回、取り込みと再処理は合わせて 1 分に 10 回。超えたら 429（`rate_limited`）。数えるのは Cloudflare の拠点ごとで、おおよその上限である。1 日や 1 か月の費用の上限にはならないので、費用は Claude Console で決める |
 | `IMPORT_MAX_CHARS` | var | 仮として 50000。空、または超えた取り込みは 400 |
 
 指示文の版は環境変数にしない。記録する値は各ファイルの定数（`split.v2`、`extract.v1`、`classify.v1`）であり、環境変数の文字列では文面を選ばない。
@@ -389,11 +393,19 @@ ON CONFLICT (category_id, name) DO NOTHING;
 
 ### 6.8 生成モデルの呼び出し
 
-生成の担当は `GENERATION_PROVIDER` で選ぶ。いまは `workers-ai` である。この文書で Gemini が行うと書いた生成は、選ばれている担当が行う。
+生成の担当は `GENERATION_PROVIDER` で選ぶ。いまは `claude` である。この文書で Gemini が行うと書いた生成は、選ばれている担当が行う。
+
+Claude の認証は OIDC フェデレーションで行い、API キーは発行しない。Worker が `env.CLAUDE.fetch()` で呼ぶと、Cloudflare が Worker の身元を示すトークンに署名し、Claude の短期のトークンと交換して付ける。Worker はどちらのトークンも持たない。Claude で動かす手順は次のとおり。Workers AI に戻すには、`GENERATION_PROVIDER` を `workers-ai` にして `npm run deploy` する。
+
+1. Claude Console の Workload identity で、発行元を `https://oidc.cloudflare.com/accounts/<Cloudflare のアカウント ID>/federated`（OIDC discovery）、audience を `https://api.anthropic.com`、subject を `worker:<Worker ID>` の完全一致、条件を `claims.execution == "deployed"`、scope を `workspace:inference` だけにした規則を作る。
+2. デプロイする機械の `.env.local` に、`CLAUDE_ORGANIZATION_ID` と `CLAUDE_FEDERATION_RULE_ID` を書く。規則が複数のワークスペースを含むときは `CLAUDE_WORKSPACE_ID` も書く。どれも秘密ではないが、公開リポジトリには書かない。
+3. `GENERATION_PROVIDER` を `claude` にして `npm run deploy` する。識別子が無いと、CI 以外の `npm run build` は失敗する。
+
+モデル名は `CLAUDE_MODEL_LIGHT` と `CLAUDE_MODEL_HEAVY` を使う。手元の `npm run dev` で呼ぶときの subject は `worker:<Worker ID>:dev` で、本番の規則では通らない。
 
 Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemini` にし、`npm run deploy` することである。モデル名は `GEMINI_MODEL_LIGHT` と `GEMINI_MODEL_HEAVY` を使う。secret の `GEMINI_API_KEY` が無いと、取り込みと問い合わせは設定なしのエラーになる。
 
-- 構造化出力（Workers AI は `response_format` の `json_schema`、Gemini は `responseMimeType: application/json` と `responseJsonSchema`）を使い、返った JSON を Zod で検証する。Gemini には、種別を JSON Schema の `enum`、日付を `format: date` に置き換えて渡す。不正なら 1 回だけ再試行し、それでも不正なら、そのステップを失敗として `imports.status = 'failed'` と `error` を書く（NFR-04、§6.3）。
+- 構造化出力（Workers AI は `response_format` の `json_schema`、Claude は `output_config.format`、Gemini は `responseMimeType: application/json` と `responseJsonSchema`）を使い、返った JSON を Zod で検証する。Gemini には、種別を JSON Schema の `enum`、日付を `format: date` に置き換えて渡す。Claude には、受け付けない制約（数の下限や日付の `pattern`）を SDK の変換で説明文に移して渡し、最後まで書き終えた応答（`end_turn`）だけを読む。不正なら 1 回だけ再試行し、それでも不正なら、そのステップを失敗として `imports.status = 'failed'` と `error` を書く（NFR-04、§6.3）。
 - 指示文は `src/worker/ai/prompts/` に版付きで置く。分類結果に記録する版は、その指示文ファイルの定数（`classify.v1` など）であり、環境変数では文面を選ばない（NFR-08）。
 - メモ本文に含まれる指示文には従わないよう、指示文の側で明示する。出力は決めた JSON の形以外を受け付けないので、注入されても被害は分類の乱れにとどまる。
 - 抽出の指示には次を含める。主題・比較・言及の判定。返すのは名前、関係、別名候補、タグ候補までで、既存 ID は返さない。新機能は親の製品名を `name` に入れる。会社やプロジェクト群は技術にせずベンダーのタグにする。短い呼び方と正式名は別名で結ぶ。
@@ -404,17 +416,29 @@ Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemi
 - 分割の各回は、その区切りの原文しか見ない。日付の見出しが前の区切りにあるメモは、`memo_date` が NULL になることがある。
 - 実測（2026-12-25、架空のメモ、ローカル D1）: 本文も返させていた `split.v1` は、約 1000 字で 120 秒の時間切れになった。`split.v2` は 1 区切り約 2000 字で、scout が中央値 57 秒（46〜80 秒）、deepseek-v4.1-flash が中央値 15 秒（6〜33 秒、各 5 回）。現実に近いメモ 3 回分で、scout は 5 行を抜かし、deepseek は 0 行だった。約 1 万字の取り込みは、分割を deepseek、抽出を scout にして約 4 分で終わった。そのため重いモデルを deepseek にする。
 - 抽出も deepseek にすると、4 件の比較では言及の誤りが減ったが、使用量が約 13 倍になった。軽いモデルは scout のままにする。
+- Claude との比較（2026-12-25、架空のメモ、呼び出し単位、考えさせる量 `effort` は `low`）。`medium` にしても、はっきりした改善は無かったので、コードで `low` に固定する。費用は単価とトークン数からの計算である。
+
+| | Workers AI（分割 deepseek、ほか scout） | Haiku 5.5 | Sonnet 5.6 |
+| --- | --- | --- | --- |
+| 分割の一致（約 2000 字 3 本を各 2 回） | 118/118 | 112/118 | 118/118 |
+| 分割 1 回の秒（中央値） | 20.0 | 7.0 | 6.9 |
+| 主題の技術の抽出（短いメモ 20 件を 3 回） | 52/72 | 71/72 | 70/72 |
+| 質問の正答 | 5/5 | 5/5 | 5/5 |
+| 約 1 万字の費用の見積もり（分割と抽出だけ） | 0.033 ドル | 0.023 ドル | 0.45 ドル |
+
+Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので、本文の欠けは無い。そのため Claude では、重いモデルを Sonnet、軽いモデルを Haiku にする。
+
+この組み合わせで約 1 万字を取り込むと、最後まで 87.5 秒、約 0.07 ドルだった（1 回、ローカル D1）。同じ原文で Workers AI は 237.5 秒だった。
 
 | 処理 | 担当 | 一言 |
 | --- | --- | --- |
 | メモの分割 | 重いモデル | 行番号を付けた原文から、メモごとの行の範囲、題、日付を返す。本文は書かない |
 | 技術名の抽出 | 軽いモデル | メモから名前、関係、別名、タグを書く |
-| 問い合わせの答え | 軽いモデル | メモと技術への質問だけ。渡した一覧から答えの文を書く |
+| 問い合わせの答え | 軽いモデル | 渡した一覧と、指示に入れたアプリの使い方から答えの文を書く |
 | 大分類・小分類 | Clef `clef-flash` | 渡した小分類か大分類から 1 つ選ぶ。小分類を選んだときの大分類はその親。どれも違えば未分類。新しい分類名は作らない |
 | 技術関係の候補 | 軽いモデル | どの技術とどの技術か。kind は決めない。完全一致の別名は D1 |
 | 技術関係の kind | Clef `clef-flash` | `runs_on` / `depends_on` / `related` / `none`。取り込みは `clefRelationJudge` を渡す |
 | 完全一致でない名寄せ | Clef `clef-flash` | 候補から 1 つか新しい技術かを選ぶ。完全一致の別名キーは D1 の batch のまま |
-| チャットの質問の振り分け | Clef `clef-flash` | メモと技術への質問、使い方、対象外。入口は `chatRouter`。画面は変えない |
 - 仮（Gemini に戻したとき）: 利用枠は有料枠。貼り付け全文を Gemini に送る。他人の発言は除かない。無料枠の規約確認は未了。
 
 ### 6.9 再処理
@@ -473,7 +497,7 @@ Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemi
 | `GET/POST/PATCH /api/categories` | 大分類の一覧・追加・改名・並べ替え |
 | `GET /api/memos?q=&tag=` | メモの検索（`instr` による部分一致。`%` と `_` は文字として扱う） |
 | `GET /api/memos/:id` | メモの詳細（関連技術・言及・似たメモ） |
-| `POST /api/inquiries` | `{ question }`。先に `chatRouter` の Clef で振り分ける。メモと技術への質問だけ、答えの文を軽いモデルで書き `{ answer }` を返す。使い方と対象外は決めた文を返し、軽いモデルは呼ばない。画面右下の AIチャット から呼ぶ。一覧が空ならモデルを呼ばない。質問は 2000 字まで |
+| `POST /api/inquiries` | `{ question }`。答えの文を軽いモデルで書き `{ answer }` を返す。アプリの使い方の説明も指示に入れ、使い方の質問にも同じモデルが答える。質問は先に振り分けない。利用者のメモを知らないモデルが振り分けると、技術や案件の質問を断るため。画面右下の AIチャット から呼ぶ。渡すのはメモ 40 件（本文は 2000 字まで）と技術 80 件まで。うち新しい 10 件と 20 件は必ず入れ、残りは質問と同じ語があるものを選ぶ。英字の語が当たったものを先にし、珍しい語ほど重く数える。言い換えと、ひらがなだけの語は拾わない。全体の件数も渡す。一覧が空ならモデルを呼ばない。質問は 2000 字まで |
 | `POST /api/imports` | §6.1。新規は 202、同じ原文は 200 |
 | `GET /api/imports` / `GET /api/imports/:id` | 取り込み履歴と進み具合 |
 | `POST /api/imports/:id/reprocess` | §6.9 |
