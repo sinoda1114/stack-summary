@@ -443,7 +443,7 @@ ON CONFLICT (category_id, name) DO NOTHING;
 | `GET /api/techs` | 技術の一覧（`id` `name` `status`）。統合先の候補はここから取る |
 | `GET /api/techs/:id` | 技術の詳細（別名・タグ・関連メモを新しい順、最終更新日） |
 | `PATCH /api/techs/:id` | 状態・理由・大分類・小分類・タグの更新。変えた項目の出所を `user` にする。大分類または小分類を変えたら `classified_by = 'user'`。小分類は、その技術の大分類に属するものだけ |
-| `GET /api/relations` | 技術の関係。`nodes` は `{ id, name }`、`edges` は `{ fromId, toId, kind }`。関係に出る技術だけ |
+| `GET /api/relations` | 技術の関係。`nodes` は `{ id, name, status, category }`（`category` は `{ id, name }`、未分類は `null`）、`edges` は `{ fromId, toId, kind }`。関係に出る技術だけ |
 | `POST /api/techs/:id/merge` | §6.10 |
 | `POST /api/techs/:id/aliases` / `DELETE /api/techs/:id/aliases/:key` | 別名の追加・削除。追加の出所は `user`。正式名の `name_key` と同じキーは削除できない |
 | `GET /api/inbox/unrated` | 未評価の受け箱 |
@@ -481,7 +481,7 @@ Markdown は同じ表と同じ列を、見出しと行で書く。
 | 画面 | 内容 | 主な Mantine 部品 |
 | --- | --- | --- |
 | 全体図（ホーム） | 大分類ごとのセクションに、小分類の行と技術のバッジ（状態の色）を並べる。技術は属する小分類の数だけ出る。小分類が 1 つだけの大分類は小分類名を出さず、技術だけを並べる。絞り込みで残った小分類が 1 件でも、`subcategoryCount` が 2 以上なら名前を出す。絞り込みを変えたら、進行中の取得は捨てる。上部に状態・タグ・キーワードの絞り込み | `AppShell`、`SegmentedControl`、`MultiSelect`、`TextInput`、`Badge`、`SimpleGrid`、`Accordion`（スマホ） |
-| 関係 | `/relations`。左のサイドバーから開く。技術名のノードと矢印。ラベルは kind。ノードから技術詳細へ行く。色と角丸は全体の画面に合わせ、演出は付けない | `Title`、`Text` |
+| 関係 | `/relations`。左のサイドバーから開く。技術を点、関係を矢印で描く。2D が標準で 3D に切り替えられる。点の色は大分類、輪は採用中。技術を選ぶとつながる技術だけを強調し、関係の種類と技術詳細へのリンクを横に出す。横の一覧からも選べる。表示、選択、絞り込みは URL に残す。3D の描画部品は 3D を開いたときだけ読み込む | `SegmentedControl`、`TextInput`、`react-force-graph-2d` / `-3d` |
 | 技術の詳細 | 状態・理由の編集、小分類の移動、別名・タグ、関連メモ（新しい順、関係を表示）、統合 | `Drawer`、`Select`、`Textarea`、`TagsInput`、`Timeline` |
 | 小分類の比較 | 中の技術を状態・理由・関連メモ数・最終更新日で並べる | `Table` |
 | メモ | 検索と一覧、詳細（関連技術・言及・似たメモ）。言及から技術への格上げ | `TextInput`、`Card`、`Anchor` |

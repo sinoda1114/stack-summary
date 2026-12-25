@@ -1,15 +1,10 @@
-import type { RelationKind } from "../../shared/relations";
-
-export type TechRelationEdge = {
-  fromId: string;
-  toId: string;
-  kind: RelationKind;
-};
-
-export type TechRelationNode = {
-  id: string;
-  name: string;
-};
+import type { TechStatus } from "../../shared/labels";
+import type {
+  RelationEdge,
+  RelationGraph,
+  RelationKind,
+  RelationNode,
+} from "../../shared/relations";
 
 export function relationPairKey(leftId: string, rightId: string): string {
   return leftId < rightId ? `${leftId}\n${rightId}` : `${rightId}\n${leftId}`;
@@ -63,41 +58,58 @@ function isConstraint(error: unknown): boolean {
   return message.includes("unique") || message.includes("constraint");
 }
 
-export async function loadRelationGraph(db: D1Database): Promise<{
-  nodes: TechRelationNode[];
-  edges: TechRelationEdge[];
-}> {
-  const listed = await db
-    .prepare(
-      `SELECT r.from_tech_id, r.to_tech_id, r.kind,
-              f.name AS from_name, t.name AS to_name
+export async function loadRelationGraph(db: D1Database): Promise<RelationGraph> {
+  const [techs, relations] = await db.batch<Record<string, string | null>>([
+    db.prepare(
+      `SELECT t.id, t.name, t.status, c.id AS category_id, c.name AS category_name
+       FROM techs t
+       LEFT JOIN categories c ON c.id = t.category_id
+       WHERE t.id IN (
+         SELECT from_tech_id FROM tech_relations
+         UNION
+         SELECT to_tech_id FROM tech_relations
+       )`,
+    ),
+    db.prepare(
+      `SELECT r.from_tech_id, r.to_tech_id, r.kind
        FROM tech_relations r
        JOIN techs f ON f.id = r.from_tech_id
        JOIN techs t ON t.id = r.to_tech_id
        ORDER BY f.name, t.name, r.kind`,
-    )
-    .all<{
-      from_tech_id: string;
-      to_tech_id: string;
-      kind: RelationKind;
-      from_name: string;
-      to_name: string;
-    }>();
-  const nodes = new Map<string, string>();
-  const edges: TechRelationEdge[] = [];
-  for (const row of listed.results) {
-    nodes.set(row.from_tech_id, row.from_name);
-    nodes.set(row.to_tech_id, row.to_name);
-    edges.push({
-      fromId: row.from_tech_id,
-      toId: row.to_tech_id,
-      kind: row.kind,
-    });
-  }
+    ),
+  ]);
+  const nodes = (techs?.results ?? []) as {
+    id: string;
+    name: string;
+    status: TechStatus;
+    category_id: string | null;
+    category_name: string | null;
+  }[];
+  const edges = (relations?.results ?? []) as {
+    from_tech_id: string;
+    to_tech_id: string;
+    kind: RelationKind;
+  }[];
   return {
-    nodes: [...nodes.entries()]
-      .map(([id, name]) => ({ id, name }))
+    nodes: nodes
+      .map(
+        (row): RelationNode => ({
+          id: row.id,
+          name: row.name,
+          status: row.status,
+          category:
+            row.category_id === null || row.category_name === null
+              ? null
+              : { id: row.category_id, name: row.category_name },
+        }),
+      )
       .sort((left, right) => left.name.localeCompare(right.name, "ja")),
-    edges,
+    edges: edges.map(
+      (row): RelationEdge => ({
+        fromId: row.from_tech_id,
+        toId: row.to_tech_id,
+        kind: row.kind,
+      }),
+    ),
   };
 }

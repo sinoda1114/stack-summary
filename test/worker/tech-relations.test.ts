@@ -55,6 +55,28 @@ describe("技術の関係とタグの名寄せ", () => {
     expect(relationJudge).toBeNull();
   });
 
+  it("関係に出る技術だけを、状態と大分類を付けて返す", async () => {
+    const hono = await insertTech("Hono");
+    const workers = await insertTech("Cloudflare Workers");
+    await insertTech("Astro");
+    await env.DB.prepare(
+      "UPDATE techs SET status = 'adopted', category_id = 'backend' WHERE id = ?",
+    )
+      .bind(hono)
+      .run();
+    await insertTechRelation(env.DB, { fromTechId: hono, toTechId: workers, kind: "runs_on" });
+    const graph = await loadRelationGraph(env.DB);
+    expect(graph.nodes).toEqual([
+      { id: workers, name: "Cloudflare Workers", status: "unrated", category: null },
+      {
+        id: hono,
+        name: "Hono",
+        status: "adopted",
+        category: { id: "backend", name: "バックエンド" },
+      },
+    ]);
+  });
+
   it("空白と大文字のタグは既存のタグに寄る", async () => {
     const first = await upsertTag(env.DB, { name: " Edge ", kind: "topic" });
     const second = await upsertTag(env.DB, { name: "edge", kind: "topic" });
