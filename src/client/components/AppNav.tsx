@@ -1,34 +1,34 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMediaQuery } from "@mantine/hooks";
 import { Link, NavLink, useLocation } from "react-router";
+import { requestJson } from "../api";
 
 const NARROW_NAV_QUERY = "(max-width: 768px)";
 
 type NavIconName = "grid" | "relations" | "import" | "memo" | "inbox" | "taxonomy" | "export";
 
-type Screen = {
-  label: string;
-  to?: string;
-  end?: boolean;
-  icon?: NavIconName;
-  match: (pathname: string) => boolean;
-};
+type NavScreen = { label: string; to: string; icon: NavIconName };
 
-const SCREENS: Screen[] = [
-  { label: "全体図", to: "/", end: true, icon: "grid", match: (pathname) => pathname === "/" },
-  { label: "関係", to: "/relations", icon: "relations", match: (pathname) => pathname === "/relations" },
-  { label: "取り込み", to: "/imports", icon: "import", match: (pathname) => pathname === "/imports" },
-  {
-    label: "メモ",
-    to: "/memos",
-    icon: "memo",
-    match: (pathname) => pathname === "/memos" || pathname.startsWith("/memos/"),
-  },
-  { label: "受け箱", to: "/inbox", icon: "inbox", match: (pathname) => pathname === "/inbox" },
-  { label: "分類", to: "/taxonomy", icon: "taxonomy", match: (pathname) => pathname === "/taxonomy" },
-  { label: "書き出し", to: "/export", icon: "export", match: (pathname) => pathname === "/export" },
-  { label: "技術", match: (pathname) => pathname.startsWith("/techs/") },
-  { label: "小分類", match: (pathname) => pathname.startsWith("/subcategories/") },
+const IMPORT_SCREEN: NavScreen = { label: "取り込む", to: "/imports", icon: "import" };
+const INBOX_SCREEN: NavScreen = { label: "受け箱", to: "/inbox", icon: "inbox" };
+
+const VIEW_SCREENS: NavScreen[] = [
+  { label: "全体図", to: "/", icon: "grid" },
+  { label: "関係", to: "/relations", icon: "relations" },
+  { label: "メモ", to: "/memos", icon: "memo" },
+];
+
+const SETTING_SCREENS: NavScreen[] = [
+  { label: "分類の設定", to: "/taxonomy", icon: "taxonomy" },
+  { label: "書き出し", to: "/export", icon: "export" },
+];
+
+const NAV_SCREENS = [IMPORT_SCREEN, ...VIEW_SCREENS, INBOX_SCREEN, ...SETTING_SCREENS];
+
+const DETAIL_SCREENS = [
+  { label: "メモ", prefix: "/memos/" },
+  { label: "技術", prefix: "/techs/" },
+  { label: "小分類", prefix: "/subcategories/" },
 ];
 
 function canonicalPath(pathname: string): string {
@@ -40,16 +40,17 @@ function canonicalPath(pathname: string): string {
 
 function screenName(pathname: string): string {
   const path = canonicalPath(pathname);
-  return SCREENS.find((screen) => screen.match(path))?.label ?? "全体図";
-}
-
-function isNavLink(screen: Screen): screen is Screen & { to: string; icon: NavIconName } {
-  return screen.to !== undefined && screen.icon !== undefined;
+  return (
+    NAV_SCREENS.find((screen) => screen.to === path)?.label ??
+    DETAIL_SCREENS.find((screen) => path.startsWith(screen.prefix))?.label ??
+    "全体図"
+  );
 }
 
 export function AppNav() {
   const mobile = useMediaQuery(NARROW_NAV_QUERY, false, { getInitialValueInEffect: false });
   const { pathname } = useLocation();
+  const unclassified = useUnclassifiedCount(pathname);
   const [openedAt, setOpenedAt] = useState<string | null>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -126,7 +127,7 @@ export function AppNav() {
     menuRef.current?.focus();
   }
 
-  const body = <NavBody onSelect={mobile ? closeToMenu : undefined} />;
+  const body = <NavBody unclassified={unclassified} onSelect={mobile ? closeToMenu : undefined} />;
 
   if (!mobile) {
     return <aside className="sidebar">{body}</aside>;
@@ -169,8 +170,23 @@ export function AppNav() {
   );
 }
 
-function NavBody(props: { onSelect?: () => void }) {
-  const links = SCREENS.filter(isNavLink);
+function useUnclassifiedCount(pathname: string): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let current = true;
+    void requestJson<unknown[]>("/api/inbox/unclassified").then((result) => {
+      if (current && result.success) {
+        setCount(result.data.length);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [pathname]);
+  return count;
+}
+
+function NavBody(props: { unclassified: number; onSelect?: () => void }) {
   return (
     <>
       <Link to="/" className="wordmark" onClick={props.onSelect}>
@@ -181,26 +197,49 @@ function NavBody(props: { onSelect?: () => void }) {
         </span>
       </Link>
       <nav className="nav-links" aria-label="画面">
-        {links.map((screen) => (
-          <Item
-            key={screen.to}
-            to={screen.to}
-            end={screen.end}
-            icon={screen.icon}
-            label={screen.label}
-            onSelect={props.onSelect}
-          />
-        ))}
+        <Item screen={IMPORT_SCREEN} primary onSelect={props.onSelect} />
+        <NavGroup label="見る">
+          {VIEW_SCREENS.map((screen) => (
+            <Item key={screen.to} screen={screen} onSelect={props.onSelect} />
+          ))}
+        </NavGroup>
+        <NavGroup label="整理する">
+          <Item screen={INBOX_SCREEN} unclassified={props.unclassified} onSelect={props.onSelect} />
+        </NavGroup>
+        <div className="nav-settings">
+          {SETTING_SCREENS.map((screen) => (
+            <Item key={screen.to} screen={screen} onSelect={props.onSelect} />
+          ))}
+        </div>
       </nav>
     </>
   );
 }
 
-function Item(props: { to: string; end?: boolean; icon: NavIconName; label: string; onSelect?: () => void }) {
+function NavGroup(props: { label: string; children: ReactNode }) {
+  const id = useId();
   return (
-    <NavLink to={props.to} end={props.end} className="nav-link" onClick={props.onSelect}>
-      <NavIcon name={props.icon} />
-      {props.label}
+    <div role="group" aria-labelledby={id} className="nav-group">
+      <p id={id}>{props.label}</p>
+      {props.children}
+    </div>
+  );
+}
+
+function Item(props: { screen: NavScreen; primary?: boolean; unclassified?: number; onSelect?: () => void }) {
+  const { label, to, icon } = props.screen;
+  const count = props.unclassified ?? 0;
+  return (
+    <NavLink
+      to={to}
+      end={to === "/"}
+      className={props.primary ? "nav-link nav-primary" : "nav-link"}
+      aria-label={count > 0 ? `${label} 未分類 ${count} 件` : undefined}
+      onClick={props.onSelect}
+    >
+      <NavIcon name={icon} />
+      {label}
+      {count > 0 ? <span className="nav-count">{count}</span> : null}
     </NavLink>
   );
 }

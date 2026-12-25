@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 describe("画面ナビ", () => {
-  it("左のサイドバーに7項目を出す", () => {
+  it("左のサイドバーに、見る、整理する、設定の順で項目を出す", () => {
     stubDesktop();
     render(
       <MantineProvider>
@@ -26,9 +26,27 @@ describe("画面ナビ", () => {
     expect(document.querySelector("header.mobile-bar")).toBeNull();
     expect(screen.queryByRole("button", { name: "メニューを開く" })).toBeNull();
     expect(screen.getByRole("navigation", { name: "画面" })).toBeTruthy();
-    for (const label of ["全体図", "関係", "取り込み", "メモ", "受け箱", "分類", "書き出し"]) {
-      expect(screen.getByRole("link", { name: label })).toBeTruthy();
-    }
+    expect(
+      within(screen.getByRole("navigation", { name: "画面" }))
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["取り込む", "全体図", "関係", "メモ", "受け箱", "分類の設定", "書き出し"]);
+    expect(within(screen.getByRole("group", { name: "見る" })).getAllByRole("link")).toHaveLength(3);
+  });
+
+  it("受け箱に未分類の件数を出し、画面を移ると取り直す", async () => {
+    stubDesktop();
+    let techs = [{ id: "a" }, { id: "b" }];
+    vi.stubGlobal("fetch", async (path: string) => {
+      expect(path).toBe("/api/inbox/unclassified");
+      return Response.json({ success: true, data: techs, error: null });
+    });
+    renderNav();
+
+    expect(await screen.findByRole("link", { name: "受け箱 未分類 2 件" })).toBeTruthy();
+    techs = [];
+    await userEvent.click(screen.getByRole("link", { name: "メモ" }));
+    expect(await screen.findByRole("link", { name: "受け箱" })).toBeTruthy();
   });
 
   it("768px 以下でメニューを出す", () => {
@@ -73,10 +91,10 @@ describe("画面ナビ", () => {
     expect(menu.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("link", { name: "全体図" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "関係" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "取り込み" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "取り込む" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "メモ" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "受け箱" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "分類" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "分類の設定" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "書き出し" })).toBeTruthy();
   });
 

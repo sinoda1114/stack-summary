@@ -121,9 +121,9 @@ export function InboxPage() {
       {mobile ? <Text>この幅では管理操作を出しません。</Text> : null}
       <Tabs defaultValue="unrated">
         <Tabs.List>
-          <Tabs.Tab value="unrated">未評価</Tabs.Tab>
-          <Tabs.Tab value="unclassified">未分類</Tabs.Tab>
-          <Tabs.Tab value="fresh">新しい小分類</Tabs.Tab>
+          <Tabs.Tab value="unrated">未評価 {unrated.length}</Tabs.Tab>
+          <Tabs.Tab value="unclassified">未分類 {unclassified.length}</Tabs.Tab>
+          <Tabs.Tab value="fresh">新しい小分類 {fresh.length}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="unrated">
           {current === undefined ? (
