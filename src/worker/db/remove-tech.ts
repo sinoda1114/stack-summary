@@ -12,7 +12,8 @@ const undoSchema = z.object({
     status_by: z.enum(["user", "model"]),
     reason: z.string().nullable(),
     reason_by: z.enum(["user", "model"]).nullable(),
-    site_url: z.string().nullable(),
+    // この列が無かった版で消した技術も、開いたままの画面から戻せるようにする。
+    site_url: z.string().nullable().default(null),
     classified_by: z.enum(["user", "model"]).nullable(),
     prompt_version: z.string().nullable(),
     created_at: z.string(),

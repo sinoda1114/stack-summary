@@ -61,6 +61,13 @@ describe("技術を消す", () => {
     expect(await snapshot()).toEqual(before);
   });
 
+  it("公式サイトの列が無かった版の取り消しデータでも戻せる", async () => {
+    const { undo } = await call("DELETE", "/api/techs/ses");
+    const { site_url: _, ...tech } = (undo as { tech: Record<string, unknown> }).tech;
+    expect((await call("POST", "/api/techs/restore", { ...(undo as object), tech })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT site_url FROM techs WHERE id = 'ses'").first("site_url")).toBeNull();
+  });
+
   it("戻す前に消えた相手やメモとの紐づけは飛ばす", async () => {
     const { undo } = await call("DELETE", "/api/techs/ses");
     await env.DB.batch([
