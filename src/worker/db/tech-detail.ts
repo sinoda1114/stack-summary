@@ -11,6 +11,7 @@ export type TechDetail = {
   statusBy: "user" | "model";
   reason: string | null;
   reasonBy: "user" | "model" | null;
+  siteUrl: string | null;
   categoryId: string | null;
   subcategoryIds: string[];
   classifiedBy: "user" | "model" | null;
@@ -41,7 +42,7 @@ export async function loadTechDetail(
 ): Promise<TechDetail | null> {
   const tech = await db
     .prepare(
-      `SELECT id, name, status, status_by, reason, reason_by, category_id, classified_by, updated_at
+      `SELECT id, name, status, status_by, reason, reason_by, site_url, category_id, classified_by, updated_at
        FROM techs WHERE id = ?`,
     )
     .bind(id)
@@ -52,6 +53,7 @@ export async function loadTechDetail(
       status_by: string;
       reason: string | null;
       reason_by: string | null;
+      site_url: string | null;
       category_id: string | null;
       classified_by: string | null;
       updated_at: string;
@@ -110,6 +112,7 @@ export async function loadTechDetail(
     statusBy: tech.status_by === "user" ? "user" : "model",
     reason: tech.reason,
     reasonBy: tech.reason_by === "user" || tech.reason_by === "model" ? tech.reason_by : null,
+    siteUrl: tech.site_url,
     categoryId: tech.category_id,
     subcategoryIds: subcategories.results.map((row) => row.subcategory_id),
     classifiedBy:
@@ -139,6 +142,7 @@ export async function patchTech(
   patch: {
     status?: TechStatus;
     reason?: string | null;
+    siteUrl?: string | null;
     categoryId?: string | null;
     subcategoryIds?: string[];
     tags?: { name: string; kind: "topic" | "vendor" | "project" }[];
@@ -175,6 +179,10 @@ export async function patchTech(
   if (patch.reason !== undefined) {
     assignments.push("reason = ?", "reason_by = ?");
     values.push(patch.reason, patch.reason === null ? null : "user");
+  }
+  if (patch.siteUrl !== undefined) {
+    assignments.push("site_url = ?");
+    values.push(patch.siteUrl);
   }
   if (patch.categoryId !== undefined || patch.subcategoryIds !== undefined) {
     assignments.push("category_id = ?", "classified_by = 'user'");

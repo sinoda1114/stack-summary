@@ -319,6 +319,21 @@ describe("全体図", () => {
     expect(saved?.[1]?.body).toBe(JSON.stringify({ status: "adopted" }));
   });
 
+  it("押して開いた画面から、公式サイトを別のタブで開ける", async () => {
+    stubBrowser();
+    stubOverview([category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])], true, {
+      reason: null,
+      siteUrl: "https://hono.dev/",
+      memos: [],
+    });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Hono" }));
+    const link = await screen.findByRole("link", { name: /公式サイト hono\.dev/ });
+    expect(link.getAttribute("href")).toBe("https://hono.dev/");
+    expect(link.getAttribute("target")).toBe("_blank");
+  });
+
   it("評価を保存できないときは、元の状態のまま理由を出す", async () => {
     stubBrowser();
     stubOverview([category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])], false);
@@ -368,13 +383,13 @@ describe("全体図", () => {
     stubBrowser();
     const memos = [{ title: "題", body: "あ".repeat(120), memoDate: "2026-12-18" }];
     const data = [category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])];
-    stubOverview(data, true, { reason: "軽いから", memos });
+    stubOverview(data, true, { reason: "軽いから", siteUrl: null, memos });
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Hono" }));
     expect(await screen.findByText("軽いから")).toBeTruthy();
 
     cleanup();
-    stubOverview(data, true, { reason: null, memos });
+    stubOverview(data, true, { reason: null, siteUrl: null, memos });
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Hono" }));
     expect(await screen.findByText(`${"あ".repeat(90)}…`)).toBeTruthy();
@@ -556,8 +571,9 @@ function category(id: string | null, name: string, techs: ReturnType<typeof tech
 function stubOverview(
   data: ReturnType<typeof category>[],
   saves = true,
-  note: { reason: string | null; memos: { title: string; body: string; memoDate: string | null }[] } = {
+  note: { reason: string | null; siteUrl: string | null; memos: { title: string; body: string; memoDate: string | null }[] } = {
     reason: null,
+    siteUrl: null,
     memos: [],
   },
 ) {

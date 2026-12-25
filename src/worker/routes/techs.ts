@@ -9,6 +9,7 @@ import { fail, ok, readRecord } from "../http";
 type TechPatch = {
   status?: TechStatus;
   reason?: string | null;
+  siteUrl?: string | null;
   categoryId?: string | null;
   subcategoryIds?: string[];
   tags?: { name: string; kind: "topic" | "vendor" | "project" }[];
@@ -154,6 +155,12 @@ function mergeMessage(code: "self_merge" | "not_found" | "reason_conflict"): str
   }
 }
 
+// 画面でそのままリンクにするので、javascript: などの http(s) 以外は通さない。
+function parseSiteUrl(text: string): string | null {
+  const url = URL.parse(text.trim());
+  return url !== null && (url.protocol === "https:" || url.protocol === "http:") ? url.href : null;
+}
+
 async function readPatch(
   request: Request,
 ): Promise<{ ok: true; patch: TechPatch } | { ok: false; message: string }> {
@@ -179,6 +186,16 @@ async function readPatch(
     }
     const reason = typeof body.reason === "string" ? body.reason.trim() : null;
     patch.reason = reason === null || reason.length === 0 ? null : reason;
+  }
+  if ("siteUrl" in body && body.siteUrl !== undefined) {
+    if (body.siteUrl !== null && typeof body.siteUrl !== "string") {
+      return { ok: false, message: "公式サイトの形が不正です" };
+    }
+    const text = body.siteUrl?.trim() ?? "";
+    patch.siteUrl = text.length === 0 ? null : parseSiteUrl(text);
+    if (text.length > 0 && patch.siteUrl === null) {
+      return { ok: false, message: "公式サイトは https:// から始まる URL にしてください" };
+    }
   }
   if ("categoryId" in body && body.categoryId !== undefined) {
     if (body.categoryId !== null && typeof body.categoryId !== "string") {

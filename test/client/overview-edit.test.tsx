@@ -40,7 +40,7 @@ beforeEach(() => {
       if (offline) {
         throw new TypeError("offline");
       }
-      const data = url.startsWith("/api/overview") ? shown : url === "/api/subcategories" ? choices() : url === "/api/tags" ? [] : { reason: "軽い", memos: [] };
+      const data = url.startsWith("/api/overview") ? shown : url === "/api/subcategories" ? choices() : url === "/api/tags" ? [] : { reason: "軽い", siteUrl: null, memos: [] };
       return Response.json({ success: true, data, error: null });
     }
     calls.push({ method, url, body: init?.body === undefined ? null : JSON.parse(String(init.body)) });

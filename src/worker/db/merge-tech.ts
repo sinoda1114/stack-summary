@@ -10,6 +10,7 @@ type TechRow = {
   classified_by: string | null;
   reason: string | null;
   reason_by: string | null;
+  site_url: string | null;
 };
 
 export async function mergeTech(
@@ -41,6 +42,7 @@ export async function mergeTech(
              classified_by = ?,
              reason = ?,
              reason_by = ?,
+             site_url = ?,
              updated_at = ?
          WHERE id = ?`,
       )
@@ -49,6 +51,7 @@ export async function mergeTech(
         into.classified_by,
         reason.reason,
         reason.reasonBy,
+        into.site_url ?? source.site_url,
         input.now,
         into.id,
       ),
@@ -169,7 +172,7 @@ function hasText(value: string | null): boolean {
 async function loadTech(db: D1Database, id: string): Promise<TechRow | null> {
   return db
     .prepare(
-      `SELECT id, name, name_key, category_id, classified_by, reason, reason_by
+      `SELECT id, name, name_key, category_id, classified_by, reason, reason_by, site_url
        FROM techs WHERE id = ?`,
     )
     .bind(id)

@@ -47,6 +47,40 @@ describe("技術詳細", () => {
     expect(patch?.[1]?.body).toBe(JSON.stringify({ status: "adopted", reason: "速い" }));
   });
 
+  it("公式サイトを別のタブで開くリンクを出し、直したときだけ送る", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const answer = stubApi();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === "/api/techs/tech-1" && init?.method !== "PATCH"
+        ? Response.json({ success: true, data: { ...detail("adopted", "速い"), siteUrl: "https://hono.dev/" }, error: null })
+        : answer(input, init),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: /公式サイト hono\.dev/ });
+    expect(link.getAttribute("href")).toBe("https://hono.dev/");
+    expect(link.getAttribute("target")).toBe("_blank");
+
+    const field = screen.getByRole("textbox", { name: "公式サイト" });
+    await user.clear(field);
+    await user.type(field, "https://example.com/");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(patchBody(fetchMock)).toEqual({ status: "adopted", reason: "速い", siteUrl: "https://example.com/" }),
+    );
+    expect((await screen.findByRole("link", { name: /公式サイト/ })).getAttribute("href")).toBe("https://example.com/");
+  });
+
+  it("公式サイトが無ければリンクを出さない", async () => {
+    stubBrowser();
+    stubApi();
+    renderPage();
+    await screen.findByRole("heading", { name: "Hono" });
+    expect(screen.queryByRole("link", { name: /公式サイト/ })).toBeNull();
+  });
+
   it("未分類の技術に大分類と小分類を付け、触っていない項目は送らない", async () => {
     stubBrowser();
     const user = userEvent.setup();
@@ -309,6 +343,7 @@ function detail(status: string, reason: string) {
     name: "Hono",
     status,
     reason,
+    siteUrl: null as string | null,
     updatedAt: "2026-10-10",
     categoryId: null as string | null,
     subcategoryIds: [] as string[],
