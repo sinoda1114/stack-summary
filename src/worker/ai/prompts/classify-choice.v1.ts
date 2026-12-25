@@ -12,20 +12,24 @@ export function classifyChoiceSchema(choices: Record<string, string>) {
   });
 }
 
-export const classifyChoiceSystemPrompt = [
+const INSTRUCTIONS = [
   "あなたは技術の分類係です。tech.name の技術そのものが何であるかを考え、一覧の id から1つ選ぶ。",
   "tech.context は、その技術が出てきたメモの抜粋です。メモの話題やほかの技術ではなく、tech.name の技術を分類する。知っている技術なら、その知識を優先する。抜粋は、知らない技術と、同じ名前の技術を見分ける手がかりに使う。",
   "同じ小分類の技術同士が、どちらを使うかと比べられる関係になるように選ぶ。",
   CHOICE_RULES,
 ].join("\n");
 
-export function classifyChoiceContents(
-  tech: ClassifierInput["tech"],
-  choices: Record<string, string>,
-): string {
+/** 一覧はどの技術でも同じなので、キャッシュが効くよう、技術と分けて指示の側に置く。 */
+export function classifyChoiceSystem(choices: Record<string, string>): string {
   return [
+    INSTRUCTIONS,
     "# 分類の一覧(id: 説明)",
     ...Object.entries(choices).map(([id, text]) => `${id}: ${text}`),
+  ].join("\n");
+}
+
+export function classifyChoiceContents(tech: ClassifierInput["tech"]): string {
+  return [
     "# 技術",
     JSON.stringify({ tech: { name: tech.name, context: excerptAround(tech.context, [tech.name, ...(tech.otherNames ?? [])]) } }),
   ].join("\n");

@@ -32,7 +32,8 @@ export function claudeGenerator(binding: AnthropicCredentialBinding): Structured
         .create({
           model: request.model,
           max_tokens: CLAUDE_MAX_TOKENS,
-          system: request.system,
+          // 続けて呼ぶときに同じ指示を読み直す費用を減らす。分類では一覧も指示に入る(§6.7)。
+          system: [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }],
           messages: [{ role: "user", content: request.contents }],
           output_config: {
             effort: CLAUDE_EFFORT,

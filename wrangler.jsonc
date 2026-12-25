@@ -25,7 +25,7 @@
     "CLAUDE_MODEL_LIGHT": "claude-haiku-5-5",
     "CLAUDE_MODEL_HEAVY": "claude-sonnet-5-6",
     // 取り込んだ技術の分類。選んだ理由は docs/02_SPECIFICATION.md §6.7。
-    "CLAUDE_MODEL_CLASSIFY": "claude-haiku-5-5",
+    "CLAUDE_MODEL_CLASSIFY": "claude-sonnet-5-6",
     // 仮。GENERATION_PROVIDER が "gemini" のときだけ使う。
     "GEMINI_MODEL_LIGHT": "gemini-flash-lite-latest",
     "GEMINI_MODEL_HEAVY": "gemini-flash-latest",

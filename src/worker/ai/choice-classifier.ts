@@ -5,7 +5,7 @@ import {
   CLASSIFY_CHOICE_PROMPT_VERSION,
   classifyChoiceContents,
   classifyChoiceSchema,
-  classifyChoiceSystemPrompt,
+  classifyChoiceSystem,
 } from "./prompts/classify-choice.v1";
 
 /** 生成モデルに、渡した分類から 1 つ選ばせる。選択肢は Clef と同じ。 */
@@ -21,8 +21,8 @@ export function choiceClassifier(generator: StructuredGenerator, model: string):
         generator,
         {
           model,
-          system: classifyChoiceSystemPrompt,
-          contents: classifyChoiceContents(input.tech, choices),
+          system: classifyChoiceSystem(choices),
+          contents: classifyChoiceContents(input.tech),
         },
         classifyChoiceSchema(choices),
       );

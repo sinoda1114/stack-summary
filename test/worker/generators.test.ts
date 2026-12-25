@@ -137,7 +137,7 @@ describe("Claude 生成器", () => {
     const body = bodies[0] ?? "";
     expect(JSON.parse(body)).toMatchObject({
       model: "model",
-      system: "system",
+      system: [{ type: "text", text: "system", cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: "contents" }],
       output_config: { effort: "low", format: { type: "json_schema" } },
     });

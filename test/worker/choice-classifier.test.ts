@@ -49,7 +49,7 @@ describe("生成モデルに選ばせる分類", () => {
     await classify("backend.web", requests);
     expect(requests[0]?.contents).toContain("サーバーは hono\\n軽くて速い");
     expect(requests[0]?.contents).not.toContain("React で作る");
-    expect(requests[0]?.contents).toContain("backend.web: バックエンド / Web フレームワーク。例: Elysia");
+    expect(requests[0]?.system).toContain("backend.web: バックエンド / Web フレームワーク。例: Elysia");
   });
 
   it("名前が本文に無ければ、本文の先頭を渡す", () => {

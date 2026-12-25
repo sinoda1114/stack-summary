@@ -46,7 +46,7 @@
 | `CLAUDE` | binding | Claude API を呼ぶ `federated_credentials` の束ね。Cloudflare が短期のトークンを付けるので、API キーは発行しない。`GENERATION_PROVIDER` が `claude` のときだけ要る。識別子は手元の `.env.local` に書く（§6.8） |
 | `CLAUDE_MODEL_LIGHT` | var | Claude で生成するときの軽い処理のモデル名。仮値は `claude-haiku-5-5` |
 | `CLAUDE_MODEL_HEAVY` | var | Claude で生成するときの重い処理のモデル名。仮値は `claude-sonnet-5-6` |
-| `CLAUDE_MODEL_CLASSIFY` | var | Claude で技術を分類するときのモデル名。仮値は `claude-haiku-5-5` |
+| `CLAUDE_MODEL_CLASSIFY` | var | Claude で技術を分類するときのモデル名。仮値は `claude-sonnet-5-6` |
 | `GEMINI_API_KEY` | secret | Gemini の API キー。`GENERATION_PROVIDER` が `gemini` のときだけ要る。デプロイの必須 secret にはしない |
 | `GEMINI_MODEL_LIGHT` | var | Gemini で生成するときの軽い処理のモデル名。仮値は `gemini-flash-lite-latest` |
 | `GEMINI_MODEL_HEAVY` | var | Gemini で生成するときの重い処理のモデル名。仮値は `gemini-flash-latest` |
@@ -397,6 +397,15 @@ ON CONFLICT (category_id, name) DO NOTHING;
   | Haiku 5.5（`choiceClassifier`） | 372/438（85%） | 392/438（89%） | 0.95 秒 |
 
   指示文を直すときに見ていない 318 件でも、Haiku は 267 件（84%）が一致した。メモの全文を渡した 120 件の比較では、Clef が 54 件、大分類を先に選ばせる 2 段階の Clef も 54 件だった。正解は Claude が下書きした置き場所で、どちらとも取れる技術を含む。利用者の例がそろう前は、一致がこれより低いことがある。
+- モデルの比較（2026-12-25、同じ 120 件を 1 回ずつ、`effort` は `low`。指示を直すときに見た 120 件なので、高めに出ている）:
+
+  | モデル | 小分類の一致 | はっきりした誤り | どちらとも取れる | 中央値 | 120 件の費用 |
+  | --- | --- | --- | --- | --- | --- |
+  | Haiku 5.5 | 108（90%） | 3 | 9 | 1.0 秒 | 0.12 ドル |
+  | Sonnet 5.6 | 115（96%） | 2 | 3 | 1.2 秒 | 2.42 ドル |
+  | Opus 5.6 | 114（95%） | 1 | 5 | 1.4 秒 | 4.83 ドル |
+
+  利用者の分け方に最も近く、Opus の半分の費用で済む Sonnet にする。どちらとも取れるかは Claude が見て決めた。費用はトークン数と単価からの計算で、キャッシュが効いていないときの値である。入力のほとんどは毎回同じ一覧なので、指示の側に置いてキャッシュする。キャッシュは 5 分残り、同じ取り込みの 2 件目から効く。
 - 選択のルール: 大分類は渡した一覧からしか選ばない（FR-22）。同じ小分類の技術同士が「どちらにするか」と比べられる関係になるよう選ぶ。合う小分類が無ければ大分類だけを付ける。どの大分類も違えば未分類にし、新しい小分類は作らない。「その他」のような寄せ集めは選ばない（FR-24）。
 - 確信度の数値だけでは未分類にしない。分布を見るまでは、取り込みの拒否条件にもしない（03 §4 段階 5）。
 - 新規行の出所は `model`。`prompt_version` を記録する（NFR-08）。`classified_by = 'user'` の技術は、このステップで小分類を変えない。
