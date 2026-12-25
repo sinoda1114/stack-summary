@@ -5,9 +5,13 @@ export type MemoListItem = {
   title: string;
   memoDate: string | null;
   createdAt: string;
+  /** 言葉で探したときだけ、本文の当たった場所の前後を入れる。 */
+  excerpt: string | null;
 };
 
 const PAGE_SIZE = 50;
+const EXCERPT_LEAD = 30;
+const EXCERPT_LENGTH = 120;
 
 export type MemoSearchPage = {
   memos: MemoListItem[];
@@ -54,16 +58,21 @@ export async function searchMemos(
   const tag = input.tag.trim();
   const tagKey = tagNameKey(tag);
   const cursor = input.cursor ?? "";
+  // 長い URL などで探しても、当たった言葉が抜き出しの途中で切れないようにする。
+  const excerptLength = Math.max(EXCERPT_LENGTH, EXCERPT_LEAD + q.length + EXCERPT_LEAD);
   const listed = await db
     .prepare(
-      `SELECT m.id, m.title, m.memo_date, m.created_at
+      `SELECT m.id, m.title, m.memo_date, m.created_at,
+              substr(m.body, max(1, instr(lower(m.body), lower(?)) - ${EXCERPT_LEAD}), ${excerptLength}) AS excerpt,
+              instr(lower(m.body), lower(?)) > ${EXCERPT_LEAD} + 1 AS cut_before,
+              length(m.body) >= max(1, instr(lower(m.body), lower(?)) - ${EXCERPT_LEAD}) + ${excerptLength} AS cut_after
        FROM memos m
        WHERE (instr(lower(m.title), lower(?)) > 0 OR instr(lower(m.body), lower(?)) > 0)
          AND (
            ? = '' OR EXISTS (
              SELECT 1 FROM memo_tags mt
              JOIN tags t ON t.id = mt.tag_id
-             WHERE mt.memo_id = m.id AND (t.name = ? OR t.name_key = ?)
+             WHERE mt.memo_id = m.id AND (t.name = ? OR t.name_key = ? OR lower(t.name) = ?)
            )
          )
          AND (? = '' OR (
@@ -79,13 +88,25 @@ export async function searchMemos(
          || '|' || m.id DESC
        LIMIT ?`,
     )
-    .bind(q, q, tag, tag, tagKey, cursor, cursor, PAGE_SIZE + 1)
-    .all<{ id: string; title: string; memo_date: string | null; created_at: string }>();
+    .bind(q, q, q, q, q, tag, tag, tagKey, tagKey, cursor, cursor, PAGE_SIZE + 1)
+    .all<{
+      id: string;
+      title: string;
+      memo_date: string | null;
+      created_at: string;
+      excerpt: string;
+      cut_before: number;
+      cut_after: number;
+    }>();
   const page = listed.results.slice(0, PAGE_SIZE).map((row) => ({
     id: row.id,
     title: row.title,
     memoDate: row.memo_date,
     createdAt: row.created_at,
+    excerpt:
+      q.length === 0
+        ? null
+        : `${row.cut_before === 1 ? "…" : ""}${row.excerpt}${row.cut_after === 1 ? "…" : ""}`,
   }));
   const last = page.at(-1);
   const nextCursor =

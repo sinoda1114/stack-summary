@@ -1,20 +1,14 @@
 import { Button, Stack, Text, TextInput, Title } from "@mantine/core";
+import { useDebouncedValue } from "@mantine/hooks";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { requestJson } from "../api";
+import { MemoResults } from "../components/MemoResults";
 import { MemoText } from "../components/MemoText";
 import { useIsMobile } from "../hooks/useIsMobile";
-
-type MemoListItem = {
-  id: string;
-  title: string;
-  memoDate: string | null;
-};
-
-type MemoSearchPage = {
-  memos: MemoListItem[];
-  nextCursor: string | null;
-};
+import { useKeptView } from "../hooks/useKeptView";
+import { useMemoSearch } from "../hooks/useMemoSearch";
+import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
 
 type MemoDetail = {
   id: string;
@@ -37,85 +31,24 @@ export function MemoPage() {
 }
 
 function MemoSearch() {
-  const [q, setQ] = useState("");
-  const [memos, setMemos] = useState<MemoListItem[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const qRef = useRef(q);
-  qRef.current = q;
-
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if (q.trim().length > 0) {
-      params.set("q", q.trim());
-    }
-    const query = params.size === 0 ? "" : `?${params.toString()}`;
-    let current = true;
-    void requestJson<MemoSearchPage>(`/api/memos${query}`).then((result) => {
-      if (!current) {
-        return;
-      }
-      if (!result.success) {
-        setMemos([]);
-        setNextCursor(null);
-        setNotice(result.error?.message ?? "メモを取得できませんでした");
-        return;
-      }
-      setNotice(null);
-      setMemos(result.data.memos);
-      setNextCursor(result.data.nextCursor);
-    });
-    return () => {
-      current = false;
-    };
-  }, [q]);
-
-  async function loadMore(): Promise<void> {
-    if (nextCursor === null) {
-      return;
-    }
-    const queryAtStart = q;
-    const params = new URLSearchParams();
-    if (queryAtStart.trim().length > 0) {
-      params.set("q", queryAtStart.trim());
-    }
-    params.set("cursor", nextCursor);
-    const result = await requestJson<MemoSearchPage>(`/api/memos?${params.toString()}`);
-    if (qRef.current !== queryAtStart) {
-      return;
-    }
-    if (!result.success) {
-      setNotice(result.error?.message ?? "メモを取得できませんでした");
-      return;
-    }
-    setNotice(null);
-    setMemos((current) => [...current, ...result.data.memos]);
-    setNextCursor(result.data.nextCursor);
-  }
+  const [params, update] = useUrlState();
+  const [q, setQ] = useUrlText(params.get("q") ?? "");
+  const [searched] = useDebouncedValue(q.trim(), TYPING_PAUSE_MS);
+  const search = useMemoSearch({ q: searched, tag: null });
+  useKeptView(search.memos !== null);
 
   return (
     <Stack gap="lg">
       <Title order={1}>メモ</Title>
-      {notice === null ? null : <Text className="note">{notice}</Text>}
       <TextInput
         label="検索"
         value={q}
-        onChange={(event) => setQ(event.currentTarget.value)}
+        onChange={(event) => {
+          setQ(event.currentTarget.value);
+          update({ q: event.currentTarget.value });
+        }}
       />
-      {memos.length === 0 ? null : (
-        <Stack gap={0} className="record-list">
-          {memos.map((memo) => (
-            <Text key={memo.id} className="record-row">
-              <Link to={`/memos/${memo.id}`}>
-                <span className="record-date">{memo.memoDate ?? "日付なし"}</span> {memo.title}
-              </Link>
-            </Text>
-          ))}
-        </Stack>
-      )}
-      {nextCursor === null ? null : (
-        <Button onClick={() => void loadMore()}>続きを見る</Button>
-      )}
+      <MemoResults search={search} />
     </Stack>
   );
 }
