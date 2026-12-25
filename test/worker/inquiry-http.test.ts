@@ -75,11 +75,31 @@ describe("問い合わせ API", () => {
       data: { answer: EMPTY_INQUIRY_ANSWER },
     });
   });
+
+  it("上限を超えた質問は 429 で止める", async () => {
+    const keys: string[] = [];
+    const response = await call({
+      origin: "https://stack.example.com",
+      body: JSON.stringify({ question: "Hono は？" }),
+      env: {
+        INQUIRY_LIMIT: {
+          async limit(options: { key: string }) {
+            keys.push(options.key);
+            return { success: false };
+          },
+        },
+      },
+    });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ error: { code: "rate_limited" } });
+    expect(keys).toEqual(["owner"]);
+  });
 });
 
 async function call(input: {
   origin: string | null;
   body: string;
+  env?: Record<string, unknown>;
 }): Promise<Response> {
   const token = await new SignJWT({ email: OWNER_EMAIL })
     .setProtectedHeader({ alg: "RS256", kid: "test" })
@@ -101,7 +121,7 @@ async function call(input: {
       headers,
       body: input.body,
     }),
-    env,
+    { ...env, ...input.env },
     ctx,
   );
   await waitOnExecutionContext(ctx);
