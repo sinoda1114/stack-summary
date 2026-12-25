@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { EMPTY_INQUIRY_ANSWER, inquireStack } from "../../src/worker/ai/inquire";
-import { inquireSystemPrompt } from "../../src/worker/ai/prompts/inquire.v1";
+import { inquireSystemPrompt } from "../../src/worker/ai/prompts/inquire.v2";
 import {
   type StructuredGenerateRequest,
   type StructuredGenerator,
@@ -29,7 +29,7 @@ describe("メモと技術への問い合わせ", () => {
 
   it("一覧が空ならモデルを呼ばず、まだ無いと答える", async () => {
     const generator = scripted([]);
-    const context = await loadInquiryContext(env.DB);
+    const context = await loadInquiryContext(env.DB, "Hono はどう？");
     await expect(
       inquireStack(generator.generator, {
         model: "test-model-light",
@@ -43,7 +43,7 @@ describe("メモと技術への問い合わせ", () => {
   it("軽いモデルへ質問とメモと技術を渡し、長い本文は切る", async () => {
     await insertMemo({
       title: "Hono のメモ",
-      body: `${"あ".repeat(450)}末尾`,
+      body: `${"あ".repeat(2050)}末尾`,
       memoDate: "2026-10-01",
       createdAt: "2026-10-01T00:00:00.000Z",
     });
@@ -53,7 +53,7 @@ describe("メモと技術への問い合わせ", () => {
       reason: "試している",
       updatedAt: "2026-10-02T00:00:00.000Z",
     });
-    const context = await loadInquiryContext(env.DB);
+    const context = await loadInquiryContext(env.DB, "Hono はどう？");
     expect(context.detailTruncated).toBe(true);
     expect(context.memos[0]?.body.endsWith("…")).toBe(true);
     expect(context.memos[0]?.body).not.toContain("末尾");
@@ -76,7 +76,7 @@ describe("メモと技術への問い合わせ", () => {
     expect(generator.requests[0]?.contents).toContain('"detailTruncated":true');
   });
 
-  it("メモが上限を超えたら新しい方だけ渡し、切れたことを伝える", async () => {
+  it("質問に近いメモが無ければ新しい方だけ渡し、切れたことと全体の件数を伝える", async () => {
     for (let index = 0; index < 41; index += 1) {
       await insertMemo({
         title: `題${index}`,
@@ -85,12 +85,74 @@ describe("メモと技術への問い合わせ", () => {
         createdAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
       });
     }
-    const context = await loadInquiryContext(env.DB);
+    const context = await loadInquiryContext(env.DB, "Hono はどう？");
     expect(context.memoTruncated).toBe(true);
+    expect(context.memoTotal).toBe(41);
     expect(context.memos).toHaveLength(40);
     expect(context.memos[0]?.title).toBe("題40");
     expect(context.memos.some((memo) => memo.title === "題0")).toBe(false);
     expect(context.detailTruncated).toBe(false);
+  });
+
+  it("上限より古くても、質問に近いメモと技術を先に渡す", async () => {
+    const day = (index: number) => new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString();
+    await insertMemo({
+      title: "みかん便",
+      body: "配送データは Ｄ1 に置くことにした",
+      memoDate: null,
+      createdAt: day(0),
+    });
+    await insertTech({ name: "PostgreSQL", status: "watching", reason: "", updatedAt: day(0) });
+    await env.DB.prepare(
+      `INSERT INTO tech_aliases (tech_id, alias, alias_key, source)
+       SELECT id, 'ポスグレ', 'ポスグレ', 'user' FROM techs`,
+    ).run();
+    for (let index = 1; index <= 85; index += 1) {
+      await insertMemo({
+        title: `題${index}`,
+        body: "画面のデータを保存した",
+        memoDate: null,
+        createdAt: day(index),
+      });
+      await insertTech({
+        name: `tech-${index}`,
+        status: "watching",
+        reason: "",
+        updatedAt: day(index),
+      });
+    }
+    const titles = async (question: string) =>
+      (await loadInquiryContext(env.DB, question)).memos.map((memo) => memo.title);
+    await expect(titles("みかん便のデータはどこに保存？")).resolves.toContain("みかん便");
+    await expect(titles("D1 で画面のデータを保存した理由は？")).resolves.toContain("みかん便");
+    // 新しい順は崩さず、新しい 10 件は必ず残す。
+    const found = await titles("みかん便のデータはどこに保存？");
+    expect(found.slice(0, 10)).toEqual(
+      Array.from({ length: 10 }, (_, index) => `題${85 - index}`),
+    );
+    expect(found.at(-1)).toBe("みかん便");
+    const techs = await loadInquiryContext(env.DB, "ポスグレはどうしている？");
+    expect(techs.techs.at(-1)?.name).toBe("PostgreSQL");
+    expect(techs.techTotal).toBe(86);
+  });
+
+  it("よくある言い回しだけが同じメモで、質問の話題のメモを押し出さない", async () => {
+    await insertMemo({
+      title: "配送の方針",
+      body: "配送は翌日にまとめる",
+      memoDate: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    for (let index = 0; index < 60; index += 1) {
+      await insertMemo({
+        title: `相談${index}`,
+        body: "これについて教えてください",
+        memoDate: null,
+        createdAt: new Date(Date.UTC(2026, 1, 1, 0, index)).toISOString(),
+      });
+    }
+    const context = await loadInquiryContext(env.DB, "配送について教えてください");
+    expect(context.memos.at(-1)?.title).toBe("配送の方針");
   });
 
   it("同じ日時のメモは id の昇順で 40 件に切る", async () => {
@@ -104,7 +166,7 @@ describe("メモと技術への問い合わせ", () => {
         createdAt,
       });
     }
-    const context = await loadInquiryContext(env.DB);
+    const context = await loadInquiryContext(env.DB, "Hono はどう？");
     expect(context.memoTruncated).toBe(true);
     expect(context.memos[0]?.title).toBe("題00");
     expect(context.memos[39]?.title).toBe("題39");
