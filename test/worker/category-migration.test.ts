@@ -42,6 +42,18 @@ describe("15 個の大分類への移行", () => {
     const count = await db.prepare("SELECT COUNT(*) AS n FROM subcategories").first<{ n: number }>();
     expect(count?.n).toBe(152);
   });
+
+  it("本番に先に入れた見直しと 0004 が重なっても、小分類と利用者が変えた名前は変わらない", async () => {
+    const review = migrations.find((item) => item.name.startsWith("0004"));
+    await env.DB.prepare("UPDATE subcategories SET name = 'Git の置き場' WHERE id = 'dev-tools.git-host'").run();
+    const before = await env.DB.prepare("SELECT * FROM subcategories ORDER BY id").all();
+
+    await env.DB.batch((review?.queries ?? []).map((query) => env.DB.prepare(query)));
+
+    expect(review?.queries.length).toBeGreaterThan(0);
+    const after = await env.DB.prepare("SELECT * FROM subcategories ORDER BY id").all();
+    expect(after.results).toEqual(before.results);
+  });
 });
 
 async function rows() {
