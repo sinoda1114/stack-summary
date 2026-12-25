@@ -2,7 +2,7 @@ import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { MemoText } from "../../src/client/components/MemoText";
 import { ExportPage } from "../../src/client/pages/ExportPage";
 import { MemoPage } from "../../src/client/pages/MemoPage";
@@ -109,6 +109,41 @@ describe("メモと書き出しの画面", () => {
       </MantineProvider>,
     );
     expect(await screen.findByText("認証に失敗しました")).toBeTruthy();
+  });
+
+  it("「続きを見る」で足したメモは、別の画面から戻っても残る", async () => {
+    stubMatch(false);
+    vi.stubGlobal("scrollTo", vi.fn());
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const more = String(input).includes("cursor=");
+      const id = more ? "m2" : "m1";
+      const memo = { id, title: more ? "パスの話" : "バスの話", memoDate: null, excerpt: null };
+      return Response.json({
+        success: true,
+        data: { memos: [memo], nextCursor: more ? null : "next" },
+        error: null,
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <MantineProvider>
+        <MemoryRouter initialEntries={[{ pathname: "/memos", search: "?q=バス", key: "more" }]}>
+          <Link to="/other">別の画面</Link>
+          <Routes>
+            <Route path="/memos" element={<MemoPage />} />
+            <Route path="/other" element={<Back />} />
+          </Routes>
+        </MemoryRouter>
+      </MantineProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "続きを見る" }));
+    const second = await screen.findByRole("link", { name: /パスの話/ });
+    // 濁点と半濁点は別の字として扱う。
+    expect(second.querySelector("mark")).toBeNull();
+    await userEvent.click(screen.getByRole("link", { name: "別の画面" }));
+    await userEvent.click(screen.getByRole("button", { name: "戻る" }));
+    expect(await screen.findByRole("link", { name: /パスの話/ })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("探した言葉を URL から戻し、当たった場所を見せる", async () => {
@@ -297,4 +332,13 @@ function stubMatch(matches: boolean): void {
     removeEventListener: () => undefined,
     dispatchEvent: () => false,
   }));
+}
+
+function Back() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => void navigate(-1)}>
+      戻る
+    </button>
+  );
 }

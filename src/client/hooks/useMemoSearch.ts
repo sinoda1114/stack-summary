@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import { isAbortError, requestJson } from "../api";
 
 export type FoundMemo = {
@@ -9,6 +10,10 @@ export type FoundMemo = {
 };
 
 type MemoSearchPage = { memos: FoundMemo[]; nextCursor: string | null };
+type Found = { path: string; q: string; page: MemoSearchPage };
+
+// 履歴の 1 件ごとに、「続きを見る」で足した分も覚える。戻ったときに一覧が短いと、スクロールの位置を戻せない。
+const keptResults = new Map<string, Found>();
 
 export type MemoSearch = {
   /** 最後に取れた結果の言葉。次の結果が届くまで、前の結果と組で残る。 */
@@ -23,17 +28,36 @@ export type MemoSearch = {
 /** メモを言葉とタグで探す。条件が null の間は問い合わせない。 */
 export function useMemoSearch(condition: { q: string; tag: string | null } | null): MemoSearch {
   const path = condition === null ? null : searchPath(condition.q, condition.tag);
-  const [found, setFound] = useState<{ q: string; page: MemoSearchPage } | null>(null);
+  const { key } = useLocation();
+  const [kept] = useState(() => keptResults.get(key));
+  const [found, setFound] = useState<Found | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const latestPath = useRef(path);
   latestPath.current = path;
   const q = condition?.q ?? "";
 
+  const latest = useRef({ key, found });
+  useLayoutEffect(() => {
+    latest.current = { key, found };
+  }, [key, found]);
+  useLayoutEffect(
+    () => () => {
+      if (latest.current.found !== null) {
+        keptResults.set(latest.current.key, latest.current.found);
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     setError(null);
     if (path === null) {
       setFound(null);
+      return;
+    }
+    if (attempt === 0 && kept?.path === path) {
+      setFound(kept);
       return;
     }
     const controller = new AbortController();
@@ -43,7 +67,7 @@ export function useMemoSearch(condition: { q: string; tag: string | null } | nul
           return;
         }
         if (result.success) {
-          setFound({ q, page: result.data });
+          setFound({ path, q, page: result.data });
         } else {
           setFound(null);
           setError(result.error.message);
@@ -55,11 +79,12 @@ export function useMemoSearch(condition: { q: string; tag: string | null } | nul
         }
       });
     return () => controller.abort();
-  }, [path, q, attempt]);
+  }, [path, q, attempt, kept]);
 
   async function loadMore(): Promise<void> {
     const cursor = found?.page.nextCursor ?? null;
-    if (path === null || cursor === null) {
+    // 次の言葉の結果を待つ間は、前の結果の続きを足さない。
+    if (path === null || cursor === null || found?.path !== path) {
       return;
     }
     const result = await requestJson<MemoSearchPage>(
@@ -74,8 +99,8 @@ export function useMemoSearch(condition: { q: string; tag: string | null } | nul
     }
     setError(null);
     setFound((current) =>
-      current?.page.nextCursor === cursor
-        ? { q, page: { memos: [...current.page.memos, ...result.data.memos], nextCursor: result.data.nextCursor } }
+      current?.path === path && current.page.nextCursor === cursor
+        ? { path, q, page: { memos: [...current.page.memos, ...result.data.memos], nextCursor: result.data.nextCursor } }
         : current,
     );
   }

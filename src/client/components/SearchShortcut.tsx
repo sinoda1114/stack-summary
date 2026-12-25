@@ -18,6 +18,10 @@ export function SearchShortcut() {
       if (!modifier || event.shiftKey || event.altKey || event.key.toLowerCase() !== "k") {
         return;
       }
+      // 別の画面で書きかけの文は、移ると消えるので残す。
+      if (pathname !== "/" && isWriting(document.activeElement)) {
+        return;
+      }
       event.preventDefault();
       if (pathname !== "/") {
         void navigate("/", { state: FOCUS_SEARCH });
@@ -33,4 +37,10 @@ export function SearchShortcut() {
     return () => window.removeEventListener("keydown", onKey);
   }, [navigate, pathname]);
   return null;
+}
+
+function isWriting(element: Element | null): boolean {
+  return (
+    (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) && element.value.length > 0
+  );
 }

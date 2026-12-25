@@ -470,6 +470,24 @@ describe("全体図", () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it("別の画面に書きかけの文があれば、Ctrl+K で移らない", async () => {
+    stubBrowser();
+    render(
+      <MantineProvider env="test">
+        <MemoryRouter initialEntries={["/other"]}>
+          <SearchShortcut />
+          <Routes>
+            <Route path="/" element={<p>全体図</p>} />
+            <Route path="/other" element={<textarea aria-label="原文" />} />
+          </Routes>
+        </MemoryRouter>
+      </MantineProvider>,
+    );
+    await userEvent.type(screen.getByLabelText("原文"), "書きかけ");
+    await userEvent.keyboard("{Control>}k{/Control}");
+    expect(screen.getByLabelText<HTMLTextAreaElement>("原文").value).toBe("書きかけ");
+  });
+
   it("別の画面から戻ると、開いた行とスクロールの位置が戻る", async () => {
     stubBrowser();
     const scrollTo = vi.fn();

@@ -52,10 +52,11 @@ export function OverviewPage() {
   const memoHeading = useRef<HTMLHeadingElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   // 状態は技術だけが持つので、状態で絞っている間はメモを出さない。
-  const memoSearch = useMemoSearch(searched.length > 0 && status === null ? { q: searched, tag } : null);
+  const searchesMemos = searched.length > 0 && status === null;
+  const memoSearch = useMemoSearch(searchesMemos ? { q: searched, tag } : null);
   const [openRows, setOpenRows] = useKeptView(
     categories !== null &&
-      (searched.length === 0 || status !== null || memoSearch.memos !== null || memoSearch.error !== null),
+      (!searchesMemos || memoSearch.memos !== null || memoSearch.error !== null),
   );
   const location = useLocation();
   const navigation = useNavigationType();
@@ -150,9 +151,9 @@ export function OverviewPage() {
           {loadError}
           {categories === null ? "。" : "。前に読み込んだ内容を表示しています。"}{" "}
           <button type="button" className="text-button" onClick={() => {
-              setAttempt(attempt + 1);
-              memoSearch.retry();
-            }}>
+            setAttempt(attempt + 1);
+            memoSearch.retry();
+          }}>
             もう一度読み込む
           </button>
         </div>
@@ -273,7 +274,7 @@ export function OverviewPage() {
           </section>
         ))}
       </div>
-      {searched.length === 0 || status !== null || (loadError !== null && memoSearch.memos === null) ? null : (
+      {!searchesMemos || (loadError !== null && memoSearch.memos === null) ? null : (
         <section>
           <Title ref={memoHeading} className="memo-heading" order={2} tabIndex={-1} mb="sm">
             メモ {memoSearch.memos === null ? null : <small className="meta">{memoCount(memoSearch)}</small>}

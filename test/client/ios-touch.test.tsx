@@ -184,7 +184,7 @@ describe("iOS Safari のタップ", () => {
     );
     render(
       <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver}>
-        <MemoryRouter initialEntries={["/memos"]}>
+        <MemoryRouter initialEntries={[{ pathname: "/memos", key: "row-links" }]}>
           <Routes>
             <Route path="/memos" element={<MemoPage />} />
           </Routes>

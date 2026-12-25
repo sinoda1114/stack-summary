@@ -24,11 +24,11 @@ export function MemoResults(props: { search: MemoSearch }) {
               <Link to={`/memos/${memo.id}`}>
                 <span className="record-date">{memo.memoDate ?? "日付なし"}</span>{" "}
                 <span className="record-text">
-                  <Highlight component="span" inherit highlight={q}>
+                  <Highlight component="span" inherit highlight={q} accentInsensitive={false}>
                     {memo.title}
                   </Highlight>
                   {memo.excerpt === null || memo.excerpt.length === 0 ? null : (
-                    <Highlight component="small" inherit highlight={q}>
+                    <Highlight component="small" inherit highlight={q} accentInsensitive={false}>
                       {memo.excerpt}
                     </Highlight>
                   )}
