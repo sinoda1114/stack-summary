@@ -10,6 +10,7 @@ import { nearTechMatcher } from "../ai/clef-name-match";
 import { generatorsFor } from "../ai/generators";
 import { workersAiBinding } from "../ai/workers-ai";
 import { readGenerationRuntime } from "../env";
+import { IMPORT_STEP_RETRY, failImport } from "./import-steps";
 import { executeImport, type ImportStepRunner } from "./import-run";
 
 export type ImportWorkflowParams = {
@@ -24,7 +25,15 @@ export class ImportWorkflow extends WorkflowEntrypoint<Env, ImportWorkflowParams
   ): Promise<void> {
     const runtime = readGenerationRuntime(this.env);
     if (runtime === null) {
-      throw new Error("生成の設定がありません");
+      // 起動後に設定が消えた場合も、取り込みを queued のまま残さない。
+      await step.do("fail", IMPORT_STEP_RETRY, () =>
+        failImport(
+          { db: this.env.DB, now: new Date().toISOString() },
+          event.payload.importId,
+          new Error("生成の設定がありません"),
+        ),
+      );
+      return;
     }
     const decider = clefDecider(clefBinding(this.env.AI));
     await executeImport(

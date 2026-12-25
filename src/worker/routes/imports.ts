@@ -71,6 +71,10 @@ export function registerImportRoutes(app: Hono<{ Bindings: Env }>): void {
   });
 
   app.post("/api/imports/:id/reprocess", async (c) => {
+    // 設定が無いまま queued に戻すと、Workflow が失敗を残せず再処理もできなくなる。
+    if (readGenerationRuntime(c.env) === null) {
+      return c.json(fail("config", "生成の設定がありません"), 500);
+    }
     const result = await reprocessImport({
       db: c.env.DB,
       workflow: c.env.IMPORT_WORKFLOW,
