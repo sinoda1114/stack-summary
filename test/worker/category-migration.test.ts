@@ -46,7 +46,7 @@ describe("15 個の大分類への移行", () => {
 
 async function rows() {
   const techs = await db.prepare("SELECT * FROM techs ORDER BY id").all();
-  const links = await db.prepare("SELECT * FROM tech_subcategories ORDER BY tech_id").all();
+  const links = await db.prepare("SELECT tech_id, subcategory_id FROM tech_subcategories ORDER BY tech_id").all();
   return { techs: techs.results, links: links.results };
 }
 

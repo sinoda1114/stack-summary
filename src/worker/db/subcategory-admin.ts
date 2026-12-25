@@ -171,7 +171,7 @@ export async function mergeSubcategory(
       .bind(input.sourceId, input.intoId),
     db
       .prepare(
-        "UPDATE tech_subcategories SET subcategory_id = ? WHERE subcategory_id = ?",
+        "UPDATE tech_subcategories SET subcategory_id = ?, sort_order = NULL WHERE subcategory_id = ?",
       )
       .bind(input.intoId, input.sourceId),
     db.prepare("DELETE FROM subcategories WHERE id = ?").bind(input.sourceId),

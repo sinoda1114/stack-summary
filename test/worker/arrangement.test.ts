@@ -1,0 +1,222 @@
+import { env } from "cloudflare:workers";
+import { Hono } from "hono";
+import { beforeEach, describe, expect, it } from "vitest";
+import { loadOverview } from "../../src/worker/db/overview";
+import { mergeSubcategory } from "../../src/worker/db/subcategory-admin";
+import { classifyTechRow } from "../../src/worker/db/taxonomy";
+import { patchTech } from "../../src/worker/db/tech-detail";
+import { registerArrangementRoutes } from "../../src/worker/routes/arrangement";
+
+const NOW = "2026-10-10T00:00:00.000Z";
+const app = new Hono<{ Bindings: Env }>();
+registerArrangementRoutes(app);
+
+describe("全体図の並べ替えと移動", () => {
+  beforeEach(async () => {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM memo_techs"),
+      env.DB.prepare("DELETE FROM tech_subcategories"),
+      env.DB.prepare("DELETE FROM techs"),
+      env.DB.prepare("DELETE FROM subcategories"),
+      ...["backend.api", "backend.auth", "frontend.ui"].map((id, index) =>
+        env.DB
+          .prepare(
+            `INSERT INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at)
+             VALUES (?, ?, ?, ?, 'user', 1, ?)`,
+          )
+          .bind(id, id.split(".")[0] ?? "", id, index + 1, NOW),
+      ),
+    ]);
+    await insertTech("alpha", "backend", ["backend.api"]);
+    await insertTech("beta", "backend", ["backend.api"]);
+    await insertTech("gamma", "backend", ["backend.api", "backend.auth"]);
+    await insertTech("react", "frontend", ["frontend.ui"]);
+  });
+
+  it("並べた順を先に出し、後から入った技術は右端に出す。状態を変えても動かない", async () => {
+    await send("POST", "/api/techs/beta/place", {
+      fromId: "backend.api",
+      toId: "backend.api",
+      order: ["beta", "gamma", "alpha"],
+    });
+    await insertTech("aaa", "backend", ["backend.api"]);
+    await patchTech(env.DB, "alpha", { status: "adopted" }, NOW);
+
+    expect((await shelves())["backend.api"]).toEqual(["beta", "gamma", "alpha", "aaa"]);
+    expect(await classifiedBy("beta")).toBe("model");
+  });
+
+  it("同じ大分類の中の移動は、ほかの置き場所を残し、利用者の分類にする", async () => {
+    await send("POST", "/api/techs/gamma/place", { fromId: "backend.api", toId: "backend.auth" });
+    expect(await shelves()).toEqual({
+      "backend.api": ["alpha", "beta"],
+      "backend.auth": ["gamma"],
+      "frontend.ui": ["react"],
+    });
+    expect(await classifiedBy("gamma")).toBe("user");
+  });
+
+  it("別の大分類への移動は元の大分類から外し、取り消すと置き場所も順番も戻る", async () => {
+    await send("POST", "/api/techs/alpha/place", {
+      fromId: "backend.api",
+      toId: "backend.api",
+      order: ["gamma", "beta", "alpha"],
+    });
+    const before = await rows();
+    const undo = await send("POST", "/api/techs/gamma/place", {
+      fromId: "backend.api",
+      toId: "frontend.ui",
+      order: ["gamma", "react"],
+    });
+    expect(await shelves()).toEqual({
+      "backend.api": ["beta", "alpha"],
+      "backend.auth": [],
+      "frontend.ui": ["gamma", "react"],
+    });
+
+    await send("POST", "/api/arrangement/restore", undo);
+    expect(await rows()).toEqual(before);
+  });
+
+  it("小分類を並べ替え、別の大分類へ移すと中の技術も付いていく。取り消せる", async () => {
+    await send("POST", "/api/subcategories/backend.auth/place", {
+      categoryId: "backend",
+      order: ["backend.auth", "backend.api"],
+    });
+    expect(Object.keys(await shelves())).toEqual(["frontend.ui", "backend.auth", "backend.api"]);
+
+    const before = await rows();
+    const undo = await send("POST", "/api/subcategories/backend.auth/place", {
+      categoryId: "frontend",
+      order: ["backend.auth", "frontend.ui"],
+    });
+    expect(await shelves()).toEqual({
+      "backend.auth": ["gamma"],
+      "frontend.ui": ["react"],
+      "backend.api": ["alpha", "beta"],
+    });
+    await send("POST", "/api/arrangement/restore", undo);
+    expect(await rows()).toEqual(before);
+  });
+
+  it("小分類を消しても技術は残り、取り消すと小分類ごと戻る", async () => {
+    const before = await rows();
+    const undo = await send("DELETE", "/api/subcategories/backend.api");
+    const backend = (await loadOverview(env.DB, { status: null, tag: null, q: null })).find(
+      (category) => category.id === "backend",
+    );
+    expect(backend?.ungrouped.map((tech) => tech.name)).toEqual(["alpha", "beta"]);
+    expect((await shelves())["backend.auth"]).toEqual(["gamma"]);
+
+    await send("POST", "/api/arrangement/restore", undo);
+    expect(await rows()).toEqual(before);
+  });
+
+  it("消す小分類の技術を、別の小分類へまとめて移せる", async () => {
+    const before = await rows();
+    const undo = await send("DELETE", "/api/subcategories/backend.api?moveTo=frontend.ui");
+    expect(await shelves()).toEqual({
+      "backend.auth": [],
+      "frontend.ui": ["alpha", "beta", "gamma", "react"],
+    });
+    await send("POST", "/api/arrangement/restore", undo);
+    expect(await rows()).toEqual(before);
+  });
+
+  it("取り消しは、後から消えた技術を飛ばし、後から入った技術に触れない", async () => {
+    const undo = await send("DELETE", "/api/subcategories/frontend.ui");
+    await env.DB.prepare("DELETE FROM techs WHERE id = 'react'").run();
+    await insertTech("late", "backend", ["backend.auth"]);
+    await send("POST", "/api/arrangement/restore", undo);
+    expect((await shelves())["frontend.ui"]).toEqual([]);
+    expect((await shelves())["backend.auth"]).toEqual(["gamma", "late"]);
+  });
+
+  it("無い置き場所、同じ名前、形の違う本文は断り、何も変えない", async () => {
+    await env.DB.prepare("UPDATE subcategories SET name = '同じ名前' WHERE id IN ('backend.auth', 'frontend.ui')").run();
+    const before = await rows();
+    const refused = async (method: string, path: string, body?: unknown) =>
+      (await request(method, path, body)).status;
+
+    expect(await refused("POST", "/api/techs/alpha/place", { fromId: null, toId: "none" })).toBe(404);
+    expect(await refused("POST", "/api/techs/alpha/place", { toId: "backend.auth" })).toBe(400);
+    expect(await refused("DELETE", "/api/subcategories/none")).toBe(404);
+    expect(await refused("DELETE", "/api/subcategories/backend.api?moveTo=backend.api")).toBe(400);
+    expect(await refused("POST", "/api/arrangement/restore", { techs: [] })).toBe(400);
+    expect(
+      await refused("POST", "/api/subcategories/backend.auth/place", {
+        categoryId: "frontend",
+        order: ["backend.auth", "frontend.ui"],
+      }),
+    ).toBe(409);
+    expect(await rows()).toEqual(before);
+  });
+
+  it("技術の画面での保存と再処理は、並べた順を消さない。統合で来た技術は右端に入る", async () => {
+    await send("POST", "/api/techs/beta/place", {
+      fromId: "backend.api",
+      toId: "backend.api",
+      order: ["gamma", "beta", "alpha"],
+    });
+    await patchTech(env.DB, "gamma", { subcategoryIds: ["backend.api"] }, NOW);
+    await classifyTechRow(env.DB, {
+      techId: "beta",
+      categoryId: "backend",
+      subcategoryIds: ["backend.api"],
+      classifiedBy: "model",
+      promptVersion: "test",
+      now: NOW,
+    });
+    await send("POST", "/api/techs/react/place", { fromId: "frontend.ui", toId: "frontend.ui", order: ["react"] });
+    await mergeSubcategory(env.DB, { sourceId: "frontend.ui", intoId: "backend.api", now: NOW });
+    expect((await shelves())["backend.api"]).toEqual(["gamma", "beta", "alpha", "react"]);
+  });
+});
+
+function request(method: string, path: string, body?: unknown) {
+  return app.request(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env);
+}
+
+async function send(method: string, path: string, body?: unknown): Promise<unknown> {
+  const response = await request(method, path, body);
+  expect(response.status).toBe(200);
+  const { data } = await response.json<{ data: { undo?: unknown } }>();
+  return data.undo;
+}
+
+async function shelves(): Promise<Record<string, string[]>> {
+  const overview = await loadOverview(env.DB, { status: null, tag: null, q: null });
+  return Object.fromEntries(
+    overview.flatMap((category) =>
+      category.subcategories.map((item) => [item.id, item.techs.map((tech) => tech.name)]),
+    ),
+  );
+}
+
+async function rows() {
+  const [subcategories, techs, links] = await env.DB.batch([
+    env.DB.prepare("SELECT * FROM subcategories ORDER BY id"),
+    env.DB.prepare("SELECT id, category_id, classified_by FROM techs ORDER BY id"),
+    env.DB.prepare("SELECT * FROM tech_subcategories ORDER BY tech_id, subcategory_id"),
+  ]);
+  return [subcategories?.results, techs?.results, links?.results];
+}
+
+async function classifiedBy(id: string): Promise<string | null | undefined> {
+  const row = await env.DB.prepare("SELECT classified_by FROM techs WHERE id = ?")
+    .bind(id)
+    .first<{ classified_by: string | null }>();
+  return row?.classified_by;
+}
+
+async function insertTech(id: string, categoryId: string, subcategoryIds: string[]): Promise<void> {
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO techs (id, name, name_key, category_id, classified_by, status, status_by, created_at, updated_at)
+       VALUES (?1, ?1, ?1, ?2, 'model', 'unrated', 'model', ?3, ?3)`,
+    ).bind(id, categoryId, NOW),
+    ...subcategoryIds.map((subcategoryId) =>
+      env.DB.prepare("INSERT INTO tech_subcategories (tech_id, subcategory_id) VALUES (?, ?)").bind(id, subcategoryId),
+    ),
+  ]);
+}

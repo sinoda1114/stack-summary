@@ -131,19 +131,20 @@ export async function classifyTechRow(
       .prepare(
         `DELETE FROM tech_subcategories
          WHERE tech_id = ?
+           AND subcategory_id NOT IN (SELECT value FROM json_each(?))
            AND EXISTS (
              SELECT 1 FROM techs
              WHERE id = ?
                AND (classified_by IS NULL OR classified_by <> 'user')
            )`,
       )
-      .bind(input.techId, input.techId),
+      .bind(input.techId, JSON.stringify(subcategoryIds), input.techId),
   ];
   for (const subcategoryId of subcategoryIds) {
     statements.push(
       db
         .prepare(
-          `INSERT INTO tech_subcategories (tech_id, subcategory_id)
+          `INSERT OR IGNORE INTO tech_subcategories (tech_id, subcategory_id)
            SELECT ?, ?
            WHERE EXISTS (
              SELECT 1 FROM techs

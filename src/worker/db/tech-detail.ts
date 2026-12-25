@@ -184,14 +184,20 @@ export async function patchTech(
       .bind(...values, id),
   ];
   if (patch.subcategoryIds !== undefined) {
+    // 残す小分類の行には触れず、利用者が並べた順を保つ。
     statements.push(
-      db.prepare("DELETE FROM tech_subcategories WHERE tech_id = ?").bind(id),
+      db
+        .prepare(
+          `DELETE FROM tech_subcategories
+           WHERE tech_id = ? AND subcategory_id NOT IN (SELECT value FROM json_each(?))`,
+        )
+        .bind(id, JSON.stringify(patch.subcategoryIds)),
     );
     for (const subcategoryId of patch.subcategoryIds) {
       statements.push(
         db
           .prepare(
-            `INSERT INTO tech_subcategories (tech_id, subcategory_id)
+            `INSERT OR IGNORE INTO tech_subcategories (tech_id, subcategory_id)
              VALUES (?, ?)`,
           )
           .bind(id, subcategoryId),
@@ -287,7 +293,7 @@ export async function loadSubcategoryComparison(db: D1Database, id: string) {
        FROM techs t
        JOIN tech_subcategories ts ON ts.tech_id = t.id
        WHERE ts.subcategory_id = ?
-       ORDER BY t.name`,
+       ORDER BY ts.sort_order IS NULL, ts.sort_order, t.name`,
     )
     .bind(id)
     .all<{
