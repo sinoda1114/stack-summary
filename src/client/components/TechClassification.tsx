@@ -111,7 +111,7 @@ export function TechClassification<T extends TechClassificationFields>(props: {
         label="大分類"
         placeholder="未分類"
         clearable
-        disabled={!loaded}
+        disabled={saving || !loaded}
         data={categories.map((category) => ({ value: category.id, label: category.name }))}
         value={draft.categoryId}
         onChange={(categoryId) => {
@@ -123,7 +123,7 @@ export function TechClassification<T extends TechClassificationFields>(props: {
       <MultiSelect
         label="小分類"
         searchable
-        disabled={!loaded || draft.categoryId === null}
+        disabled={saving || !loaded || draft.categoryId === null}
         data={subcategories
           .filter((subcategory) => subcategory.categoryId === draft.categoryId)
           .map((subcategory) => ({ value: subcategory.id, label: subcategory.name }))}
@@ -134,6 +134,7 @@ export function TechClassification<T extends TechClassificationFields>(props: {
         <TagsInput
           key={kind}
           label={`${TAG_KIND_LABELS[kind]}のタグ`}
+          disabled={saving}
           value={draft.tags[kind]}
           onChange={(names) => setDraft({ ...draft, tags: { ...draft.tags, [kind]: names } })}
         />

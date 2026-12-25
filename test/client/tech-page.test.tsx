@@ -89,6 +89,36 @@ describe("技術詳細", () => {
     expect(screen.getByText(/AI が付けたタグ Yusuke/)).toBeTruthy();
   });
 
+  it("保存中は分類とタグを変えられない", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const answer = stubApi();
+    let finish: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        await held;
+      }
+      return answer(input, init);
+    });
+    renderPage();
+
+    const project = await screen.findByRole("combobox", { name: "プロジェクトのタグ" });
+    const category = screen.getByRole("combobox", { name: "大分類" });
+    await waitFor(() => expect(category).toHaveProperty("disabled", false));
+    await user.type(project, "line-send{Enter}");
+    await user.click(screen.getByRole("button", { name: "分類とタグを保存" }));
+
+    expect(project).toHaveProperty("disabled", true);
+    expect(category).toHaveProperty("disabled", true);
+    finish();
+    await screen.findByText("分類とタグを保存しました");
+    expect(project).toHaveProperty("disabled", false);
+    expect(category).toHaveProperty("disabled", false);
+  });
+
   it("関連メモからメモの画面へ行ける", async () => {
     stubBrowser();
     stubApi();
