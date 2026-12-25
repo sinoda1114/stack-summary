@@ -241,6 +241,10 @@ describe("全体図の並べ替えと移動", () => {
     await patchTech(env.DB, "alpha", { subcategoryIds: ["frontend.ui"] }, NOW);
     expect(await categoryOf("alpha")).toBe("frontend");
     expect((await shelves())["backend.api"]).toEqual(["beta", "gamma"]);
+
+    await patchTech(env.DB, "beta", { categoryId: null }, NOW);
+    await patchTech(env.DB, "beta", { subcategoryIds: ["backend.auth"] }, NOW);
+    expect(await categoryOf("beta")).toBe("backend");
   });
 
   it("もうある小分類に並べ足しても、並べた順は変わらない", async () => {

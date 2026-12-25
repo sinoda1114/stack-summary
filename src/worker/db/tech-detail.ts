@@ -164,7 +164,7 @@ export async function patchTech(
     }
   }
   if (patch.subcategoryIds !== undefined) {
-    await assertSubcategories(db, nextCategory, patch.subcategoryIds);
+    await assertSubcategories(db, patch.subcategoryIds);
   }
   const assignments: string[] = ["updated_at = ?"];
   const values: (string | null)[] = [now];
@@ -251,16 +251,9 @@ export async function patchTech(
   return true;
 }
 
-async function assertSubcategories(
-  db: D1Database,
-  categoryId: string | null,
-  subcategoryIds: readonly string[],
-): Promise<void> {
+async function assertSubcategories(db: D1Database, subcategoryIds: readonly string[]): Promise<void> {
   if (subcategoryIds.length === 0) {
     return;
-  }
-  if (categoryId === null) {
-    throw new Error("小分類を付ける大分類がありません");
   }
   const marks = subcategoryIds.map(() => "?").join(", ");
   const found = await db
