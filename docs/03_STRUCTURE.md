@@ -15,6 +15,7 @@ stack-summary/
 ├── migrations/
 │   └── 0001_init.sql
 ├── public/
+│   ├── favicon.ico
 │   ├── manifest.webmanifest
 │   └── icons/
 ├── eval/
