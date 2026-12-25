@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { followSubcategory, isUnique, mergeStatements } from "./subcategory-admin";
 
+const linkSchema = z.object({
+  tech_id: z.string(),
+  subcategory_id: z.string(),
+  sort_order: z.number().nullable(),
+});
+
 const undoSchema = z.object({
   subcategories: z.array(
     z.object({
@@ -20,13 +26,9 @@ const undoSchema = z.object({
       classified_by: z.enum(["user", "model"]).nullable(),
     }),
   ),
-  links: z.array(
-    z.object({
-      tech_id: z.string(),
-      subcategory_id: z.string(),
-      sort_order: z.number().nullable(),
-    }),
-  ),
+  links: z.array(linkSchema),
+  /** 順番だけが変わった行。戻すときも順番だけを書き、その間に保存された分類には触れない。 */
+  order: z.array(linkSchema),
 });
 
 /** 操作の前の行。画面は中身を見ずに持ち、「元に戻す」でそのまま送り返す。 */
@@ -85,7 +87,10 @@ export async function placeTech(
         )
         .bind(input.techId, input.fromId, to.category_id),
       db
-        .prepare("INSERT OR IGNORE INTO tech_subcategories (tech_id, subcategory_id) VALUES (?, ?)")
+        .prepare(
+          `INSERT INTO tech_subcategories (tech_id, subcategory_id) VALUES (?, ?)
+           ON CONFLICT(tech_id, subcategory_id) DO UPDATE SET sort_order = NULL`,
+        )
         .bind(input.techId, input.toId),
     );
   }
@@ -103,7 +108,16 @@ export async function placeTech(
         .bind(JSON.stringify(input.order), input.toId),
     );
   }
-  return apply(db, { categoryIds: [], subcategoryIds: [input.toId], techIds: [input.techId] }, statements);
+  return apply(
+    db,
+    {
+      categoryIds: [],
+      subcategoryIds: [],
+      techIds: input.fromId === input.toId ? [] : [input.techId],
+      reorderedId: input.toId,
+    },
+    statements,
+  );
 }
 
 /** 小分類を大分類 categoryId に置き、その大分類の小分類を order の順に並べる。 */
@@ -144,7 +158,7 @@ export async function placeSubcategory(
   );
   return apply(
     db,
-    { categoryIds: [input.categoryId], subcategoryIds: moving ? [input.id] : [], techIds: [] },
+    { categoryIds: [input.categoryId], subcategoryIds: moving ? [input.id] : [], techIds: [], reorderedId: null },
     statements,
   );
 }
@@ -180,7 +194,11 @@ export async function removeSubcategory(
             .bind(input.now, input.id),
           db.prepare("DELETE FROM subcategories WHERE id = ?").bind(input.id),
         ];
-  return apply(db, { categoryIds: [], subcategoryIds: [input.id], techIds: [] }, statements);
+  return apply(
+    db,
+    { categoryIds: [], subcategoryIds: [input.id], techIds: [], reorderedId: null },
+    statements,
+  );
 }
 
 /** 操作の前の行に戻す。その後に消えた技術は飛ばし、後から入った技術は、その小分類に残す。 */
@@ -253,11 +271,27 @@ export async function restoreArrangement(
          JOIN subcategories s ON s.id = old.value ->> 'subcategory_id' AND s.category_id = t.category_id`,
       )
       .bind(JSON.stringify(undo.links)),
+    db
+      .prepare(
+        `UPDATE tech_subcategories
+         SET sort_order = old.value ->> 'sort_order'
+         FROM json_each(?) AS old
+         WHERE tech_subcategories.tech_id = old.value ->> 'tech_id'
+           AND tech_subcategories.subcategory_id = old.value ->> 'subcategory_id'`,
+      )
+      .bind(JSON.stringify(undo.order)),
   ];
   return (await batch(db, statements)) === null ? { ok: false, code: "name_taken" } : { ok: true };
 }
 
-type Affected = { categoryIds: string[]; subcategoryIds: string[]; techIds: string[] };
+type Affected = {
+  categoryIds: string[];
+  /** 中の技術の置き場所も変わる小分類。 */
+  subcategoryIds: string[];
+  techIds: string[];
+  /** 中の技術の順番だけが変わる小分類。 */
+  reorderedId: string | null;
+};
 
 /** 変える前の行の読み取りと書き込みを、1 つのトランザクションで行う。 */
 async function apply(
@@ -269,13 +303,14 @@ async function apply(
   if (results === null) {
     return { ok: false, code: "name_taken" };
   }
-  const [subcategories, techs, links] = results;
+  const [subcategories, techs, links, order] = results;
   return {
     ok: true,
     undo: undoSchema.parse({
       subcategories: subcategories?.results,
       techs: techs?.results,
       links: links?.results,
+      order: order?.results,
     }),
   };
 }
@@ -300,6 +335,9 @@ function affectedRows(db: D1Database, affected: Affected): D1PreparedStatement[]
     db
       .prepare(`SELECT tech_id, subcategory_id, sort_order FROM tech_subcategories WHERE tech_id IN (${techs})`)
       .bind(techIds, subcategoryIds),
+    db
+      .prepare("SELECT tech_id, subcategory_id, sort_order FROM tech_subcategories WHERE subcategory_id = ?")
+      .bind(affected.reorderedId),
   ];
 }
 

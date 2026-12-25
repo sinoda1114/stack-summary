@@ -100,12 +100,15 @@ function ShelfRow(
   const rowId = subcategory?.id ?? null;
   return (
     <div className="shelf-row" data-row={rowId ?? ""}>
-      {row.label === null ? null : subcategory === null || arranging === null ? (
-        <Text className="shelf-label">
-          {subcategory === null ? row.label : <Link to={`/subcategories/${subcategory.id}`}>{row.label}</Link>}
-        </Text>
+      {subcategory === null || arranging === null ? (
+        row.label === null ? null : (
+          <Text className="shelf-label">
+            {subcategory === null ? row.label : <Link to={`/subcategories/${subcategory.id}`}>{row.label}</Link>}
+          </Text>
+        )
       ) : (
         <EditableLabel
+          named={row.label !== null}
           category={category}
           subcategory={subcategory}
           editor={arranging}
@@ -171,6 +174,8 @@ function ShelfRow(
 }
 
 function EditableLabel(props: {
+  /** 名前を出さない行(FR-27)でも、取っ手とメニューは出す。 */
+  named: boolean;
   category: OverviewCategory;
   subcategory: OverviewSubcategory;
   editor: ShelfEditor;
@@ -203,11 +208,13 @@ function EditableLabel(props: {
       <span className="shelf-grip" data-grip="" aria-hidden="true" title="つかんで動かす">
         ⠿
       </span>
-      <Text className="shelf-label">
-        <Link to={`/subcategories/${subcategory.id}`} draggable={false}>
-          {subcategory.name}
-        </Link>
-      </Text>
+      {props.named ? (
+        <Text className="shelf-label">
+          <Link to={`/subcategories/${subcategory.id}`} draggable={false}>
+            {subcategory.name}
+          </Link>
+        </Text>
+      ) : null}
       <EditMenu label={`${subcategory.name} を編集`}>
         <Menu.Item onClick={() => setMode("rename")}>名前を変える</Menu.Item>
         {upAfter === undefined ? null : <Menu.Item onClick={() => move(upAfter)}>上へ</Menu.Item>}

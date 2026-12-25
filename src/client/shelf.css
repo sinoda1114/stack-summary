@@ -34,6 +34,13 @@
   left: 158px;
 }
 
+/* 小分類名を出さない行では、技術に重ならないよう右端に置く。 */
+.shelf-row:not(:has(> .shelf-label)) > .shelf-menu {
+  position: static;
+  order: 1;
+  margin-top: 5px;
+}
+
 .shelf-row:has(> .shelf-menu) > .shelf-label {
   padding-right: 26px;
 }

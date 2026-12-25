@@ -157,6 +157,43 @@ describe("全体図の並べ替えと移動", () => {
     expect(changed.results).toEqual([]);
   });
 
+  it("並べ替えを取り消しても、その間に取り込みが保存した分類は残す", async () => {
+    const undo = await send("POST", "/api/techs/beta/place", {
+      fromId: "backend.api",
+      toId: "backend.api",
+      order: ["beta", "alpha", "gamma"],
+    });
+    await classifyTechRow(env.DB, {
+      techId: "alpha",
+      categoryId: "frontend",
+      subcategoryIds: ["frontend.ui"],
+      classifiedBy: "model",
+      promptVersion: "test",
+      now: NOW,
+    });
+    await send("POST", "/api/arrangement/restore", undo);
+    expect(await shelves()).toEqual({
+      "backend.api": ["beta", "gamma"],
+      "backend.auth": ["gamma"],
+      "frontend.ui": ["alpha", "react"],
+    });
+    const ordered = await env.DB.prepare("SELECT tech_id FROM tech_subcategories WHERE sort_order IS NOT NULL").all();
+    expect(ordered.results).toEqual([]);
+  });
+
+  it("移す先にもうある技術は、並べた技術の後ろへ回り、取り消すと元の順に戻る", async () => {
+    await send("POST", "/api/techs/gamma/place", {
+      fromId: "backend.api",
+      toId: "backend.api",
+      order: ["gamma", "beta", "alpha"],
+    });
+    const before = await rows();
+    const undo = await send("POST", "/api/techs/gamma/place", { fromId: "backend.auth", toId: "backend.api" });
+    expect((await shelves())["backend.api"]).toEqual(["beta", "alpha", "gamma"]);
+    await send("POST", "/api/arrangement/restore", undo);
+    expect(await rows()).toEqual(before);
+  });
+
   it("送られた並びに無い技術は、並べた順を保って後ろに残す", async () => {
     const place = (techId: string, order: string[]) =>
       send("POST", `/api/techs/${techId}/place`, { fromId: "backend.api", toId: "backend.api", order });

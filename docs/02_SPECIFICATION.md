@@ -517,7 +517,7 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 | `POST /api/techs/:id/place` | `{ fromId, toId, order? }`。技術を小分類 `toId` に置き、`fromId`（小分類なしからは `null`）から外す。同じ大分類のほかの小分類には残し、別の大分類の小分類からは外す。`order` は置いた後の `toId` の技術の ID の並び。無ければ並べた技術の後ろに置く。戻り値は `{ undo }` |
 | `POST /api/subcategories/:id/place` | `{ categoryId, order }`。小分類を大分類に置き、`order` の順に並べる。大分類が変わるときは、中の技術も付いていく。戻り値は `{ undo }` |
 | `DELETE /api/subcategories/:id?moveTo=` | 小分類を消す。技術は消さず、`moveTo` の小分類へ移す。無ければ大分類だけを残す。戻り値は `{ undo }` |
-| `POST /api/arrangement/restore` | 上の 3 つが返した `undo`（操作の前の小分類、技術の分類、置き場所の行）を送り返し、元に戻す。その後に消えた技術は飛ばし、後から入った技術には触れない |
+| `POST /api/arrangement/restore` | 上の 3 つが返した `undo`（操作の前の小分類、技術の分類、置き場所の行）を送り返し、元に戻す。その後に消えた技術は飛ばし、後から入った技術は、その小分類に残す。並べ替えを戻すときは順番だけを戻し、その間に保存された分類には触れない |
 | `POST /api/subcategories` | 利用者が小分類を作る（`created_by = 'user'`、`reviewed = 1`）。分割はこれと移動で行う |
 | `GET/POST/PATCH /api/categories` | 大分類の一覧・追加・改名・並べ替え |
 | `GET /api/memos?q=&tag=` | メモの検索。言葉で探したときは、本文の当たった場所の前後 120 文字（長い言葉では、言葉の全体が入る長さ）を `excerpt` に入れる（`instr` による部分一致。`%` と `_` は文字として扱う） |

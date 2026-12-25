@@ -176,6 +176,20 @@ describe("全体図の上での編集", () => {
     await waitFor(() => expect(calls).toHaveLength(1));
   });
 
+  it("名前を出さない、1 つだけの小分類も、名前を変えられる", async () => {
+    shown = shown.slice(0, 1).map((category) => ({
+      ...category,
+      subcategoryCount: 1,
+      ungrouped: [],
+      subcategories: category.subcategories.slice(0, 1),
+    }));
+    await renderPage();
+    expect(screen.queryByRole("link", { name: "言語" })).toBeNull();
+    await choose("言語 を編集", "名前を変える");
+    await retype("書く言葉");
+    await waitFor(() => expect(calls).toEqual([{ method: "PATCH", url: "/api/subcategories/lang", body: { name: "書く言葉" } }]));
+  });
+
   it("技術を押した窓から、別の小分類を探して移せる。絞り込み中もできる", async () => {
     await renderPage("?status=unrated");
     expect(screen.queryByRole("button", { name: /を編集/ })).toBeNull();
