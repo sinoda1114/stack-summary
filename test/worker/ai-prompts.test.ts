@@ -339,7 +339,7 @@ describe("Gemini の指示とモック", () => {
       classifySchema.toJSONSchema(),
     );
     expect(generator.requests[0]?.contents).toContain("provisionalGuidance");
-    expect(provisionalCategoryGuidance).toHaveLength(9);
+    expect(provisionalCategoryGuidance).toHaveLength(13);
   });
 });
 

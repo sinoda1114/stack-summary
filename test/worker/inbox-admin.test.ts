@@ -40,7 +40,7 @@ describe("受け箱と分類の管理", () => {
         `DELETE FROM categories
          WHERE id NOT IN (
            'language','frontend','backend','database','infra','dev-tools',
-           'ai-model','ai-dev-tools','external-api'
+           'ai-model','ai-dev-tools','external-api','ai-app','security','app','reference'
          )`,
       ),
     ]);
@@ -174,7 +174,7 @@ describe("受け箱と分類の管理", () => {
         id: "sub-fresh",
         name: "新しい",
         categoryId: "backend",
-        categoryName: "バックエンド",
+        categoryName: "アプリの骨組み",
       },
     ]);
 

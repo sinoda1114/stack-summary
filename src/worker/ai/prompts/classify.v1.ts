@@ -5,7 +5,7 @@ import {
 } from "../category-guidance";
 import type { ClassificationProposal, SubcategoryProposal } from "../classifier";
 
-export const CLASSIFY_PROMPT_VERSION = "classify.v2";
+export const CLASSIFY_PROMPT_VERSION = "classify.v3";
 
 export const classifySchema = z.strictObject({
   categoryId: z.string().nullable(),

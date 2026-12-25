@@ -16,6 +16,8 @@ export default defineConfig({
         remoteBindings: false,
         wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
+          // 既存データのある DB に、後からマイグレーションを当てる確認に使う。
+          d1Databases: { UPGRADE_DB: "upgrade" },
           bindings: {
             ACCESS_TEAM_DOMAIN: TEAM_DOMAIN,
             ACCESS_AUD: AUDIENCE,

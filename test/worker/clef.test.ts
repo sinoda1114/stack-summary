@@ -64,6 +64,18 @@ describe("Clef の分類", () => {
     );
   });
 
+  it("小分類の例は、利用者の分類があればそれだけを、無ければ代表例を渡す", () => {
+    const describeChoice = (examples: string[]) =>
+      classificationRequest({
+        ...input,
+        categories: [{ id: "frontend", name: "画面" }],
+        subcategories: [{ id: "frontend.style", categoryId: "frontend", name: "スタイル", examples }],
+      })?.questions.subcategory?.criteria["frontend.style"];
+
+    expect(describeChoice(["Panda CSS"])).toBe("画面 / スタイル。例: Panda CSS");
+    expect(describeChoice([])).toBe("画面 / スタイル。例: Tailwind CSS、StyleX");
+  });
+
   it("選んだ小分類を1つ返し、未分類と候補外は未分類で、確信度では拒まない", () => {
     expect(
       proposalFromChoices(input, {

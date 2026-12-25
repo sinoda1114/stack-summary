@@ -24,27 +24,32 @@ export async function listSubcategories(
        ORDER BY sort_order, name`,
     )
     .all<{ id: string; category_id: string; name: string }>();
-  const rows: SubcategoryRow[] = [];
-  for (const row of listed.results) {
-    const examples = await db
-      .prepare(
-        `SELECT t.name
+  const confirmed = await db
+    .prepare(
+      `SELECT subcategory_id, name FROM (
+         SELECT ts.subcategory_id, t.name,
+                ROW_NUMBER() OVER (PARTITION BY ts.subcategory_id ORDER BY t.name) AS place
          FROM tech_subcategories ts
          JOIN techs t ON t.id = ts.tech_id
-         WHERE ts.subcategory_id = ? AND t.classified_by = 'user'
-         ORDER BY t.name
-         LIMIT 5`,
-      )
-      .bind(row.id)
-      .all<{ name: string }>();
-    rows.push({
-      id: row.id,
-      categoryId: row.category_id,
-      name: row.name,
-      examples: examples.results.map((example) => example.name),
-    });
+         WHERE t.classified_by = 'user'
+       )
+       WHERE place <= 5
+       ORDER BY subcategory_id, place`,
+    )
+    .all<{ subcategory_id: string; name: string }>();
+  const examples = new Map<string, string[]>();
+  for (const row of confirmed.results) {
+    examples.set(row.subcategory_id, [
+      ...(examples.get(row.subcategory_id) ?? []),
+      row.name,
+    ]);
   }
-  return rows;
+  return listed.results.map((row) => ({
+    id: row.id,
+    categoryId: row.category_id,
+    name: row.name,
+    examples: examples.get(row.id) ?? [],
+  }));
 }
 
 export async function upsertAiSubcategory(

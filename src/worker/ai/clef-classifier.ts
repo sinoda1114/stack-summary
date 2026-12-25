@@ -1,4 +1,4 @@
-import { provisionalCategoryGuidance } from "./category-guidance";
+import { provisionalCategoryGuidance, subcategoryExamples } from "./category-guidance";
 import type {
   ClassificationProposal,
   Classifier,
@@ -12,7 +12,7 @@ import {
 } from "./clef";
 import { InvalidModelOutput } from "./model-output";
 
-export const CLEF_CLASSIFY_VERSION = "clef-flash.v2";
+export const CLEF_CLASSIFY_VERSION = "clef-flash.v3";
 
 export const UNCLASSIFIED_CHOICE = "unclassified";
 
@@ -43,8 +43,7 @@ export function classificationRequest(
       if (isClefChoiceId(subcategory.id)) {
         criteria[subcategory.id] = [
           `${category.name} / ${subcategory.name}`,
-          ...exampleHint(subcategory.examples),
-          ...hint,
+          ...exampleHint(subcategory),
         ].join("。");
       }
     }
@@ -104,7 +103,15 @@ function categoryChoiceId(categoryId: string): string {
   return `category.${categoryId}`;
 }
 
-function exampleHint(examples: readonly string[]): string[] {
+function exampleHint(subcategory: {
+  id: string;
+  examples: readonly string[];
+}): string[] {
+  // 利用者の分類とぶつからないよう、利用者の例があればそれだけを使う。
+  const examples =
+    subcategory.examples.length > 0
+      ? subcategory.examples
+      : (subcategoryExamples[subcategory.id] ?? []);
   return examples.length === 0 ? [] : [`例: ${examples.join("、")}`];
 }
 
