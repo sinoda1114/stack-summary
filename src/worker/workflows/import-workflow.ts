@@ -7,12 +7,9 @@ import { clefBinding, clefDecider } from "../ai/clef";
 import { clefClassifier } from "../ai/clef-classifier";
 import { clefRelationJudge } from "../ai/relation-judge";
 import { nearTechMatcher } from "../ai/clef-name-match";
-import {
-  WORKERS_AI_SPLIT_MAX_TOKENS,
-  workersAiBinding,
-  workersAiGenerator,
-} from "../ai/workers-ai";
-import { readGeminiRuntime } from "../env";
+import { generatorsFor } from "../ai/generators";
+import { workersAiBinding } from "../ai/workers-ai";
+import { readGenerationRuntime } from "../env";
 import { executeImport, type ImportStepRunner } from "./import-run";
 
 export type ImportWorkflowParams = {
@@ -25,7 +22,7 @@ export class ImportWorkflow extends WorkflowEntrypoint<Env, ImportWorkflowParams
     event: WorkflowEvent<ImportWorkflowParams>,
     step: WorkflowStep,
   ): Promise<void> {
-    const runtime = readGeminiRuntime(this.env);
+    const runtime = readGenerationRuntime(this.env);
     if (runtime === null) {
       throw new Error("生成の設定がありません");
     }
@@ -34,10 +31,7 @@ export class ImportWorkflow extends WorkflowEntrypoint<Env, ImportWorkflowParams
       step as ImportStepRunner,
       {
         db: this.env.DB,
-        generator: workersAiGenerator(workersAiBinding(this.env.AI)),
-        splitGenerator: workersAiGenerator(workersAiBinding(this.env.AI), {
-          maxTokens: WORKERS_AI_SPLIT_MAX_TOKENS,
-        }),
+        ...generatorsFor(runtime, workersAiBinding(this.env.AI)),
         modelLight: runtime.modelLight,
         modelHeavy: runtime.modelHeavy,
         now: new Date().toISOString(),

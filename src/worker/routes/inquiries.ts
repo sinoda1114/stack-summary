@@ -1,11 +1,12 @@
 import type { Hono } from "hono";
 import { clefChatRouter, routedChatAnswer } from "../ai/chat-router";
 import { clefBinding, clefDecider } from "../ai/clef";
+import { generatorsFor } from "../ai/generators";
 import { inquireStack } from "../ai/inquire";
 import { InvalidModelOutput } from "../ai/model-output";
-import { workersAiBinding, workersAiGenerator } from "../ai/workers-ai";
+import { workersAiBinding } from "../ai/workers-ai";
 import { loadInquiryContext } from "../db/inquiry-context";
-import { readGeminiRuntime } from "../env";
+import { readGenerationRuntime } from "../env";
 import { fail, ok, readRecord } from "../http";
 
 const QUESTION_MAX = 2000;
@@ -24,20 +25,18 @@ export function registerInquiryRoutes(app: Hono<{ Bindings: Env }>): void {
       if (fixed !== null) {
         return c.json(ok({ answer: fixed }));
       }
-      const runtime = readGeminiRuntime(c.env);
+      const runtime = readGenerationRuntime(c.env);
       if (runtime === null) {
         return c.json(fail("config", "生成の設定がありません"), 500);
       }
       const context = await loadInquiryContext(c.env.DB);
-      const result = await inquireStack(
-        workersAiGenerator(workersAiBinding(c.env.AI)),
-        {
-          // 渡した一覧から答えの文を書くので、軽いモデルを使う。
-          model: runtime.modelLight,
-          question: question.text,
-          context,
-        },
-      );
+      const { generator } = generatorsFor(runtime, workersAiBinding(c.env.AI));
+      const result = await inquireStack(generator, {
+        // 渡した一覧から答えの文を書くので、軽いモデルを使う。
+        model: runtime.modelLight,
+        question: question.text,
+        context,
+      });
       return c.json(ok({ answer: result.answer }));
     } catch (error) {
       if (error instanceof InvalidModelOutput) {

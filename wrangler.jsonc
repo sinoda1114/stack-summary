@@ -14,14 +14,21 @@
   },
   "vars": {
     "APP_ORIGIN": "https://stack-summary.sinoda.workers.dev",
-    // 仮。生成のみ。問い合わせ一覧と長いメモが 24000 トークンに入らないので、文脈 131000 のカタログ ID。JSON Mode 対応表には無い。実測前。コードには埋め込まない。
-    "GEMINI_MODEL_LIGHT": "@cf/meta/llama-4-scout-17b-16e-instruct",
-    // 仮。生成のみ。LIGHT と同じ。50000 字の分割入力向け。実測前。コードには埋め込まない。
-    "GEMINI_MODEL_HEAVY": "@cf/meta/llama-4-scout-17b-16e-instruct",
+    // 生成（分割・抽出・関係候補・問い合わせ）の担当。"workers-ai" か "gemini"。
+    // Gemini に戻すときは "gemini" にして deploy する。secret の GEMINI_API_KEY が要る。
+    "GENERATION_PROVIDER": "workers-ai",
+    // 仮。問い合わせ一覧と長いメモが 24000 トークンに入らないので、文脈 131000 のカタログ ID。
+    "WORKERS_AI_MODEL_LIGHT": "@cf/meta/llama-4-scout-17b-16e-instruct",
+    // 仮。約 1 万字の分割は 120 秒で時間切れになる（2026-12-25 実測）。
+    "WORKERS_AI_MODEL_HEAVY": "@cf/meta/llama-4-scout-17b-16e-instruct",
+    // 仮。GENERATION_PROVIDER が "gemini" のときだけ使う。
+    "GEMINI_MODEL_LIGHT": "gemini-flash-lite-latest",
+    "GEMINI_MODEL_HEAVY": "gemini-flash-latest",
     "IMPORT_MAX_CHARS": "50000"
   },
+  // GEMINI_API_KEY は Gemini に戻すときだけ要る secret なので、必須にしない。
   "secrets": {
-    "required": ["OWNER_EMAIL", "GEMINI_API_KEY"]
+    "required": ["OWNER_EMAIL"]
   },
   "workflows": [
     {

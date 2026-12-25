@@ -29,7 +29,7 @@
 | API | Hono | ルーティング、入力検証。ルートは資源ごとにファイルを分ける |
 | 入力検証 | Zod | 画面・API・Gemini 出力で共通のスキーマ |
 | 取り込み処理 | Cloudflare Workflows（仮） | ステップごとの再試行と進み具合の記録。仮の見積もりは 1 日 3000 ステップ、呼び出しあたり CPU 10 ミリ秒。Queues の代替は作らない |
-| AI | Gemini API（`@google/genai`、Flash 系）と Workers AI の Clef-flash | Gemini はメモ分割、技術抽出、問い合わせの答え。Clef は分類、完全一致しない名寄せ、質問の振り分け |
+| AI | Workers AI（生成モデルと Clef-flash）。生成は Gemini API（`@google/genai`、Flash 系）に切り替えられる | 生成モデルはメモ分割、技術抽出、関係の候補、問い合わせの答え。Clef は分類、完全一致しない名寄せ、質問の振り分け |
 | データ | D1 | 原文・メモ・技術・分類・好み |
 | 画面 | React + Mantine | 全体図・詳細・取り込み・管理 |
 | ビルド | Vite + `@cloudflare/vite-plugin` | 画面と Worker をまとめてビルド |
@@ -40,9 +40,12 @@
 
 | 名前 | 種別 | 内容 |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | secret | Gemini の API キー。段階 4 以降 |
-| `GEMINI_MODEL_LIGHT` | var | 生成のうち軽い処理のモデル名。仮値は `gemini-flash-lite-latest`。技術名の抽出と、問い合わせの答えの文。コードに埋め込まない |
-| `GEMINI_MODEL_HEAVY` | var | 生成のうち重い処理のモデル名。仮値は `gemini-flash-latest`。メモの題、本文、日付を作る。コードに埋め込まない |
+| `GENERATION_PROVIDER` | var | 生成の担当。`workers-ai` か `gemini`。それ以外は設定なしとして扱う（§6.8） |
+| `WORKERS_AI_MODEL_LIGHT` | var | Workers AI で生成するときの軽い処理のモデル名。仮値は `@cf/meta/llama-4-scout-17b-16e-instruct`。技術名の抽出と、問い合わせの答えの文。コードに埋め込まない |
+| `WORKERS_AI_MODEL_HEAVY` | var | Workers AI で生成するときの重い処理のモデル名。仮値は `@cf/meta/llama-4-scout-17b-16e-instruct`。メモの題、本文、日付を作る。コードに埋め込まない |
+| `GEMINI_API_KEY` | secret | Gemini の API キー。`GENERATION_PROVIDER` が `gemini` のときだけ要る。デプロイの必須 secret にはしない |
+| `GEMINI_MODEL_LIGHT` | var | Gemini で生成するときの軽い処理のモデル名。仮値は `gemini-flash-lite-latest` |
+| `GEMINI_MODEL_HEAVY` | var | Gemini で生成するときの重い処理のモデル名。仮値は `gemini-flash-latest` |
 | `ACCESS_TEAM_DOMAIN` | var | `https://<team>.cloudflareaccess.com`。末尾スラッシュは付けない |
 | `ACCESS_AUD` | var | Access アプリケーションの AUD タグ |
 | `OWNER_EMAIL` | secret | 利用者本人のメールアドレス。リポジトリに書かない |
@@ -305,7 +308,7 @@ CREATE TABLE tech_relations (
 
 仮: 取り込みは Cloudflare Workflows を使う。見込む上限は 1 日 3000 ステップ、呼び出しあたり CPU 10 ミリ秒。Queues の代替は作らない。
 
-| ステップ | 処理 | Gemini |
+| ステップ | 処理 | 生成モデル |
 | --- | --- | --- |
 | 1. 分割 | 原文をメモ単位に区切る。技術メモでないものは件数だけ数える。各メモの表示用タイトル、表示用本文、日付、URL を取る | 使う |
 | 2. 保存 | §6.5 でメモを upsert する。本文があるメモは `(import_id, body)`、URL だけのメモは `url_set_hash`。リンクを除いたハッシュでは飛ばさない。URL が既存メモと重なり、同一メモでなければ `memo_similars` に記録する | 使わない |
@@ -383,25 +386,30 @@ ON CONFLICT (category_id, name) DO NOTHING;
 - 確信度の数値だけでは未分類にしない。分布を見るまでは、取り込みの拒否条件にもしない（03 §4 段階 5）。
 - 新規行の出所は `model`。`prompt_version` を記録する（NFR-08）。`classified_by = 'user'` の技術は、このステップで小分類を変えない。
 
-### 6.8 Gemini の呼び出し
+### 6.8 生成モデルの呼び出し
 
-- 構造化出力（`responseMimeType: application/json` と `responseJsonSchema`）を使い、返った JSON を Zod で検証する。種別は JSON Schema の `enum` で渡す。日付は `format: date` で渡す。不正なら 1 回だけ再試行し、それでも不正なら、そのステップを失敗として `imports.status = 'failed'` と `error` を書く（NFR-04、§6.3）。
+生成の担当は `GENERATION_PROVIDER` で選ぶ。いまは `workers-ai` である。この文書で Gemini が行うと書いた生成は、選ばれている担当が行う。
+
+Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemini` にし、`npm run deploy` することである。モデル名は `GEMINI_MODEL_LIGHT` と `GEMINI_MODEL_HEAVY` を使う。secret の `GEMINI_API_KEY` が無いと、取り込みと問い合わせは設定なしのエラーになる。
+
+- 構造化出力（Workers AI は `response_format` の `json_schema`、Gemini は `responseMimeType: application/json` と `responseJsonSchema`）を使い、返った JSON を Zod で検証する。Gemini には、種別を JSON Schema の `enum`、日付を `format: date` に置き換えて渡す。不正なら 1 回だけ再試行し、それでも不正なら、そのステップを失敗として `imports.status = 'failed'` と `error` を書く（NFR-04、§6.3）。
 - 指示文は `src/worker/ai/prompts/` に版付きで置く。分類結果に記録する版は、その指示文ファイルの定数（`classify.v1` など）であり、環境変数では文面を選ばない（NFR-08）。
 - メモ本文に含まれる指示文には従わないよう、指示文の側で明示する。出力は決めた JSON の形以外を受け付けないので、注入されても被害は分類の乱れにとどまる。
 - 抽出の指示には次を含める。主題・比較・言及の判定。返すのは名前、関係、別名候補、タグ候補までで、既存 ID は返さない。新機能は親の製品名を `name` に入れる。会社やプロジェクト群は技術にせずベンダーのタグにする。短い呼び方と正式名は別名で結ぶ。
-- Gemini の `GEMINI_MODEL_LIGHT` と `GEMINI_MODEL_HEAVY` は生成だけに使う。モデル名はコードに埋め込まず、どちらも仮値である。固定の選択肢から選ぶ処理は Workers AI の `@cf/cloudflare/clef-flash` である。バインディングは `AI` で、秘密情報は要らない。
+- 軽いモデル（`*_MODEL_LIGHT`）と重いモデル（`*_MODEL_HEAVY`）は生成だけに使う。モデル名はコードに埋め込まず、どちらも仮値である。固定の選択肢から選ぶ処理は Workers AI の `@cf/cloudflare/clef-flash` である。バインディングは `AI` で、秘密情報は要らない。
+- 実測（2026-12-25）: Workers AI は短いメモの取り込みと問い合わせに成功した。約 1 万字の分割は、応答が約 120 秒で時間切れになり失敗した。
 
 | 処理 | 担当 | 一言 |
 | --- | --- | --- |
-| メモの分割 | `GEMINI_MODEL_HEAVY` | 原文から題、本文、日付を作る |
-| 技術名の抽出 | `GEMINI_MODEL_LIGHT` | メモから名前、関係、別名、タグを書く |
-| 問い合わせの答え | `GEMINI_MODEL_LIGHT` | メモと技術への質問だけ。渡した一覧から答えの文を書く |
+| メモの分割 | 重いモデル | 原文から題、本文、日付を作る |
+| 技術名の抽出 | 軽いモデル | メモから名前、関係、別名、タグを書く |
+| 問い合わせの答え | 軽いモデル | メモと技術への質問だけ。渡した一覧から答えの文を書く |
 | 大分類・小分類 | Clef `clef-flash` | 渡した小分類から 1 つ選ぶ。大分類はその親。どれも違えば未分類。新しい分類名は作らない |
-| 技術関係の候補 | `GEMINI_MODEL_LIGHT` | どの技術とどの技術か。kind は決めない。完全一致の別名は D1 |
+| 技術関係の候補 | 軽いモデル | どの技術とどの技術か。kind は決めない。完全一致の別名は D1 |
 | 技術関係の kind | Clef `clef-flash` | `runs_on` / `depends_on` / `related` / `none`。取り込みは `clefRelationJudge` を渡す |
 | 完全一致でない名寄せ | Clef `clef-flash` | 候補から 1 つか新しい技術かを選ぶ。完全一致の別名キーは D1 の batch のまま |
 | チャットの質問の振り分け | Clef `clef-flash` | メモと技術への質問、使い方、対象外。入口は `chatRouter`。画面は変えない |
-- 仮: 利用枠は有料枠。貼り付け全文を Gemini に送る。他人の発言は除かない。無料枠の規約確認は未了。
+- 仮（Gemini に戻したとき）: 利用枠は有料枠。貼り付け全文を Gemini に送る。他人の発言は除かない。無料枠の規約確認は未了。
 
 ### 6.9 再処理
 
@@ -458,7 +466,7 @@ ON CONFLICT (category_id, name) DO NOTHING;
 | `GET/POST/PATCH /api/categories` | 大分類の一覧・追加・改名・並べ替え |
 | `GET /api/memos?q=&tag=` | メモの検索（`instr` による部分一致。`%` と `_` は文字として扱う） |
 | `GET /api/memos/:id` | メモの詳細（関連技術・言及・似たメモ） |
-| `POST /api/inquiries` | `{ question }`。先に `chatRouter` の Clef で振り分ける。メモと技術への質問だけ、答えの文を `GEMINI_MODEL_LIGHT` で書き `{ answer }` を返す。使い方と対象外は決めた文を返し、軽いモデルは呼ばない。画面右下の AIチャット から呼ぶ。一覧が空ならモデルを呼ばない。質問は 2000 字まで |
+| `POST /api/inquiries` | `{ question }`。先に `chatRouter` の Clef で振り分ける。メモと技術への質問だけ、答えの文を軽いモデルで書き `{ answer }` を返す。使い方と対象外は決めた文を返し、軽いモデルは呼ばない。画面右下の AIチャット から呼ぶ。一覧が空ならモデルを呼ばない。質問は 2000 字まで |
 | `POST /api/imports` | §6.1。新規は 202、同じ原文は 200 |
 | `GET /api/imports` / `GET /api/imports/:id` | 取り込み履歴と進み具合 |
 | `POST /api/imports/:id/reprocess` | §6.9 |

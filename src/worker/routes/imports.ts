@@ -1,5 +1,5 @@
 import type { Hono } from "hono";
-import { importTextProblem, readGeminiRuntime } from "../env";
+import { importTextProblem, readGenerationRuntime } from "../env";
 import { fail, ok } from "../http";
 import { normalizeRawText, rawHash } from "../ingest/normalize";
 import {
@@ -39,7 +39,7 @@ export function registerImportRoutes(app: Hono<{ Bindings: Env }>): void {
     if (!parsed.ok) {
       return c.json(fail("invalid", parsed.message), 400);
     }
-    const runtime = readGeminiRuntime(c.env);
+    const runtime = readGenerationRuntime(c.env);
     if (runtime === null) {
       return c.json(fail("config", "生成の設定がありません"), 500);
     }
