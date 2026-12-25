@@ -46,7 +46,6 @@
 | `CLAUDE` | binding | Claude API を呼ぶ `federated_credentials` の束ね。Cloudflare が短期のトークンを付けるので、API キーは発行しない。`GENERATION_PROVIDER` が `claude` のときだけ要る。識別子は手元の `.env.local` に書く（§6.8） |
 | `CLAUDE_MODEL_LIGHT` | var | Claude で生成するときの軽い処理のモデル名。仮値は `claude-haiku-5-5` |
 | `CLAUDE_MODEL_HEAVY` | var | Claude で生成するときの重い処理のモデル名。仮値は `claude-sonnet-5-6` |
-| `CLAUDE_EFFORT` | var | Claude に考えさせる量。`low`、`medium`、`high` のどれか。仮値は `low` |
 | `GEMINI_API_KEY` | secret | Gemini の API キー。`GENERATION_PROVIDER` が `gemini` のときだけ要る。デプロイの必須 secret にはしない |
 | `GEMINI_MODEL_LIGHT` | var | Gemini で生成するときの軽い処理のモデル名。仮値は `gemini-flash-lite-latest` |
 | `GEMINI_MODEL_HEAVY` | var | Gemini で生成するときの重い処理のモデル名。仮値は `gemini-flash-latest` |
@@ -397,7 +396,7 @@ ON CONFLICT (category_id, name) DO NOTHING;
 
 Claude の認証は OIDC フェデレーションで行い、API キーは発行しない。Worker が `env.CLAUDE.fetch()` で呼ぶと、Cloudflare が Worker の身元を示すトークンに署名し、Claude の短期のトークンと交換して付ける。Worker はどちらのトークンも持たない。Claude に替える手順は次のとおり。
 
-1. Claude Console の Workload identity で、発行元を `https://oidc.cloudflare.com/accounts/<Cloudflare のアカウント ID>/federated`（OIDC discovery）、subject を `worker:<Worker ID>` の完全一致、条件を `claims.execution == "deployed"`、scope を `workspace:inference` だけにした規則を作る。
+1. Claude Console の Workload identity で、発行元を `https://oidc.cloudflare.com/accounts/<Cloudflare のアカウント ID>/federated`（OIDC discovery）、audience を `https://api.anthropic.com`、subject を `worker:<Worker ID>` の完全一致、条件を `claims.execution == "deployed"`、scope を `workspace:inference` だけにした規則を作る。
 2. デプロイする機械の `.env.local` に、`CLAUDE_ORGANIZATION_ID` と `CLAUDE_FEDERATION_RULE_ID` を書く。規則が複数のワークスペースを含むときは `CLAUDE_WORKSPACE_ID` も書く。どれも秘密ではないが、公開リポジトリには書かない。
 3. `GENERATION_PROVIDER` を `claude` にして `npm run deploy` する。識別子が無いと、CI 以外の `npm run build` は失敗する。
 
@@ -416,7 +415,7 @@ Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemi
 - 分割の各回は、その区切りの原文しか見ない。日付の見出しが前の区切りにあるメモは、`memo_date` が NULL になることがある。
 - 実測（2026-12-25、架空のメモ、ローカル D1）: 本文も返させていた `split.v1` は、約 1000 字で 120 秒の時間切れになった。`split.v2` は 1 区切り約 2000 字で、scout が中央値 57 秒（46〜80 秒）、deepseek-v4.1-flash が中央値 15 秒（6〜33 秒、各 5 回）。現実に近いメモ 3 回分で、scout は 5 行を抜かし、deepseek は 0 行だった。約 1 万字の取り込みは、分割を deepseek、抽出を scout にして約 4 分で終わった。そのため重いモデルを deepseek にする。
 - 抽出も deepseek にすると、4 件の比較では言及の誤りが減ったが、使用量が約 13 倍になった。軽いモデルは scout のままにする。
-- Claude との比較（2026-12-25、架空のメモ、呼び出し単位、`CLAUDE_EFFORT` は `low`）。`medium` にしても、はっきりした改善は無かった。費用は単価とトークン数からの計算である。
+- Claude との比較（2026-12-25、架空のメモ、呼び出し単位、考えさせる量 `effort` は `low`）。`medium` にしても、はっきりした改善は無かったので、コードで `low` に固定する。費用は単価とトークン数からの計算である。
 
 | | Workers AI（分割 deepseek、ほか scout） | Haiku 5.5 | Sonnet 5.6 |
 | --- | --- | --- | --- |
@@ -427,6 +426,8 @@ Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemi
 | 約 1 万字の費用の見積もり（分割と抽出だけ） | 0.033 ドル | 0.023 ドル | 0.45 ドル |
 
 Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので、本文の欠けは無い。そのため Claude では、重いモデルを Sonnet、軽いモデルを Haiku にする。
+
+この組み合わせで約 1 万字を取り込むと、最後まで 87.5 秒、約 0.07 ドルだった（1 回、ローカル D1）。同じ原文で Workers AI は 237.5 秒だった。
 
 | 処理 | 担当 | 一言 |
 | --- | --- | --- |
