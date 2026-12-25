@@ -6,9 +6,12 @@ import {
   type StructuredGenerator,
 } from "../ai/model-output";
 import { extractTechs } from "../ai/extract-techs";
-import { splitMemos } from "../ai/split-memos";
+import {
+  splitNextMemos,
+  type SplitMemo,
+  type SplitPart,
+} from "../ai/split-memos";
 import type { ExtractTechOutput } from "../ai/prompts/extract.v1";
-import type { SplitMemoOutput } from "../ai/prompts/split.v1";
 import {
   findImportById,
   updateImport,
@@ -43,7 +46,6 @@ export const IMPORT_STEP_RETRY = {
 export type ImportRunner = {
   db: D1Database;
   generator: StructuredGenerator;
-  splitGenerator: StructuredGenerator;
   modelLight: string;
   modelHeavy: string;
   now: string;
@@ -66,22 +68,24 @@ export async function markImportProcessing(
 export async function splitImport(
   runner: ImportRunner,
   importId: string,
-): Promise<SplitMemoOutput> {
+  start: number,
+): Promise<SplitPart> {
   const row = await requireImport(runner.db, importId);
-  return splitMemos(runner.splitGenerator, {
-    // 原文からメモの題、本文、日付を作るので、重いモデルを使う。
+  return splitNextMemos(runner.generator, {
+    // 原文からメモの範囲、題、日付を決めるので、重いモデルを使う。
     model: runner.modelHeavy,
     text: row.rawText,
+    start,
   });
 }
 
 export async function saveImportMemos(
   runner: ImportRunner,
   importId: string,
-  split: SplitMemoOutput,
+  memos: readonly SplitMemo[],
 ): Promise<SavedMemo[]> {
   const saved: SavedMemo[] = [];
-  for (const memo of split.memos) {
+  for (const memo of memos) {
     saved.push(
       await upsertSplitMemo(runner.db, {
         importId,

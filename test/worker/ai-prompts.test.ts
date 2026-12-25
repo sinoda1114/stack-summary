@@ -18,8 +18,7 @@ import {
   toClassificationProposal,
 } from "../../src/worker/ai/prompts/classify.v1";
 import { extractSystemPrompt, extractTechSchema } from "../../src/worker/ai/prompts/extract.v1";
-import { splitMemoSchema, splitSystemPrompt } from "../../src/worker/ai/prompts/split.v1";
-import { splitMemos } from "../../src/worker/ai/split-memos";
+import { splitRangeSchema } from "../../src/worker/ai/prompts/split.v2";
 import { importTextProblem } from "../../src/worker/env";
 import { z } from "zod";
 
@@ -36,32 +35,6 @@ const catalog: Pick<ClassifierInput, "categories" | "subcategories"> = {
 };
 
 describe("Gemini の指示とモック", () => {
-  it("分割は全文を渡し、技術メモ以外は件数だけ返す", async () => {
-    const text = "自分: Hono がよい\n他人: お知らせです\n他人: Cloudflare Workers を見た";
-    const generator = scripted([
-      JSON.stringify({
-        memos: [
-          {
-            title: "Hono",
-            body: "Hono がよい https://hono.dev",
-            memoDate: "2026-10-10",
-            urls: ["https://hono.dev"],
-          },
-        ],
-        skippedCount: 1,
-      }),
-    ]);
-    const split = await splitMemos(generator.generator, {
-      model: "test-model",
-      text,
-    });
-    expect(split.skippedCount).toBe(1);
-    expect(split.memos[0]?.body).toContain("https://hono.dev");
-    expect(generator.requests[0]?.contents).toBe(text);
-    expect(generator.requests[0]?.system).toContain("発言者が本人以外でも除きません");
-    expect(splitSystemPrompt).toContain("リンク表記は除かない");
-  });
-
   it("抽出は名前と関係と別名とタグまでで、既存 ID も技術一覧も渡さない", async () => {
     const generator = scripted([
       JSON.stringify({
@@ -110,9 +83,9 @@ describe("Gemini の指示とモック", () => {
       memos: [
         {
           title: "Hono",
-          body: "本文",
+          from: 1,
+          to: 1,
           memoDate: "2026-10-10",
-          urls: [],
           extra: true,
         },
       ],
@@ -122,9 +95,9 @@ describe("Gemini の指示とモック", () => {
       memos: [
         {
           title: "Hono",
-          body: "本文",
+          from: 1,
+          to: 1,
           memoDate: "2026-02-30",
-          urls: [],
         },
       ],
       skippedCount: 0,
@@ -143,9 +116,9 @@ describe("Gemini の指示とモック", () => {
       memos: [
         {
           title: "Hono",
-          body: "本文",
+          from: 1,
+          to: 1,
           memoDate: "2026-10-10",
-          urls: [],
         },
       ],
       skippedCount: 0,
@@ -160,8 +133,8 @@ describe("Gemini の指示とモック", () => {
         },
       ],
     });
-    expect(splitMemoSchema.safeParse(JSON.parse(badDate)).success).toBe(false);
-    expect(splitMemoSchema.safeParse(JSON.parse(goodSplit)).success).toBe(true);
+    expect(splitRangeSchema.safeParse(JSON.parse(badDate)).success).toBe(false);
+    expect(splitRangeSchema.safeParse(JSON.parse(goodSplit)).success).toBe(true);
     expect(extractTechSchema.safeParse(JSON.parse(nested)).success).toBe(false);
     expect(
       classifySchema.safeParse({
@@ -173,13 +146,13 @@ describe("Gemini の指示とモック", () => {
 
     const retriedSplit = scripted([extra, goodSplit]);
     await expect(
-      generateValidated(retriedSplit.generator, request(), splitMemoSchema),
+      generateValidated(retriedSplit.generator, request(), splitRangeSchema),
     ).resolves.toMatchObject({ skippedCount: 0 });
     expect(retriedSplit.requests).toHaveLength(2);
 
     const retriedDate = scripted([badDate, goodSplit]);
     await expect(
-      generateValidated(retriedDate.generator, request(), splitMemoSchema),
+      generateValidated(retriedDate.generator, request(), splitRangeSchema),
     ).resolves.toMatchObject({
       memos: [expect.objectContaining({ memoDate: "2026-10-10" })],
     });
@@ -360,7 +333,7 @@ describe("Gemini の指示とモック", () => {
     const classifyJson = JSON.stringify(classifySchema.toJSONSchema());
     expect(classifyJson).toContain('"existing"');
     expect(classifyJson).toContain('"new"');
-    const splitJson = JSON.stringify(splitMemoSchema.toJSONSchema());
+    const splitJson = JSON.stringify(splitRangeSchema.toJSONSchema());
     expect(splitJson).toContain("pattern");
     expect(generator.requests[0]?.responseJsonSchema).toEqual(
       classifySchema.toJSONSchema(),

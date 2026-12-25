@@ -1,13 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { geminiGenerator, geminiJsonSchema } from "../../src/worker/ai/gemini";
-import { generatorsFor } from "../../src/worker/ai/generators";
+import { generatorFor } from "../../src/worker/ai/generators";
 import { InvalidModelOutput } from "../../src/worker/ai/model-output";
 import { classifySchema } from "../../src/worker/ai/prompts/classify.v1";
-import { splitMemoSchema } from "../../src/worker/ai/prompts/split.v1";
-import {
-  WORKERS_AI_MAX_TOKENS,
-  WORKERS_AI_SPLIT_MAX_TOKENS,
-} from "../../src/worker/ai/workers-ai";
+import { splitRangeSchema } from "../../src/worker/ai/prompts/split.v2";
 import { readGenerationRuntime } from "../../src/worker/env";
 
 const settings = {
@@ -63,24 +59,20 @@ describe("生成の担当の切り替え", () => {
     expect(readGenerationRuntime({ ...settings, ...change })).toBeNull();
   });
 
-  it("workers-ai は AI バインディングを呼び、分割だけ出力上限を上げる", async () => {
+  it("workers-ai は AI バインディングを呼ぶ", async () => {
     const runtime = readGenerationRuntime(settings);
     if (runtime === null) {
       throw new Error("設定を読めません");
     }
-    const maxTokens: unknown[] = [];
-    const { generator, splitGenerator } = generatorsFor(runtime, {
-      async run(_model, input) {
-        maxTokens.push(input.max_tokens);
+    const models: string[] = [];
+    const generator = generatorFor(runtime, {
+      async run(model) {
+        models.push(model);
         return { response: "{}" };
       },
     });
-    await generator.generate(request);
-    await splitGenerator.generate(request);
-    expect(maxTokens).toEqual([
-      WORKERS_AI_MAX_TOKENS,
-      WORKERS_AI_SPLIT_MAX_TOKENS,
-    ]);
+    await expect(generator.generate(request)).resolves.toBe("{}");
+    expect(models).toEqual(["model"]);
   });
 });
 
@@ -119,7 +111,7 @@ describe("Gemini 生成器", () => {
     expect(classify).toContain('"existing"');
     expect(classify).not.toContain('"const"');
     const split = JSON.stringify(
-      geminiJsonSchema(splitMemoSchema.toJSONSchema()),
+      geminiJsonSchema(splitRangeSchema.toJSONSchema()),
     );
     expect(split).toContain('"format":"date"');
     expect(split).not.toContain("pattern");

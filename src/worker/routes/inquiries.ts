@@ -1,7 +1,7 @@
 import type { Hono } from "hono";
 import { clefChatRouter, routedChatAnswer } from "../ai/chat-router";
 import { clefBinding, clefDecider } from "../ai/clef";
-import { generatorsFor } from "../ai/generators";
+import { generatorFor } from "../ai/generators";
 import { inquireStack } from "../ai/inquire";
 import { InvalidModelOutput } from "../ai/model-output";
 import { workersAiBinding } from "../ai/workers-ai";
@@ -30,7 +30,7 @@ export function registerInquiryRoutes(app: Hono<{ Bindings: Env }>): void {
         return c.json(fail("config", "生成の設定がありません"), 500);
       }
       const context = await loadInquiryContext(c.env.DB);
-      const { generator } = generatorsFor(runtime, workersAiBinding(c.env.AI));
+      const generator = generatorFor(runtime, workersAiBinding(c.env.AI));
       const result = await inquireStack(generator, {
         // 渡した一覧から答えの文を書くので、軽いモデルを使う。
         model: runtime.modelLight,
