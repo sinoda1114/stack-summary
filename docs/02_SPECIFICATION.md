@@ -53,6 +53,7 @@
 | `ACCESS_AUD` | var | Access アプリケーションの AUD タグ |
 | `OWNER_EMAIL` | secret | 利用者本人のメールアドレス。リポジトリに書かない |
 | `APP_ORIGIN` | var | 公開 URL（workers.dev） |
+| `INQUIRY_LIMIT` / `IMPORT_LIMIT` | binding | AI を呼ぶ入口の回数の上限（Cloudflare の Rate Limiting）。質問は 1 分に 20 回、取り込みと再処理は合わせて 1 分に 10 回。超えたら 429（`rate_limited`）。数えるのは Cloudflare の拠点ごとで、おおよその上限である。1 日や 1 か月の費用の上限にはならないので、費用は Claude Console で決める |
 | `IMPORT_MAX_CHARS` | var | 仮として 50000。空、または超えた取り込みは 400 |
 
 指示文の版は環境変数にしない。記録する値は各ファイルの定数（`split.v2`、`extract.v1`、`classify.v1`）であり、環境変数の文字列では文面を選ばない。

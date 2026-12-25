@@ -112,7 +112,7 @@ stack-summary/
 | 仕様（02） | 担当ファイル |
 | --- | --- |
 | §1 構成 | `vite.config.ts`、`wrangler.jsonc`、`src/worker/index.ts`、`src/worker/app.ts` |
-| §2 設定値 | `src/worker/env.ts`、`wrangler.jsonc`、`.dev.vars.example` |
+| §2 設定値 | `src/worker/env.ts`、`src/worker/middleware/rate-limit.ts`、`wrangler.jsonc`、`.dev.vars.example` |
 | §3 状態と区分 | `src/shared/schema.ts`、`src/shared/labels.ts` |
 | §4 データ構造 | `migrations/0001_init.sql`、`src/worker/db/*` |
 | §4.1 自然キー、§6.2 原文、§6.4 別名キー、§6.5 URL 集合 | `src/worker/ingest/normalize.ts`、`src/worker/ingest/resolve-tech.ts`、`src/worker/ingest/name-candidates.ts`、`src/worker/ai/clef-name-match.ts` |

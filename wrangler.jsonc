@@ -56,6 +56,21 @@
       "migrations_dir": "migrations"
     }
   ],
+  // AI を呼ぶ入口の回数の上限。period は 10 秒か 60 秒だけ選べる。
+  // 数えるのは Cloudflare の拠点ごとで、おおよその上限である。費用の上限は Claude Console で決める。
+  // namespace_id は、アカウントの中でほかと重ならない数にする。
+  "ratelimits": [
+    {
+      "name": "INQUIRY_LIMIT",
+      "namespace_id": "2026122501",
+      "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      "name": "IMPORT_LIMIT",
+      "namespace_id": "2026122502",
+      "simple": { "limit": 10, "period": 60 }
+    }
+  ],
   // Workers AI。決定は @cf/cloudflare/clef-flash。秘密情報は要らない。
   "ai": {
     "binding": "AI",

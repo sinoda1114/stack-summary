@@ -6,11 +6,12 @@ import { workersAiBinding } from "../ai/workers-ai";
 import { loadInquiryContext } from "../db/inquiry-context";
 import { readGenerationRuntime } from "../env";
 import { fail, ok, readRecord } from "../http";
+import { rateLimit } from "../middleware/rate-limit";
 
 const QUESTION_MAX = 2000;
 
 export function registerInquiryRoutes(app: Hono<{ Bindings: Env }>): void {
-  app.post("/api/inquiries", async (c) => {
+  app.post("/api/inquiries", rateLimit("INQUIRY_LIMIT"), async (c) => {
     const question = await readQuestion(c.req.raw);
     if (!question.ok) {
       return c.json(fail(question.code, question.message), 400);

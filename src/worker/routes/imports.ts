@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 import { importTextProblem, readGenerationRuntime } from "../env";
 import { fail, ok } from "../http";
+import { rateLimit } from "../middleware/rate-limit";
 import { normalizeRawText, rawHash } from "../ingest/normalize";
 import {
   findImportByHash,
@@ -34,7 +35,7 @@ export type ImportResponse = {
 };
 
 export function registerImportRoutes(app: Hono<{ Bindings: Env }>): void {
-  app.post("/api/imports", async (c) => {
+  app.post("/api/imports", rateLimit("IMPORT_LIMIT"), async (c) => {
     const parsed = await readImportBody(c.req.raw);
     if (!parsed.ok) {
       return c.json(fail("invalid", parsed.message), 400);
@@ -70,7 +71,7 @@ export function registerImportRoutes(app: Hono<{ Bindings: Env }>): void {
     return c.json(ok(toImportResponse(row, true)));
   });
 
-  app.post("/api/imports/:id/reprocess", async (c) => {
+  app.post("/api/imports/:id/reprocess", rateLimit("IMPORT_LIMIT"), async (c) => {
     // 設定が無いまま queued に戻すと、Workflow が失敗を残せず再処理もできなくなる。
     if (readGenerationRuntime(c.env) === null) {
       return c.json(fail("config", "生成の設定がありません"), 500);

@@ -120,6 +120,33 @@ describe("取り込み API の入口", () => {
     expect(withKey.status).toBe(202);
     expect(created).toHaveLength(1);
   });
+
+  it("上限を超えた取り込みと再処理は 429 で、何も作らない", async () => {
+    const created: unknown[] = [];
+    const limited = {
+      IMPORT_LIMIT: { limit: async () => ({ success: false }) },
+      IMPORT_WORKFLOW: {
+        async create(options: unknown) {
+          created.push(options);
+        },
+      },
+    };
+    for (const path of ["/api/imports", "/api/imports/failed-import/reprocess"]) {
+      const response = await call({
+        origin: "https://stack.example.com",
+        path,
+        body: JSON.stringify({ text: "上限を超えた本文" }),
+        env: limited,
+      });
+      expect(response.status).toBe(429);
+      expect(await response.json()).toMatchObject({ error: { code: "rate_limited" } });
+    }
+    expect(created).toEqual([]);
+    const row = await env.DB.prepare(
+      "SELECT count(*) AS n FROM imports WHERE raw_text = '上限を超えた本文'",
+    ).first();
+    expect(row).toEqual({ n: 0 });
+  });
 });
 
 async function call(input: {
