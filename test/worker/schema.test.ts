@@ -22,19 +22,19 @@ const TABLES = [
 ] as const;
 
 const CATEGORIES = [
-  { id: "language", name: "言語・実行環境", sort_order: 1 },
+  { id: "language", name: "言語・実行環境・基本ライブラリ", sort_order: 1 },
   { id: "frontend", name: "フロントエンド", sort_order: 2 },
   { id: "app-build", name: "アプリの枠組み", sort_order: 3 },
   { id: "backend", name: "バックエンド", sort_order: 4 },
   { id: "database", name: "データベース・データ", sort_order: 5 },
-  { id: "infra", name: "インフラ", sort_order: 6 },
-  { id: "devops", name: "運用・DevOps", sort_order: 7 },
-  { id: "security", name: "セキュリティ", sort_order: 8 },
-  { id: "external-api", name: "外部サービス・API", sort_order: 9 },
-  { id: "ai-model", name: "AI モデル", sort_order: 10 },
+  { id: "external-api", name: "外部サービス・API", sort_order: 6 },
+  { id: "infra", name: "インフラ", sort_order: 7 },
+  { id: "devops", name: "運用・DevOps", sort_order: 8 },
+  { id: "security", name: "セキュリティ", sort_order: 9 },
+  { id: "dev-tools", name: "開発ツール", sort_order: 10 },
   { id: "ai-dev-tools", name: "AI コーディング", sort_order: 11 },
   { id: "ai-app", name: "AI アプリ開発", sort_order: 12 },
-  { id: "dev-tools", name: "開発ツール", sort_order: 13 },
+  { id: "ai-model", name: "AI モデル・手法", sort_order: 13 },
   { id: "app", name: "アプリ・機材", sort_order: 14 },
   { id: "reference", name: "用語・資料", sort_order: 15 },
 ] as const;
@@ -74,5 +74,30 @@ describe("D1 の初期スキーマ", () => {
     expect(provisionalCategoryGuidance.map(({ id, name }) => ({ id, name }))).toEqual(
       CATEGORIES.map(({ id, name }) => ({ id, name })),
     );
+  });
+
+  it("見直した小分類が、新しい名前、大分類、並びで入る", async () => {
+    const named = await env.DB.prepare(
+      `SELECT id, category_id, name FROM subcategories
+       WHERE id IN ('backend.web', 'devops.monitoring', 'infra.hosting', 'infra.vps', 'language.markup', 'devops.log')
+       ORDER BY id`,
+    ).all<{ id: string; category_id: string; name: string }>();
+    expect(named.results).toEqual([
+      { id: "backend.web", category_id: "backend", name: "バックエンドフレームワーク" },
+      { id: "devops.monitoring", category_id: "devops", name: "監視・ログ・エラー追跡" },
+      { id: "infra.hosting", category_id: "infra", name: "ホスティング・サーバーレス" },
+      { id: "infra.vps", category_id: "infra", name: "VPS・クラウド基盤" },
+      { id: "language.markup", category_id: "frontend", name: "画面の書き方の記法" },
+    ]);
+
+    const orders = await env.DB.prepare(
+      "SELECT category_id, sort_order, COUNT(*) AS n FROM subcategories GROUP BY category_id, sort_order HAVING n > 1",
+    ).all();
+    expect(orders.results).toEqual([]);
+
+    const visual = await env.DB.prepare(
+      "SELECT id FROM subcategories WHERE id IN ('frontend.motion', 'frontend.three', 'frontend.chart') ORDER BY sort_order",
+    ).all<{ id: string }>();
+    expect(visual.results.map((row) => row.id)).toEqual(["frontend.motion", "frontend.three", "frontend.chart"]);
   });
 });
