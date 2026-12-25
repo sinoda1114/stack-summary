@@ -239,7 +239,7 @@ CREATE TABLE tech_relations (
 );
 ```
 
-- 大分類 9 個は `migrations/0001_init.sql` で初期投入する（FR-21）。
+- 大分類は `migrations/0001_init.sql` で 9 個を入れ、`migrations/0003_category_system.sql` で 15 個と小分類 150 個にする（FR-21）。0003 は 0001 の 9 個の ID を残し、技術の行には触れない。
 - `memos.body` は表示用である。リンクを除いた文字列のハッシュ列は置かない（FR-04）。
 - 未分類は `techs.category_id` が NULL のときである。小分類は `tech_subcategories` に複数置ける。小分類は、その技術の `category_id` に属するものだけである（FR-20）。
 - 技術同士の関係は `tech_relations` の 1 行である。同じ 2 技術の組は 1 つで、逆向きの行は置かない。自分から自分は置かない。
@@ -386,7 +386,7 @@ VALUES (?, ?, ?, ?, 'ai', 0, ?)
 ON CONFLICT (category_id, name) DO NOTHING;
 ```
 
-- 取り込みの分類は `clefClassifier`（`@cf/cloudflare/clef-flash`）である。質問は 1 つで、選択肢は既存の小分類、大分類だけ（`category.<大分類の ID>`）、`unclassified` である。小分類を選んだときの大分類はその親である。小分類の例には、利用者が分類した技術（`classified_by = 'user'`）だけを渡す。保存は `tech_subcategories` の行にし、Clef が選んだ 1 つを書く。利用者は後から複数付けられる。`geminiClassifier` は同じ `Classifier` の差し替え口として残す（FR-29）。Clef は新しい小分類名を作らない。記録する版は `clef-flash.v2` である。
+- 取り込みの分類は `clefClassifier`（`@cf/cloudflare/clef-flash`）である。質問は 1 つで、選択肢は既存の小分類、大分類だけ（`category.<大分類の ID>`）、`unclassified` である。小分類を選んだときの大分類はその親である。小分類の例には、利用者が分類した技術（`classified_by = 'user'`）を渡し、まだ無い小分類では `category-guidance.ts` の代表例を渡す。保存は `tech_subcategories` の行にし、Clef が選んだ 1 つを書く。利用者は後から複数付けられる。`geminiClassifier` は同じ `Classifier` の差し替え口として残す（FR-29）。Clef は新しい小分類名を作らない。記録する版は `clef-flash.v3` である。
 - 選択のルール: 大分類は渡した一覧からしか選ばない（FR-22）。同じ小分類の技術同士が「どちらにするか」と比べられる関係になるよう選ぶ。合う小分類が無ければ大分類だけを付ける。どの大分類も違えば未分類にし、新しい小分類は作らない。「その他」のような寄せ集めは選ばない（FR-24）。
 - 確信度の数値だけでは未分類にしない。分布を見るまでは、取り込みの拒否条件にもしない（03 §4 段階 5）。
 - 新規行の出所は `model`。`prompt_version` を記録する（NFR-08）。`classified_by = 'user'` の技術は、このステップで小分類を変えない。

@@ -1,4 +1,4 @@
-import { provisionalCategoryGuidance } from "./category-guidance";
+import { provisionalCategoryGuidance, subcategoryExamples } from "./category-guidance";
 import type {
   ClassificationProposal,
   Classifier,
@@ -12,7 +12,7 @@ import {
 } from "./clef";
 import { InvalidModelOutput } from "./model-output";
 
-export const CLEF_CLASSIFY_VERSION = "clef-flash.v2";
+export const CLEF_CLASSIFY_VERSION = "clef-flash.v3";
 
 export const UNCLASSIFIED_CHOICE = "unclassified";
 
@@ -35,7 +35,6 @@ export function classificationRequest(
 ): ClefDecideInput | null {
   const criteria: Record<string, string> = {};
   for (const category of input.categories) {
-    const hint = categoryHint(category.id);
     const subcategories = input.subcategories.filter(
       (subcategory) => subcategory.categoryId === category.id,
     );
@@ -43,8 +42,7 @@ export function classificationRequest(
       if (isClefChoiceId(subcategory.id)) {
         criteria[subcategory.id] = [
           `${category.name} / ${subcategory.name}`,
-          ...exampleHint(subcategory.examples),
-          ...hint,
+          ...exampleHint(subcategory),
         ].join("。");
       }
     }
@@ -54,7 +52,7 @@ export function classificationRequest(
         subcategories.length === 0
           ? category.name
           : `${category.name}（合う小分類が無い）`,
-        ...hint,
+        ...categoryHint(category.id, subcategories.length === 0),
       ].join("。");
     }
   }
@@ -104,18 +102,28 @@ function categoryChoiceId(categoryId: string): string {
   return `category.${categoryId}`;
 }
 
-function exampleHint(examples: readonly string[]): string[] {
+function exampleHint(subcategory: {
+  id: string;
+  examples: readonly string[];
+}): string[] {
+  // 利用者の分類とぶつからないよう、利用者の例があればそれだけを使う。
+  const examples =
+    subcategory.examples.length > 0
+      ? subcategory.examples
+      : (subcategoryExamples[subcategory.id] ?? []);
   return examples.length === 0 ? [] : [`例: ${examples.join("、")}`];
 }
 
-function categoryHint(categoryId: string): string[] {
+// 小分類があるときは、同じ例が大分類だけの選択肢にも並んで迷わせるので、除く例だけにする。
+function categoryHint(categoryId: string, withExamples: boolean): string[] {
   const guidance = provisionalCategoryGuidance.find(
     (item) => item.id === categoryId,
   );
-  return guidance === undefined
-    ? []
-    : [
-        `大分類の例: ${guidance.include.join("、")}`,
-        `除く: ${guidance.exclude.join("、")}`,
-      ];
+  if (guidance === undefined) {
+    return [];
+  }
+  const exclude = `除く: ${guidance.exclude.join("、")}`;
+  return withExamples
+    ? [`大分類の例: ${guidance.include.join("、")}`, exclude]
+    : [exclude];
 }
