@@ -14,8 +14,9 @@ export type OverviewSubcategory = {
   techs: OverviewTech[];
 };
 
+// id が null の大分類は、まだ分類していない技術の置き場である。
 export type OverviewCategory = {
-  id: string;
+  id: string | null;
   name: string;
   subcategoryCount: number;
   subcategories: OverviewSubcategory[];
@@ -42,7 +43,6 @@ export async function loadOverview(
        ORDER BY sort_order, name`,
     )
     .all<{ id: string; category_id: string; name: string }>();
-  const like = filter.q === null ? null : likePattern(filter.q);
   const techs = await db
     .prepare(
       `SELECT t.id, t.name, t.status, t.category_id, ts.subcategory_id,
@@ -50,39 +50,51 @@ export async function loadOverview(
        FROM techs t
        LEFT JOIN tech_subcategories ts ON ts.tech_id = t.id
        LEFT JOIN subcategories s ON s.id = ts.subcategory_id
-       WHERE t.category_id IS NOT NULL
-         AND (ts.subcategory_id IS NULL OR s.category_id = t.category_id)
+       WHERE (t.category_id IS NULL OR ts.subcategory_id IS NULL OR s.category_id = t.category_id)
          AND (?1 IS NULL OR t.status = ?1)
          AND (?2 IS NULL OR EXISTS (
            SELECT 1 FROM tech_tags tt
            JOIN tags g ON g.id = tt.tag_id
-           WHERE tt.tech_id = t.id AND (g.name = ?2 OR g.name_key = ?4)
+           WHERE tt.tech_id = t.id AND (g.name = ?2 OR g.name_key = ?4 OR lower(g.name) = ?4)
          ))
-         AND (?3 IS NULL OR t.name LIKE ?3 ESCAPE '\\'
-              OR IFNULL(t.reason, '') LIKE ?3 ESCAPE '\\'
+         AND (?3 IS NULL OR instr(lower(t.name), lower(?3)) > 0
+              OR instr(lower(IFNULL(t.reason, '')), lower(?3)) > 0
               OR EXISTS (
                 SELECT 1 FROM tech_aliases a
-                WHERE a.tech_id = t.id AND a.alias LIKE ?3 ESCAPE '\\'
+                WHERE a.tech_id = t.id AND instr(lower(a.alias), lower(?3)) > 0
+              )
+              OR EXISTS (
+                SELECT 1 FROM memo_techs mt
+                JOIN memos m ON m.id = mt.memo_id
+                WHERE mt.tech_id = t.id
+                  AND (instr(lower(m.title), lower(?3)) > 0 OR instr(lower(m.body), lower(?3)) > 0)
               ))
-       ORDER BY t.name`,
+       ORDER BY CASE t.status
+                  WHEN 'adopted' THEN 0
+                  WHEN 'want_to_try' THEN 1
+                  WHEN 'watching' THEN 2
+                  WHEN 'unrated' THEN 3
+                  ELSE 4
+                END, memo_count DESC, t.name COLLATE NOCASE`,
     )
     .bind(
       filter.status,
       filter.tag,
-      like,
+      filter.q,
       filter.tag === null ? null : tagNameKey(filter.tag),
     )
     .all<{
       id: string;
       name: string;
       status: TechStatus;
-      category_id: string;
+      category_id: string | null;
       subcategory_id: string | null;
       memo_count: number;
     }>();
 
   const techsBySubcategory = new Map<string, OverviewTech[]>();
   const looseByCategory = new Map<string, OverviewTech[]>();
+  const unclassified = new Map<string, OverviewTech>();
   for (const tech of techs.results) {
     const item = {
       id: tech.id,
@@ -90,6 +102,10 @@ export async function loadOverview(
       status: tech.status,
       memoCount: tech.memo_count,
     };
+    if (tech.category_id === null) {
+      unclassified.set(tech.id, item);
+      continue;
+    }
     if (tech.subcategory_id === null) {
       const list = looseByCategory.get(tech.category_id) ?? [];
       list.push(item);
@@ -102,7 +118,7 @@ export async function loadOverview(
   }
 
   const filtering = filter.status !== null || filter.tag !== null || filter.q !== null;
-  return categories.results.flatMap((category) => {
+  const classified = categories.results.flatMap((category): OverviewCategory[] => {
     const owned = subcategories.results.filter((subcategory) => subcategory.category_id === category.id);
     const loose = looseByCategory.get(category.id) ?? [];
     const groups = owned
@@ -125,9 +141,17 @@ export async function loadOverview(
       },
     ];
   });
-}
-
-function likePattern(value: string): string {
-  const escaped = value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
-  return `%${escaped}%`;
+  if (unclassified.size === 0) {
+    return classified;
+  }
+  return [
+    ...classified,
+    {
+      id: null,
+      name: "未分類",
+      subcategoryCount: 0,
+      subcategories: [],
+      ungrouped: [...unclassified.values()],
+    },
+  ];
 }

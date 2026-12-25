@@ -1,6 +1,6 @@
 import { Button, Kbd, Select, Stack, Tabs, Text, TextInput, Title } from "@mantine/core";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { TECH_STATUS_LABELS, type TechStatus } from "../../shared/labels";
 import { requestJson } from "../api";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -22,6 +22,7 @@ type CategoryItem = { id: string; name: string };
 
 export function InboxPage() {
   const mobile = useIsMobile();
+  const [params] = useSearchParams();
   const [unrated, setUnrated] = useState<InboxTech[]>([]);
   const [unclassified, setUnclassified] = useState<InboxTech[]>([]);
   const [fresh, setFresh] = useState<Unreviewed[]>([]);
@@ -122,7 +123,7 @@ export function InboxPage() {
       <Title order={1}>受け箱</Title>
       {notice === null ? null : <Text className="note">{notice}</Text>}
       {mobile ? <Text>この幅では管理操作を出しません。</Text> : null}
-      <Tabs defaultValue="unrated">
+      <Tabs defaultValue={params.get("tab") === "unclassified" ? "unclassified" : "unrated"}>
         <Tabs.List>
           <Tabs.Tab value="unrated">未評価{tabCount(unrated)}</Tabs.Tab>
           <Tabs.Tab value="unclassified">未分類{tabCount(unclassified)}</Tabs.Tab>

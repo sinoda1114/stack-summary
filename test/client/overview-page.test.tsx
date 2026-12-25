@@ -1,8 +1,9 @@
 import { MantineProvider } from "@mantine/core";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router";
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
+import type { TechStatus } from "../../src/shared/labels";
 import { OverviewPage } from "../../src/client/pages/OverviewPage";
 
 afterEach(() => {
@@ -47,9 +48,9 @@ describe("全体図", () => {
       </MantineProvider>,
     );
 
-    expect(await screen.findByText("Hono 未評価")).toBeTruthy();
+    expect(await screen.findByText("Hono")).toBeTruthy();
     expect(screen.queryByText("フレームワーク")).toBeNull();
-    expect(screen.getByText("バックエンド")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /バックエンド/ })).toBeTruthy();
   });
 
   it("小分類名は比較画面へリンクする", async () => {
@@ -141,7 +142,10 @@ describe("全体図", () => {
     let calls = 0;
     vi.stubGlobal(
       "fetch",
-      vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === "/api/tags") {
+          return Promise.resolve(Response.json({ success: true, data: [], error: null }));
+        }
         calls += 1;
         if (calls === 1) {
           return new Promise<Response>((resolve, reject) => {
@@ -182,8 +186,8 @@ describe("全体図", () => {
       </MantineProvider>,
     );
 
-    await userEvent.type(screen.getByLabelText("キーワード"), "w");
-    expect(await screen.findByText("Workers 採用中")).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("技術を探す"), "w");
+    expect(await screen.findByRole("button", { name: "Workers 採用中" })).toBeTruthy();
     await act(async () => {
       finishFirst(
         Response.json({
@@ -206,17 +210,57 @@ describe("全体図", () => {
         }),
       );
     });
-    expect(screen.queryByText("Hono 未評価")).toBeNull();
+    expect(screen.queryByText("Hono")).toBeNull();
     expect(screen.queryByText("通信に失敗しました")).toBeNull();
-    expect(screen.getByText("Workers 採用中")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Workers 採用中" })).toBeTruthy();
   });
 
-  it("状態とキーワードの欄は同じ幅である", async () => {
+  it("未分類の技術を出し、URL の絞り込みで取り直す", async () => {
     stubBrowser();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ success: true, data: [], error: null })),
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const data =
+        String(input) === "/api/tags"
+          ? [{ name: "Edge" }, { name: "Yusuke" }]
+          : [
+              {
+                id: null,
+                name: "未分類",
+                subcategoryCount: 0,
+                subcategories: [],
+                ungrouped: [{ id: "loose", name: "Mystery", status: "unrated", memoCount: 1 }],
+              },
+            ];
+      return Response.json({ success: true, data, error: null });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <MantineProvider env="test">
+        <MemoryRouter initialEntries={["/?status=unrated&q=my"]}>
+          <OverviewPage />
+          <Url />
+        </MemoryRouter>
+      </MantineProvider>,
     );
+
+    expect(await screen.findByRole("button", { name: "Mystery" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /未分類/ })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "技術を探す" })).toHaveProperty("value", "my");
+    const asked = () => fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(asked()).toContain("/api/overview?q=my");
+
+    await user.click(screen.getByRole("combobox", { name: "タグ" }));
+    await user.click(await screen.findByRole("option", { name: "Edge" }));
+    expect(screen.getByTestId("url").textContent).toBe("?status=unrated&q=my&tag=Edge");
+    expect(asked()).toContain("/api/overview?tag=Edge&q=my");
+  });
+
+  it("続けて打った文字は、止まってから 1 回だけ問い合わせる", async () => {
+    stubBrowser();
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      Response.json({ success: true, data: [], error: null }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
     render(
       <MantineProvider>
         <MemoryRouter>
@@ -224,24 +268,254 @@ describe("全体図", () => {
         </MemoryRouter>
       </MantineProvider>,
     );
-    expect(await screen.findByRole("textbox", { name: "キーワード" })).toBeTruthy();
-    const statusWidth = fieldWidth("combobox", "状態");
-    const keywordWidth = fieldWidth("textbox", "キーワード");
-    expect(statusWidth).toBe(keywordWidth);
-    expect(statusWidth).toBe("16rem");
+    await screen.findByText("当てはまる技術はありません");
+    await userEvent.type(screen.getByLabelText("技術を探す"), "workers");
+    const searches = () => fetchMock.mock.calls.map(String).filter((url) => url.includes("q="));
+    await waitFor(() => expect(searches().length).toBe(1));
+    expect(searches()[0]).toContain("q=workers");
+  });
+
+  it("絞り込まないときは、未分類を件数だけ出し、技術の無い大分類は出さない", async () => {
+    stubBrowser();
+    stubOverview([
+      category("language", "言語", []),
+      category("backend", "バックエンド", [tech("hono", "Hono", "unrated")]),
+      { ...category(null, "未分類", []), ungrouped: [tech("loose", "Mystery", "unrated")] },
+    ]);
+    renderPage();
+
+    expect(await screen.findByText("まだ分類していない技術が 1 件あります")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "受け箱で整理する" }).getAttribute("href")).toBe(
+      "/inbox?tab=unclassified",
+    );
+    expect(screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent)).toEqual([
+      "バックエンド 1",
+    ]);
+    expect(screen.queryByText("Mystery")).toBeNull();
+  });
+
+  it("技術を押してその場で評価すると、表示と件数が変わる", async () => {
+    stubBrowser();
+    const fetchMock = stubOverview([
+      category("backend", "バックエンド", [tech("hono", "Hono", "unrated")]),
+    ]);
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Hono" }));
+    expect(screen.getByRole("link", { name: "詳しく見る" }).getAttribute("href")).toBe("/techs/hono");
+    await userEvent.click(screen.getByRole("button", { name: "採用中" }));
+
+    expect(await screen.findByRole("button", { name: "Hono 採用中" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "採用中 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "未評価 0" })).toBeTruthy();
+    const saved = fetchMock.mock.calls.find(([, init]) => init?.method === "PATCH");
+    expect(saved?.[0]).toBe("/api/techs/hono");
+    expect(saved?.[1]?.body).toBe(JSON.stringify({ status: "adopted" }));
+  });
+
+  it("評価を保存できないときは、元の状態のまま理由を出す", async () => {
+    stubBrowser();
+    stubOverview([category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])], false);
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Hono" }));
+    await userEvent.click(screen.getByRole("button", { name: "採用中" }));
+
+    expect(await screen.findByText("保存できません")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "未評価 1" })).toBeTruthy();
+  });
+
+  it("状態で絞ると、当てはまる技術だけを残す", async () => {
+    stubBrowser();
+    stubOverview([
+      category("backend", "バックエンド", [
+        tech("hono", "Hono", "adopted"),
+        tech("motia", "Motia", "unrated"),
+      ]),
+    ]);
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "採用中 1" }));
+    expect(screen.getByRole("button", { name: "Hono 採用中" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Motia" })).toBeNull();
+    expect(screen.getByTestId("url").textContent).toBe("?status=adopted");
+  });
+
+  it("多い行は 5 件だけ出し、「ほか」で開く。絞り込み中は全部出す", async () => {
+    stubBrowser();
+    stubOverview([category("backend", "バックエンド", many(7))]);
+    renderPage();
+
+    const more = await screen.findByRole("button", { name: "バックエンド の ほか 2 件" });
+    expect(screen.queryByRole("button", { name: "Tech6" })).toBeNull();
+    await userEvent.click(more);
+    expect(screen.getByRole("button", { name: "Tech7" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "バックエンド を閉じる" }));
+    expect(screen.queryByRole("button", { name: "Tech7" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "未評価 7" }));
+    expect(screen.getByRole("button", { name: "Tech7" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /ほか/ })).toBeNull();
+  });
+
+  it("技術を押すと、理由を見せる。理由が無ければ最新のメモの出だしを見せる", async () => {
+    stubBrowser();
+    const memos = [{ title: "題", body: "あ".repeat(120), memoDate: "2026-12-18" }];
+    const data = [category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])];
+    stubOverview(data, true, { reason: "軽いから", memos });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Hono" }));
+    expect(await screen.findByText("軽いから")).toBeTruthy();
+
+    cleanup();
+    stubOverview(data, true, { reason: null, memos });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Hono" }));
+    expect(await screen.findByText(`${"あ".repeat(90)}…`)).toBeTruthy();
+    expect(screen.getByText("2026-12-18 のメモから")).toBeTruthy();
+  });
+
+  it("取り直しに失敗しても前の内容を残し、もう一度読み込める", async () => {
+    stubBrowser();
+    let broken = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (broken) {
+          throw new TypeError("offline");
+        }
+        const data = [category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])];
+        return Response.json({ success: true, data: String(input) === "/api/tags" ? [] : data, error: null });
+      }),
+    );
+    renderPage();
+    await screen.findByRole("button", { name: "Hono" });
+
+    broken = true;
+    await userEvent.type(screen.getByLabelText("技術を探す"), "h");
+    expect((await screen.findByRole("alert")).textContent).toContain("前に読み込んだ内容を表示しています");
+    expect(screen.getByRole("button", { name: "Hono" })).toBeTruthy();
+
+    broken = false;
+    await userEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("評価で絞り込みから外れたら、キーボードの位置を絞り込みへ移す", async () => {
+    stubBrowser();
+    stubOverview([category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])]);
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "未評価 1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Hono" }));
+    await userEvent.click(screen.getByRole("button", { name: "採用中" }));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Hono" })).toBeNull());
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("未評価 0"));
+  });
+
+  it("別の画面から戻ると、開いた行とスクロールの位置が戻る", async () => {
+    stubBrowser();
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    stubOverview([category("backend", "バックエンド", many(7))]);
+    render(
+      <MantineProvider env="test">
+        <MemoryRouter initialEntries={[{ pathname: "/", key: "kept" }]}>
+          <Link to="/other">別の画面</Link>
+          <Link to="/">全体図を開き直す</Link>
+          <Routes>
+            <Route path="/" element={<OverviewPage />} />
+            <Route path="/other" element={<Back />} />
+          </Routes>
+        </MemoryRouter>
+      </MantineProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "バックエンド の ほか 2 件" }));
+    vi.stubGlobal("scrollY", 640);
+    await userEvent.click(screen.getByRole("link", { name: "別の画面" }));
+    await userEvent.click(screen.getByRole("button", { name: "戻る" }));
+
+    expect(await screen.findByRole("button", { name: "Tech7" })).toBeTruthy();
+    expect(scrollTo).toHaveBeenCalledWith(0, 640);
+
+    scrollTo.mockClear();
+    await userEvent.click(screen.getByRole("link", { name: "別の画面" }));
+    await userEvent.click(screen.getByRole("link", { name: "全体図を開き直す" }));
+    expect(await screen.findByRole("button", { name: "バックエンド の ほか 2 件" })).toBeTruthy();
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 });
 
-function fieldWidth(role: "combobox" | "textbox", name: string): string {
-  const control = screen.getByRole(role, { name });
-  const root = control.closest(".mantine-Select-root, .mantine-TextInput-root");
-  if (!(root instanceof HTMLElement)) {
-    return "";
-  }
-  return root.style.width;
+function many(count: number) {
+  return Array.from({ length: count }, (_, index) => tech(`t${index + 1}`, `Tech${index + 1}`, "unrated"));
+}
+
+function Back() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => void navigate(-1)}>
+      戻る
+    </button>
+  );
+}
+
+function tech(id: string, name: string, status: TechStatus) {
+  return { id, name, status, memoCount: 1 };
+}
+
+function category(id: string | null, name: string, techs: ReturnType<typeof tech>[]) {
+  return {
+    id,
+    name,
+    ungrouped: [] as ReturnType<typeof tech>[],
+    subcategoryCount: 1,
+    subcategories: [{ id: `${id}-sub`, name: "比べる枠", techs }],
+  };
+}
+
+function stubOverview(
+  data: ReturnType<typeof category>[],
+  saves = true,
+  note: { reason: string | null; memos: { title: string; body: string; memoDate: string | null }[] } = {
+    reason: null,
+    memos: [],
+  },
+) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "PATCH") {
+      return saves
+        ? Response.json({ success: true, data: {}, error: null })
+        : Response.json(
+            { success: false, data: null, error: { code: "invalid", message: "保存できません" } },
+            { status: 400 },
+          );
+    }
+    if (String(input).startsWith("/api/techs/")) {
+      return Response.json({ success: true, data: note, error: null });
+    }
+    return Response.json({ success: true, data: String(input) === "/api/tags" ? [] : data, error: null });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function renderPage(): void {
+  render(
+    <MantineProvider env="test">
+      <MemoryRouter>
+        <OverviewPage />
+        <Url />
+      </MemoryRouter>
+    </MantineProvider>,
+  );
+}
+
+function Url() {
+  return <output data-testid="url">{useLocation().search}</output>;
 }
 
 function stubBrowser(): void {
+  vi.stubGlobal("scrollTo", () => undefined);
   vi.stubGlobal(
     "ResizeObserver",
     class {

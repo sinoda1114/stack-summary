@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadOverview } from "../../src/worker/db/overview";
+import { listTechTags } from "../../src/worker/db/tags";
 import { loadTechDetail, patchTech } from "../../src/worker/db/tech-detail";
 
 const NOW = "2026-10-10T00:00:00.000Z";
@@ -85,6 +86,104 @@ describe("全体図と技術詳細", () => {
     const backend = overview.find((category) => category.id === "backend");
     expect(backend?.subcategories.every((subcategory) => subcategory.name.length > 0)).toBe(true);
     expect(backend?.ungrouped.map((tech) => tech.name)).toEqual(["素の技術"]);
+  });
+
+  it("未分類の技術は最後の枠に出し、絞り込みとタグの一覧にも含める", async () => {
+    const subcategoryId = await insertSubcategory("backend", "フレームワーク");
+    const honoId = await insertTech("Hono", subcategoryId, null);
+    await env.DB.prepare(
+      `INSERT INTO techs (id, name, name_key, category_id, status, status_by, created_at, updated_at)
+       VALUES ('loose', 'Mystery', 'mystery', NULL, 'unrated', 'model', ?, ?)`,
+    )
+      .bind(NOW, NOW)
+      .run();
+    await patchTech(env.DB, "loose", { tags: [{ name: "Edge", kind: "topic" }] }, NOW);
+    await patchTech(env.DB, honoId, { tags: [{ name: "edge", kind: "vendor" }] }, NOW);
+    await env.DB.prepare(
+      "INSERT INTO tags (id, name, kind, name_key) VALUES ('unused', '未使用', 'topic', '未使用')",
+    ).run();
+
+    const all = await loadOverview(env.DB, { status: null, tag: null, q: null });
+    expect(all.at(-1)).toMatchObject({ id: null, name: "未分類", subcategories: [] });
+    expect(all.at(-1)?.ungrouped.map((tech) => tech.name)).toEqual(["Mystery"]);
+
+    const searched = await loadOverview(env.DB, { status: null, tag: null, q: "myst" });
+    expect(searched.map((category) => category.name)).toEqual(["未分類"]);
+    const tagged = await loadOverview(env.DB, { status: null, tag: "Edge", q: null });
+    expect(tagged.map((category) => category.id)).toEqual(["backend", null]);
+    const none = await loadOverview(env.DB, { status: "adopted", tag: null, q: null });
+    expect(none).toEqual([]);
+
+    const tags = await listTechTags(env.DB);
+    expect(tags.map((tag) => tag.name.toLowerCase())).toEqual(["edge"]);
+  });
+
+  it("検索キーの無い重複タグでも、同じ名前なら絞り込みに含める", async () => {
+    const subcategoryId = await insertSubcategory("backend", "フレームワーク");
+    for (const [name, tagName, key] of [
+      ["Hono", "Security", "security"],
+      ["Motia", "security", null],
+    ] as const) {
+      const id = await insertTech(name, subcategoryId, null);
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO tags (id, name, kind, name_key) VALUES (?, ?, 'topic', ?)").bind(
+          tagName,
+          tagName,
+          key,
+        ),
+        env.DB.prepare("INSERT INTO tech_tags (tech_id, tag_id, source) VALUES (?, ?, 'model')").bind(
+          id,
+          tagName,
+        ),
+      ]);
+    }
+
+    expect(await listTechTags(env.DB)).toEqual([{ name: "Security" }]);
+    const tagged = await loadOverview(env.DB, { status: null, tag: "Security", q: null });
+    expect(tagged[0]?.subcategories[0]?.techs.map((tech) => tech.name)).toEqual(["Hono", "Motia"]);
+  });
+
+  it("状態、メモの件数、名前の順に並べる", async () => {
+    const importId = await insertImport();
+    const subcategoryId = await insertSubcategory("backend", "フレームワーク");
+    await insertTech("beta", subcategoryId, null);
+    await insertTech("Alpha", subcategoryId, null);
+    const popular = await insertTech("Zeta", subcategoryId, null);
+    await linkMemo(importId, popular, "一", null, NOW);
+    const rejected = await insertTech("Rejected", subcategoryId, null);
+    await linkMemo(importId, rejected, "二", null, NOW);
+    await patchTech(env.DB, rejected, { status: "rejected" }, NOW);
+    const adopted = await insertTech("Used", subcategoryId, null);
+    await patchTech(env.DB, adopted, { status: "adopted" }, NOW);
+
+    const overview = await loadOverview(env.DB, { status: null, tag: null, q: null });
+    const backend = overview.find((category) => category.id === "backend");
+    expect(backend?.subcategories[0]?.techs.map((tech) => tech.name)).toEqual([
+      "Used",
+      "Zeta",
+      "Alpha",
+      "beta",
+      "Rejected",
+    ]);
+  });
+
+  it("メモの題と本文の言葉でも見つかる。長い言葉や記号もそのまま探す", async () => {
+    const importId = await insertImport();
+    const subcategoryId = await insertSubcategory("backend", "フレームワーク");
+    const phrase = "ログインの仕組みを小さく始めたいときに向いている、料金は 100% 後払い";
+    const hono = await insertTech("Hono", subcategoryId, null);
+    await linkMemo(importId, hono, `Edge で試す。${phrase}`, null, NOW);
+    await insertTech("Motia", subcategoryId, null);
+
+    const names = async (q: string) =>
+      (await loadOverview(env.DB, { status: null, tag: null, q })).flatMap((category) =>
+        category.subcategories.flatMap((item) => item.techs.map((tech) => tech.name)),
+      );
+    expect(await names(phrase)).toEqual(["Hono"]);
+    expect(await names("edge")).toEqual(["Hono"]);
+    expect(await names("0%")).toEqual(["Hono"]);
+    expect(await names("%")).toEqual(["Hono"]);
+    expect(await names("無い言葉")).toEqual([]);
   });
 
   it("関連メモは日付の降順で、日付が空なら後にする", async () => {

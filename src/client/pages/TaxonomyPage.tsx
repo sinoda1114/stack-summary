@@ -5,7 +5,7 @@ import { useIsMobile } from "../hooks/useIsMobile";
 
 type CategoryItem = { id: string; name: string; sortOrder: number };
 type OverviewCategory = {
-  id: string;
+  id: string | null;
   name: string;
   subcategories: { id: string; name: string }[];
 };
@@ -36,7 +36,7 @@ export function TaxonomyPage() {
     }
     setNotice(null);
     setCategories(categoryBody.data);
-    setGroups(overview.data);
+    setGroups(overview.data.filter((group) => group.id !== null));
     setCategoryId((current) => current ?? categoryBody.data?.[0]?.id ?? null);
   }
 

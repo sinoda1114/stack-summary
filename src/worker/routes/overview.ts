@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import { loadOverview, type OverviewFilter } from "../db/overview";
+import { listTechTags } from "../db/tags";
 import { isTechStatus } from "../db/tech-detail";
 import { fail, ok } from "../http";
 
@@ -10,6 +11,10 @@ export function registerOverviewRoutes(app: Hono<{ Bindings: Env }>): void {
       return c.json(fail("invalid", "状態の指定が不正です"), 400);
     }
     return c.json(ok(await loadOverview(c.env.DB, filter)));
+  });
+
+  app.get("/api/tags", async (c) => {
+    return c.json(ok(await listTechTags(c.env.DB)));
   });
 }
 
