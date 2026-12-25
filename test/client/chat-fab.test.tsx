@@ -35,7 +35,7 @@ describe("AIチャット", () => {
     await userEvent.click(screen.getByRole("button", { name: "AIチャット" }));
     expect(screen.getByRole("dialog", { name: "AIチャット" })).toBeTruthy();
     expect(screen.getByText("AIチャット")).toBeTruthy();
-    expect(screen.getByText(/取り込んだメモと技術について聞けます/)).toBeTruthy();
+    expect(screen.getByText(/取り込んだメモと技術、このアプリの使い方について聞けます/)).toBeTruthy();
 
     await userEvent.type(screen.getByLabelText("質問"), "Hono は？");
     await userEvent.click(screen.getByRole("button", { name: "送る" }));

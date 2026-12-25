@@ -185,7 +185,7 @@ describe("Clef の名寄せ", () => {
       }),
     ).resolves.toEqual({ kind: "new" });
     await expect(
-      decideNearTech(scriptedRoute({ tech: "missing" }), {
+      decideNearTech(scriptedDecider({ tech: "missing" }), {
         name: "Workers",
         aliases: ["Workers"],
         context: "実行環境",
@@ -223,7 +223,7 @@ function pickingDecider(picked: string): ClefDecider {
   };
 }
 
-function scriptedRoute(choices: Record<string, string>): ClefDecider {
+function scriptedDecider(choices: Record<string, string>): ClefDecider {
   return {
     async decide() {
       return {

@@ -6,6 +6,7 @@ import { env } from "cloudflare:workers";
 import { exportJWK, generateKeyPair, SignJWT, type JWK } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import worker from "../../src/worker/index";
+import { EMPTY_INQUIRY_ANSWER } from "../../src/worker/ai/inquire";
 import { FORBIDDEN_MESSAGE } from "../../src/worker/http";
 
 const TEAM_DOMAIN = "https://team.cloudflareaccess.com";
@@ -60,6 +61,18 @@ describe("問い合わせ API", () => {
       success: false,
       data: null,
       error: { code: "empty", message: "質問が空です" },
+    });
+  });
+
+  it("メモも技術も無ければ、モデルを呼ばずに始め方を答える", async () => {
+    const response = await call({
+      origin: "https://stack.example.com",
+      body: JSON.stringify({ question: "取り込みはどうやる？" }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      success: true,
+      data: { answer: EMPTY_INQUIRY_ANSWER },
     });
   });
 });
