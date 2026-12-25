@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { isTechStatus, TECH_STATUS_LABELS, type TechStatus } from "../../shared/labels";
 import { requestJson } from "../api";
+import { formatDate } from "../format";
 import { TechStatusMark } from "../components/StatusMark";
 import {
   TechClassification,
@@ -89,7 +90,7 @@ export function TechPage() {
     <Stack gap="lg">
       <Title order={1}>{detail.name}</Title>
       {notice === null ? null : <Text className="note">{notice}</Text>}
-      <Text className="meta">最終更新 {detail.updatedAt}</Text>
+      <Text className="meta">最終更新 {formatDate(detail.updatedAt)}</Text>
       <Text className="meta">別名 {detail.aliases.map((alias) => alias.label).join("、")}</Text>
       {mobile ? (
         <Group gap="sm">
@@ -98,7 +99,7 @@ export function TechPage() {
         </Group>
       ) : (
         <div className="section-card">
-          <Stack>
+          <Stack className="form">
             <Select
               label="状態"
               allowDeselect={false}
@@ -111,7 +112,7 @@ export function TechPage() {
               }}
             />
             <Textarea label="理由" value={reason} onChange={(event) => setReason(event.currentTarget.value)} />
-            <Button onClick={() => void save()}>保存</Button>
+            <Button variant="filled" onClick={() => void save()}>保存</Button>
             <MergeBox sourceId={params.id} />
           </Stack>
         </div>
@@ -124,7 +125,8 @@ export function TechPage() {
           {detail.memos.map((memo) => (
             <Text key={memo.id} className="record-row">
               <Link to={`/memos/${memo.id}`}>
-                {memo.memoDate ?? "日付なし"} {RELATION_LABELS[memo.relation]} {memo.title}
+                <span className="record-date">{memo.memoDate ?? "日付なし"}</span>{" "}
+                <span className="record-kind">{RELATION_LABELS[memo.relation]}</span> {memo.title}
               </Link>
             </Text>
           ))}

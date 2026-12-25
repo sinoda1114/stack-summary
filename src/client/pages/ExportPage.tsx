@@ -1,4 +1,4 @@
-import { Button, Stack, Text, Title } from "@mantine/core";
+import { Button, Group, Stack, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import { requestBlob } from "../api";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -30,10 +30,10 @@ export function ExportPage() {
         <Text>この幅では書き出しを出しません。</Text>
       ) : (
         <div className="section-card">
-          <Stack>
+          <Group gap="xs">
             <Button onClick={() => void download("json")}>JSON</Button>
             <Button onClick={() => void download("markdown")}>Markdown</Button>
-          </Stack>
+          </Group>
         </div>
       )}
     </Stack>

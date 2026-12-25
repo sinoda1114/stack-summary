@@ -82,7 +82,7 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
+  min-height: 40px;
   padding: 0 12px;
   border-radius: 8px;
   color: var(--stack-nav);
@@ -97,9 +97,13 @@ body {
   flex: none;
 }
 
+.nav-link:hover {
+  background: var(--stack-chip);
+}
+
 .nav-link[aria-current="page"] {
-  background: var(--mantine-color-accent-6);
-  color: var(--mantine-color-white);
+  background: var(--mantine-color-accent-0);
+  color: var(--mantine-color-accent-7);
 }
 
 .nav-menu {
@@ -196,6 +200,49 @@ body:has(.sidebar-drawer) {
 :where(.sheet) a:not(:where(.nav-link, .wordmark)) {
   color: var(--mantine-color-accent-6);
   text-underline-offset: 3px;
+}
+
+.record-row a:not(:hover),
+.mantine-Table-td a:not(:hover) {
+  text-decoration: none;
+}
+
+.record-row > a:hover {
+  background: var(--stack-chip);
+}
+
+.record-kind {
+  flex: none;
+  width: 3rem;
+  color: var(--stack-dimmed);
+  font-size: 14px;
+}
+
+.record-date {
+  flex: none;
+  width: 6.5rem;
+  color: var(--stack-dimmed);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 縦に積んだ入力欄とボタンが、広い画面で横いっぱいに伸びないようにする。 */
+.form {
+  max-width: 560px;
+}
+
+.sheet .mantine-Stack-root > .mantine-Button-root {
+  align-self: flex-start;
+}
+
+.form-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.form-row > :first-child {
+  flex: 1;
 }
 
 .section-card {
@@ -521,6 +568,10 @@ select,
 }
 
 @media (max-width: 767px) {
+  .nav-link {
+    min-height: 44px;
+  }
+
   .relation-stage {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 52dvh auto;

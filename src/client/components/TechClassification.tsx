@@ -106,7 +106,7 @@ export function TechClassification<T extends TechClassificationFields>(props: {
   }
 
   return (
-    <Stack>
+    <Stack className="form">
       <Select
         label="大分類"
         placeholder="未分類"
@@ -142,7 +142,7 @@ export function TechClassification<T extends TechClassificationFields>(props: {
         />
       ))}
       {modelTagLine}
-      <Button disabled={saving || Object.keys(patch).length === 0} onClick={() => void save()}>
+      <Button variant="filled" disabled={saving || Object.keys(patch).length === 0} onClick={() => void save()}>
         分類とタグを保存
       </Button>
       {notice === null ? null : (
