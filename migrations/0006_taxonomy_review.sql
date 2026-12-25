@@ -38,6 +38,7 @@ UPDATE OR IGNORE subcategories SET name = 'ホスティング・サーバーレ�
 WHERE id = 'infra.hosting' AND name = 'ホスティング';
 
 -- ログは監視と同じ製品が担うことが多いので、1 つにまとめる。まとめ先が無ければ何もしない。
+-- アプリのまとめる操作と同じく、移した技術は並べた技術の後ろに置く。
 INSERT OR IGNORE INTO tech_subcategories (tech_id, subcategory_id)
 SELECT ts.tech_id, 'devops.monitoring' FROM tech_subcategories ts
 WHERE ts.subcategory_id = 'devops.log'
@@ -56,114 +57,117 @@ VALUES
 UPDATE OR IGNORE subcategories SET category_id = 'frontend' WHERE id = 'language.markup';
 
 -- 大分類の中で、性質の近い小分類を隣に置く。大分類ごとに、並べたい順で id を書く。消された小分類は無いので飛ばされる。
--- 一覧に無い小分類(あとから足されたもの)は、同じ番号にならないよう後ろへ送る。
-WITH lists (ids) AS (VALUES
-  (
+-- 一覧に無い小分類(あとから足されたもの、別の大分類から移されたもの)は、同じ番号にならないよう後ろへ送る。
+WITH lists (category_id, ids) AS (VALUES
+  ('language',
     '["language.lang","language.ai-lang","language.formal","language.runtime","language.schema",
       "language.http","language.library"]'
   ),
-  (
+  ('frontend',
     '["frontend.base","frontend.pattern","language.markup","frontend.ui","frontend.headless",
       "frontend.widget","frontend.ai-ui","frontend.style","frontend.icon","frontend.motion",
       "frontend.three","frontend.chart","frontend.table","frontend.diagram","frontend.state",
       "frontend.fetch","frontend.routing","frontend.form","frontend.hooks","frontend.hotkey",
       "frontend.i18n"]'
   ),
-  (
+  ('database',
     '["database.relational","database.distributed","database.nosql","database.kv",
       "database.analytics","database.vector","database.search","database.orm","database.baas",
       "database.sync","database.stateful","database.storage","database.filesystem",
       "database.pipeline"]'
   ),
-  (
+  ('infra',
     '["infra.hosting","infra.vps","infra.selfhost","infra.drop","infra.container","infra.sandbox",
       "infra.network","infra.tunnel"]'
   ),
-  (
+  ('devops',
     '["devops.ci","devops.release","devops.flag","devops.iac","devops.cloud-cli",
       "devops.monitoring","devops.incident","devops.analytics"]'
   ),
-  (
+  ('security',
     '["security.dependency","security.code","security.secret-scan","security.pentest",
       "security.secret","security.access","security.vuln","security.ai-safety","security.standard"]'
   ),
-  (
+  ('ai-model',
     '["ai-model.text","ai-model.image","ai-model.video","ai-model.voice","ai-model.decision",
       "ai-model.convert","ai-model.local","ai-model.efficiency","ai-model.prompting",
       "ai-model.context","ai-model.benchmark"]'
   ),
-  (
+  ('ai-dev-tools',
     '["ai-dev-tools.ade","ai-dev-tools.cli","ai-dev-tools.assist","ai-dev-tools.autonomous",
       "ai-dev-tools.generate","ai-dev-tools.orchestrate","ai-dev-tools.harness",
       "ai-dev-tools.instruction","ai-dev-tools.skill-base","ai-dev-tools.skill",
       "ai-dev-tools.review","ai-dev-tools.understand","ai-dev-tools.feedback","ai-dev-tools.usage"]'
   ),
-  (
+  ('dev-tools',
     '["dev-tools.editor","dev-tools.terminal","dev-tools.cloud-dev","devtools.build",
       "dev-tools.package","dev-tools.monorepo","dev-tools.lint","dev-tools.health",
       "dev-tools.unit-test","dev-tools.browser-test","dev-tools.load-test","dev-tools.mock",
       "dev-tools.history","dev-tools.git-host","dev-tools.db-client","dev-tools.docs"]'
   )
 ), listed AS (
-  SELECT item.value AS id, item.key + 1 AS position FROM lists, json_each(lists.ids) AS item
+  SELECT lists.category_id, item.value AS id, item.key + 1 AS position FROM lists, json_each(lists.ids) AS item
 )
 UPDATE subcategories SET sort_order = sort_order + 100
-WHERE id NOT IN (SELECT id FROM listed)
-  AND category_id IN (SELECT s.category_id FROM subcategories s JOIN listed ON listed.id = s.id);
+WHERE category_id IN (SELECT category_id FROM lists)
+  AND NOT EXISTS (
+    SELECT 1 FROM listed WHERE listed.id = subcategories.id AND listed.category_id = subcategories.category_id
+  );
 
-WITH lists (ids) AS (VALUES
-  (
+WITH lists (category_id, ids) AS (VALUES
+  ('language',
     '["language.lang","language.ai-lang","language.formal","language.runtime","language.schema",
       "language.http","language.library"]'
   ),
-  (
+  ('frontend',
     '["frontend.base","frontend.pattern","language.markup","frontend.ui","frontend.headless",
       "frontend.widget","frontend.ai-ui","frontend.style","frontend.icon","frontend.motion",
       "frontend.three","frontend.chart","frontend.table","frontend.diagram","frontend.state",
       "frontend.fetch","frontend.routing","frontend.form","frontend.hooks","frontend.hotkey",
       "frontend.i18n"]'
   ),
-  (
+  ('database',
     '["database.relational","database.distributed","database.nosql","database.kv",
       "database.analytics","database.vector","database.search","database.orm","database.baas",
       "database.sync","database.stateful","database.storage","database.filesystem",
       "database.pipeline"]'
   ),
-  (
+  ('infra',
     '["infra.hosting","infra.vps","infra.selfhost","infra.drop","infra.container","infra.sandbox",
       "infra.network","infra.tunnel"]'
   ),
-  (
+  ('devops',
     '["devops.ci","devops.release","devops.flag","devops.iac","devops.cloud-cli",
       "devops.monitoring","devops.incident","devops.analytics"]'
   ),
-  (
+  ('security',
     '["security.dependency","security.code","security.secret-scan","security.pentest",
       "security.secret","security.access","security.vuln","security.ai-safety","security.standard"]'
   ),
-  (
+  ('ai-model',
     '["ai-model.text","ai-model.image","ai-model.video","ai-model.voice","ai-model.decision",
       "ai-model.convert","ai-model.local","ai-model.efficiency","ai-model.prompting",
       "ai-model.context","ai-model.benchmark"]'
   ),
-  (
+  ('ai-dev-tools',
     '["ai-dev-tools.ade","ai-dev-tools.cli","ai-dev-tools.assist","ai-dev-tools.autonomous",
       "ai-dev-tools.generate","ai-dev-tools.orchestrate","ai-dev-tools.harness",
       "ai-dev-tools.instruction","ai-dev-tools.skill-base","ai-dev-tools.skill",
       "ai-dev-tools.review","ai-dev-tools.understand","ai-dev-tools.feedback","ai-dev-tools.usage"]'
   ),
-  (
+  ('dev-tools',
     '["dev-tools.editor","dev-tools.terminal","dev-tools.cloud-dev","devtools.build",
       "dev-tools.package","dev-tools.monorepo","dev-tools.lint","dev-tools.health",
       "dev-tools.unit-test","dev-tools.browser-test","dev-tools.load-test","dev-tools.mock",
       "dev-tools.history","dev-tools.git-host","dev-tools.db-client","dev-tools.docs"]'
   )
 ), listed AS (
-  SELECT item.value AS id, item.key + 1 AS position FROM lists, json_each(lists.ids) AS item
+  SELECT lists.category_id, item.value AS id, item.key + 1 AS position FROM lists, json_each(lists.ids) AS item
 )
-UPDATE subcategories SET sort_order = listed.position FROM listed WHERE subcategories.id = listed.id;
+UPDATE subcategories SET sort_order = listed.position FROM listed
+WHERE subcategories.id = listed.id AND subcategories.category_id = listed.category_id;
 
--- 「画面の書き方の記法」にある技術は、小分類の大分類が変わったので、置いてある小分類の大分類に合わせる
+-- 「画面の書き方の記法」と、まとめ先の「監視・ログ・エラー追跡」にある技術は、置いてある小分類の大分類に合わせる
 -- (settleCategories と同じ決まり。今の大分類に置き場所が残っていれば変えない)。
 UPDATE techs
 SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
@@ -174,7 +178,9 @@ SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
       WHERE ts.tech_id = techs.id
       ORDER BY c.sort_order, c.id LIMIT 1
     )
-WHERE id IN (SELECT tech_id FROM tech_subcategories WHERE subcategory_id = 'language.markup')
+WHERE id IN (
+    SELECT tech_id FROM tech_subcategories WHERE subcategory_id IN ('language.markup', 'devops.monitoring')
+  )
   AND NOT EXISTS (
     SELECT 1 FROM tech_subcategories ts
     JOIN subcategories s ON s.id = ts.subcategory_id
