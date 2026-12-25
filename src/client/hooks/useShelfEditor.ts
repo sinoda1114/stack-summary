@@ -7,6 +7,7 @@ import {
   withRenamed,
   withSubcategoryMoved,
   withTechMoved,
+  withTechRemoved,
   type OverviewCategory,
   type OverviewTech,
 } from "../shelf";
@@ -176,12 +177,32 @@ export function useShelfEditor(
     });
   }
 
+  function unplaceTech(tech: OverviewTech, from: { id: string; name: string }): void {
+    run({
+      text: `${tech.name} を「${from.name}」から外しました`,
+      request: () => send<Undoable>("DELETE", `/api/techs/${tech.id}/subcategories/${encodeURIComponent(from.id)}`),
+      undo: restore,
+      preview: (current) => withTechRemoved(current, tech.id, from.id),
+    });
+  }
+
+  function removeTech(tech: OverviewTech): void {
+    run({
+      text: `${tech.name} を消しました`,
+      request: () => send<Undoable>("DELETE", `/api/techs/${tech.id}`),
+      undo: (data) => () => send("POST", "/api/techs/restore", data.undo),
+      preview: (current) => withTechRemoved(current, tech.id, null),
+    });
+  }
+
   return {
     notice,
     dismiss,
     undo,
     drop,
     moveTech,
+    unplaceTech,
+    removeTech,
     placeSubcategory,
     rename,
     addSubcategory,

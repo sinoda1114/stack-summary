@@ -1,0 +1,108 @@
+import { env } from "cloudflare:workers";
+import { Hono } from "hono";
+import { beforeEach, describe, expect, it } from "vitest";
+import { promoteMention } from "../../src/worker/db/promote-mention";
+import { registerTechRoutes } from "../../src/worker/routes/techs";
+
+const NOW = "2026-10-10T00:00:00.000Z";
+const TABLES = [
+  "techs",
+  "tech_aliases",
+  "memo_techs",
+  "memo_mentions",
+  "tech_tags",
+  "tech_subcategories",
+  "tech_relations",
+];
+const app = new Hono<{ Bindings: Env }>();
+registerTechRoutes(app);
+
+describe("技術を消す", () => {
+  beforeEach(async () => {
+    await env.DB.batch(
+      [
+        "DELETE FROM techs",
+        "DELETE FROM memos",
+        "DELETE FROM imports",
+        "DELETE FROM tags",
+        `INSERT INTO imports (id, raw_text, raw_hash, status, created_at, updated_at) VALUES ('import', 'x', 'x', 'done', '${NOW}', '${NOW}')`,
+        `INSERT INTO memos (id, import_id, title, body, created_at) VALUES ('one', 'import', '1', '1', '${NOW}'), ('two', 'import', '2', '2', '${NOW}')`,
+        `INSERT INTO techs (id, name, name_key, category_id, status, status_by, reason, reason_by, classified_by, prompt_version, created_at, updated_at)
+         VALUES ('ses', 'Amazon SES', 'amazonses', 'external-api', 'watching', 'user', '安い', 'user', 'user', 'v1', '${NOW}', '${NOW}'),
+                ('resend', 'Resend', 'resend', 'external-api', 'unrated', 'model', NULL, NULL, 'model', NULL, '${NOW}', '${NOW}')`,
+        `INSERT INTO tech_aliases (alias_key, alias, tech_id, source) VALUES ('amazonses', 'Amazon SES', 'ses', 'model'), ('ses', 'SES', 'ses', 'user')`,
+        `INSERT INTO memo_techs (memo_id, tech_id, relation) VALUES ('one', 'ses', 'subject'), ('two', 'ses', 'comparison'), ('two', 'resend', 'subject')`,
+        `INSERT INTO memo_mentions (memo_id, name) VALUES ('two', 'Amazon SES')`,
+        `INSERT INTO tags (id, name, kind, name_key) VALUES ('aws', 'AWS', 'vendor', 'aws')`,
+        `INSERT INTO tech_tags (tech_id, tag_id, source) VALUES ('ses', 'aws', 'user')`,
+        `INSERT INTO tech_subcategories (tech_id, subcategory_id, sort_order)
+         SELECT 'ses', id, 3 FROM subcategories WHERE category_id = 'external-api' ORDER BY id LIMIT 2`,
+        `INSERT INTO tech_relations (from_tech_id, to_tech_id, kind) VALUES ('resend', 'ses', 'runs_on')`,
+      ].map((sql) => env.DB.prepare(sql)),
+    );
+  });
+
+  it("メモを残して名前を言及にし、取り消すとすべての行が元どおりになる", async () => {
+    const before = await snapshot();
+    const { status, undo } = await call("DELETE", "/api/techs/ses");
+    expect(status).toBe(200);
+    const after = await snapshot();
+    expect(after.techs?.map((row) => row.id)).toEqual(["resend"]);
+    expect(after.tech_aliases).toEqual([]);
+    expect(after.tech_relations).toEqual([]);
+    expect(after.memo_mentions).toEqual([
+      { memo_id: "one", name: "Amazon SES" },
+      { memo_id: "two", name: "Amazon SES" },
+    ]);
+    const memos = await env.DB.prepare("SELECT COUNT(*) AS count FROM memos").first();
+    expect(memos).toEqual({ count: 2 });
+
+    expect((await call("POST", "/api/techs/restore", undo)).status).toBe(200);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("戻す前に消えた相手やメモとの紐づけは飛ばす", async () => {
+    const { undo } = await call("DELETE", "/api/techs/ses");
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM techs WHERE id = 'resend'"),
+      env.DB.prepare("DELETE FROM memos WHERE id = 'one'"),
+      env.DB.prepare("DELETE FROM tags"),
+    ]);
+    expect((await call("POST", "/api/techs/restore", undo)).status).toBe(200);
+    const after = await snapshot();
+    expect(after.memo_techs?.map((row) => row.memo_id)).toEqual(["two"]);
+    expect(after.tech_relations).toEqual([]);
+    expect(after.tech_tags).toEqual([]);
+  });
+
+  it("同じ名前の技術がまたできていたら、戻さずに知らせる", async () => {
+    const { undo } = await call("DELETE", "/api/techs/ses");
+    const promoted = await promoteMention(env.DB, { memoId: "one", name: "Amazon SES", now: NOW });
+    expect(promoted.ok).toBe(true);
+    const before = await snapshot();
+    expect((await call("POST", "/api/techs/restore", undo)).status).toBe(409);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("無い技術と壊れた取り消しの内容は拒む", async () => {
+    expect((await call("DELETE", "/api/techs/none")).status).toBe(404);
+    expect((await call("POST", "/api/techs/restore", { tech: { id: "ses" } })).status).toBe(400);
+  });
+});
+
+async function call(method: string, path: string, body?: unknown): Promise<{ status: number; undo: unknown }> {
+  const response = await app.request(
+    path,
+    { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) },
+    env,
+  );
+  const { data } = await response.json<{ data: { undo?: unknown } | null }>();
+  return { status: response.status, undo: data?.undo };
+}
+
+async function snapshot(): Promise<Record<string, Record<string, unknown>[]>> {
+  const results = await env.DB.batch<Record<string, unknown>>(
+    TABLES.map((table) => env.DB.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`)),
+  );
+  return Object.fromEntries(TABLES.map((table, index) => [table, results[index]?.results ?? []]));
+}

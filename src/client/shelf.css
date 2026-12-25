@@ -87,6 +87,16 @@
   gap: 6px;
 }
 
+.tech-remove {
+  display: grid;
+  gap: 8px;
+  max-width: 300px;
+}
+
+.tech-remove-button {
+  color: var(--mantine-color-red-8);
+}
+
 [data-held] {
   opacity: 0.4;
 }

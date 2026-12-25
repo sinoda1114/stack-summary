@@ -202,6 +202,19 @@ describe("全体図の並べ替えと移動", () => {
     expect((await shelves())["backend.api"]).toEqual(["alpha", "gamma", "beta"]);
   });
 
+  it("1 つの小分類から外しても、ほかの小分類には残り、取り消すと戻る", async () => {
+    const before = await rows();
+    const undo = await send("DELETE", "/api/techs/gamma/subcategories/backend.auth");
+    expect(await shelves()).toEqual({
+      "backend.api": ["alpha", "beta", "gamma"],
+      "backend.auth": [],
+      "frontend.ui": ["react"],
+    });
+    expect(await classifiedBy("gamma")).toBe("user");
+    await send("POST", "/api/arrangement/restore", undo);
+    expect(await rows()).toEqual(before);
+  });
+
   it("無い置き場所、同じ名前、形の違う本文は断り、何も変えない", async () => {
     await env.DB.prepare("UPDATE subcategories SET name = '同じ名前' WHERE id IN ('backend.auth', 'frontend.ui')").run();
     const before = await rows();
@@ -214,6 +227,7 @@ describe("全体図の並べ替えと移動", () => {
       await refused("POST", "/api/techs/alpha/place", { fromId: null, toId: "backend.auth", order: ["gamma"] }),
     ).toBe(400);
     expect(await refused("DELETE", "/api/subcategories/none")).toBe(404);
+    expect(await refused("DELETE", "/api/techs/react/subcategories/backend.api")).toBe(404);
     expect(await refused("DELETE", "/api/subcategories/backend.api?moveTo=backend.api")).toBe(400);
     expect(await refused("POST", "/api/arrangement/restore", { techs: [] })).toBe(400);
     expect(

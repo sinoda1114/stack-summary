@@ -190,6 +190,37 @@ describe("全体図の上での編集", () => {
     await waitFor(() => expect(calls).toEqual([{ method: "PATCH", url: "/api/subcategories/lang", body: { name: "書く言葉" } }]));
   });
 
+  it("技術ごと消すときは、残るメモの数を見せてから消し、元に戻せる", async () => {
+    await renderPage();
+    await userEvent.click(tech("lang", "Bash"));
+    expect(screen.queryByRole("button", { name: /から外す/ })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "この技術を消す" }));
+    expect(calls).toEqual([]);
+    const confirm = within(screen.getByRole("group", { name: "Bash を消す" }));
+    await userEvent.click(confirm.getByRole("button", { name: "消す" }));
+    expect(names("lang")).toEqual(["Bend", "Rust"]);
+    await screen.findByText("Bash を消しました");
+    await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    await waitFor(() =>
+      expect(calls).toEqual([
+        { method: "DELETE", url: "/api/techs/bash", body: null },
+        { method: "POST", url: "/api/techs/restore", body: { saved: "before" } },
+      ]),
+    );
+  });
+
+  it("2 つの小分類にある技術は、押した方だけから外せる", async () => {
+    shown[0]?.subcategories[1]?.techs.push({ id: "bash", name: "Bash", status: "unrated", memoCount: 0 });
+    await renderPage();
+    await userEvent.click(tech("runtime", "Bash"));
+    await userEvent.click(await screen.findByRole("button", { name: /から外す/ }));
+    expect(names("runtime")).toEqual(["Bun"]);
+    expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]);
+    await waitFor(() =>
+      expect(calls).toEqual([{ method: "DELETE", url: "/api/techs/bash/subcategories/runtime", body: null }]),
+    );
+  });
+
   it("技術を押した窓から、別の小分類を探して移せる。絞り込み中もできる", async () => {
     await renderPage("?status=unrated");
     expect(screen.queryByRole("button", { name: /を編集/ })).toBeNull();

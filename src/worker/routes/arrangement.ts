@@ -5,6 +5,7 @@ import {
   placeTech,
   removeSubcategory,
   restoreArrangement,
+  unplaceTech,
   type ArrangementResult,
 } from "../db/arrangement";
 import { fail, ok, readRecord } from "../http";
@@ -34,6 +35,17 @@ export function registerArrangementRoutes(app: Hono<{ Bindings: Env }>): void {
         fromId: body.fromId,
         toId: body.toId,
         order: body.order ?? null,
+        now: new Date().toISOString(),
+      }),
+    );
+  });
+
+  app.delete("/api/techs/:id/subcategories/:subcategoryId", async (c) => {
+    return reply(
+      c,
+      await unplaceTech(c.env.DB, {
+        techId: c.req.param("id"),
+        subcategoryId: c.req.param("subcategoryId"),
         now: new Date().toISOString(),
       }),
     );

@@ -58,6 +58,22 @@ export function withTechMoved(categories: readonly OverviewCategory[], move: Tec
   }));
 }
 
+/** 保存を待たずに画面へ出す、技術を外した結果。fromId が null なら、どの小分類からも消す。 */
+export function withTechRemoved(
+  categories: readonly OverviewCategory[],
+  techId: string,
+  fromId: string | null,
+): OverviewCategory[] {
+  const without = (list: readonly OverviewTech[]) => list.filter((tech) => tech.id !== techId);
+  return categories.map((category) => ({
+    ...category,
+    subcategories: category.subcategories.map((item) =>
+      fromId === null || item.id === fromId ? { ...item, techs: without(item.techs) } : item,
+    ),
+    ungrouped: fromId === null ? without(category.ungrouped) : category.ungrouped,
+  }));
+}
+
 /** 保存を待たずに画面へ出す、小分類の移動の結果。サーバーの placeSubcategory と同じ決まりで動かす。 */
 export function withSubcategoryMoved(
   categories: readonly OverviewCategory[],
