@@ -27,6 +27,7 @@ export function InboxPage() {
   const [fresh, setFresh] = useState<Unreviewed[]>([]);
   const [mergeTargets, setMergeTargets] = useState<Unreviewed[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>("adopted");
   const [rename, setRename] = useState("");
@@ -58,6 +59,7 @@ export function InboxPage() {
     setFresh(review.data);
     setMergeTargets(targets.data);
     setCategories(categoryBody.data);
+    setLoaded(true);
     const first = review.data[0];
     if (first !== undefined) {
       setRename(first.name);
@@ -65,6 +67,7 @@ export function InboxPage() {
     }
   }
 
+  const tabCount = (items: unknown[]) => (loaded ? ` ${items.length}` : "");
   const current = unrated[0];
 
   async function saveStatus(): Promise<void> {
@@ -121,12 +124,12 @@ export function InboxPage() {
       {mobile ? <Text>この幅では管理操作を出しません。</Text> : null}
       <Tabs defaultValue="unrated">
         <Tabs.List>
-          <Tabs.Tab value="unrated">未評価 {unrated.length}</Tabs.Tab>
-          <Tabs.Tab value="unclassified">未分類 {unclassified.length}</Tabs.Tab>
-          <Tabs.Tab value="fresh">新しい小分類 {fresh.length}</Tabs.Tab>
+          <Tabs.Tab value="unrated">未評価{tabCount(unrated)}</Tabs.Tab>
+          <Tabs.Tab value="unclassified">未分類{tabCount(unclassified)}</Tabs.Tab>
+          <Tabs.Tab value="fresh">新しい小分類{tabCount(fresh)}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="unrated">
-          {current === undefined ? (
+          {!loaded ? null : current === undefined ? (
             <Text>未評価の技術はありません。</Text>
           ) : (
             <Stack>

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMediaQuery } from "@mantine/hooks";
 import { Link, NavLink, useLocation } from "react-router";
-import { requestJson } from "../api";
+import { onDataChanged, requestJson } from "../api";
 
 const NARROW_NAV_QUERY = "(max-width: 768px)";
 
@@ -173,14 +173,21 @@ export function AppNav() {
 function useUnclassifiedCount(pathname: string): number {
   const [count, setCount] = useState(0);
   useEffect(() => {
-    let current = true;
-    void requestJson<unknown[]>("/api/inbox/unclassified").then((result) => {
-      if (current && result.success) {
-        setCount(result.data.length);
-      }
-    });
+    let latest = 0;
+    const load = (): void => {
+      latest += 1;
+      const request = latest;
+      void requestJson<unknown[]>("/api/inbox/unclassified").then((result) => {
+        if (request === latest && result.success) {
+          setCount(result.data.length);
+        }
+      });
+    };
+    load();
+    const unsubscribe = onDataChanged(load);
     return () => {
-      current = false;
+      latest += 1;
+      unsubscribe();
     };
   }, [pathname]);
   return count;

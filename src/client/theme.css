@@ -140,14 +140,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.nav-primary,
-.nav-primary[aria-current="page"] {
+.nav-primary {
   justify-content: center;
+}
+
+.nav-primary:not([aria-current="page"]) {
   background: var(--mantine-color-accent-6);
   color: var(--mantine-color-white);
 }
 
-.nav-primary:hover {
+.nav-primary:not([aria-current="page"]):hover {
   background: var(--mantine-color-accent-7);
 }
 

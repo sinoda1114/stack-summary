@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
+import { requestJson } from "../../src/client/api";
 import { AppNav } from "../../src/client/components/AppNav";
 
 afterEach(() => {
@@ -47,6 +48,22 @@ describe("画面ナビ", () => {
     techs = [];
     await userEvent.click(screen.getByRole("link", { name: "メモ" }));
     expect(await screen.findByRole("link", { name: "受け箱" })).toBeTruthy();
+  });
+
+  it("同じ画面で分類を保存しても、受け箱の件数を取り直す", async () => {
+    stubDesktop();
+    let techs = [{ id: "a" }, { id: "b" }];
+    vi.stubGlobal("fetch", async (_path: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        techs = [{ id: "b" }];
+      }
+      return Response.json({ success: true, data: techs, error: null });
+    });
+    renderNav("/techs/a");
+
+    expect(await screen.findByRole("link", { name: "受け箱 未分類 2 件" })).toBeTruthy();
+    await requestJson("/api/techs/a", { method: "PATCH" });
+    expect(await screen.findByRole("link", { name: "受け箱 未分類 1 件" })).toBeTruthy();
   });
 
   it("768px 以下でメニューを出す", () => {
