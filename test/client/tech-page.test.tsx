@@ -1,11 +1,12 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { TechPage } from "../../src/client/pages/TechPage";
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
 });
 
@@ -21,8 +22,9 @@ describe("技術詳細", () => {
           error: null,
         });
       }
-      if (String(input).endsWith("/api/techs")) {
-        return Response.json({ success: true, data: [], error: null });
+      const list = listFor(String(input));
+      if (list !== null) {
+        return Response.json({ success: true, data: list, error: null });
       }
       return Response.json({ success: true, data: detail("adopted", "速い"), error: null });
     });
@@ -43,6 +45,66 @@ describe("技術詳細", () => {
 
     const patch = fetchMock.mock.calls.find((call) => call[1]?.method === "PATCH");
     expect(patch?.[1]?.body).toBe(JSON.stringify({ status: "adopted", reason: "速い" }));
+  });
+
+  it("未分類の技術に大分類と小分類を付け、触っていない項目は送らない", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const fetchMock = stubApi();
+    renderPage();
+
+    const category = await screen.findByRole("combobox", { name: "大分類" });
+    await waitFor(() => expect(category).toHaveProperty("disabled", false));
+    expect(screen.getByRole("button", { name: "分類とタグを保存" })).toHaveProperty("disabled", true);
+    await user.click(category);
+    await user.click(await screen.findByRole("option", { name: "バックエンド" }));
+    await user.click(screen.getByRole("combobox", { name: "小分類" }));
+    expect(screen.queryByRole("option", { name: "エッジ" })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: "Web フレームワーク" }));
+    await user.click(screen.getByRole("button", { name: "分類とタグを保存" }));
+
+    expect(await screen.findByText("分類とタグを保存しました")).toBeTruthy();
+    expect(patchBody(fetchMock)).toEqual({
+      categoryId: "backend",
+      subcategoryIds: ["sub-web"],
+    });
+  });
+
+  it("タグだけを変えたら、利用者のタグだけを送る", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const fetchMock = stubApi();
+    renderPage();
+
+    await user.type(await screen.findByRole("combobox", { name: "プロジェクトのタグ" }), "line-send{Enter}");
+    await user.click(screen.getByRole("button", { name: "分類とタグを保存" }));
+
+    await screen.findByText("分類とタグを保存しました");
+    expect(patchBody(fetchMock)).toEqual({
+      tags: [
+        { name: "Edge", kind: "topic" },
+        { name: "line-send", kind: "project" },
+      ],
+    });
+    expect(screen.getByText(/AI が付けたタグ Yusuke/)).toBeTruthy();
+  });
+
+  it("関連メモからメモの画面へ行ける", async () => {
+    stubBrowser();
+    stubApi();
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: /Hono を試す/ });
+    expect(link.getAttribute("href")).toBe("/memos/memo-1");
+  });
+
+  it("狭い幅では分類を読むだけにする", async () => {
+    stubBrowser(true);
+    stubApi();
+    renderPage();
+
+    expect(await screen.findByText("分類 未分類")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "分類とタグを保存" })).toBeNull();
   });
 
   it("通信に失敗したら日本語で知らせる", async () => {
@@ -68,18 +130,77 @@ describe("技術詳細", () => {
   });
 });
 
+function stubApi() {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "PATCH") {
+      const sent = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return Response.json({ success: true, data: { ...detail("unrated", ""), ...sent, tags: detail("", "").tags }, error: null });
+    }
+    return Response.json({
+      success: true,
+      data: listFor(String(input)) ?? detail("unrated", ""),
+      error: null,
+    });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function patchBody(fetchMock: ReturnType<typeof stubApi>): unknown {
+  const call = fetchMock.mock.calls.find((item) => item[1]?.method === "PATCH");
+  return JSON.parse(String(call?.[1]?.body));
+}
+
+function renderPage(): void {
+  render(
+    <MantineProvider env="test">
+      <MemoryRouter initialEntries={["/techs/tech-1"]}>
+        <Routes>
+          <Route path="/techs/:id" element={<TechPage />} />
+        </Routes>
+      </MemoryRouter>
+    </MantineProvider>,
+  );
+}
+
 function detail(status: string, reason: string) {
   return {
+    id: "tech-1",
     name: "Hono",
     status,
     reason,
     updatedAt: "2026-10-10",
+    categoryId: null as string | null,
+    subcategoryIds: [] as string[],
+    tags: [
+      { name: "Edge", kind: "topic", source: "user" },
+      { name: "Yusuke", kind: "vendor", source: "model" },
+    ],
     aliases: [],
-    memos: [],
+    memos: [{ id: "memo-1", title: "Hono を試す", memoDate: "2026-10-01", relation: "subject" }],
   };
 }
 
-function stubBrowser(): void {
+function listFor(url: string): unknown[] | null {
+  if (url.endsWith("/api/techs")) {
+    return [];
+  }
+  if (url.endsWith("/api/categories")) {
+    return [
+      { id: "backend", name: "バックエンド" },
+      { id: "infra", name: "インフラ" },
+    ];
+  }
+  if (url.endsWith("/api/subcategories")) {
+    return [
+      { id: "sub-web", name: "Web フレームワーク", categoryId: "backend" },
+      { id: "sub-edge", name: "エッジ", categoryId: "infra" },
+    ];
+  }
+  return null;
+}
+
+function stubBrowser(narrow = false): void {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -89,7 +210,7 @@ function stubBrowser(): void {
     },
   );
   vi.stubGlobal("matchMedia", () => ({
-    matches: false,
+    matches: narrow,
     media: "",
     onchange: null,
     addListener: () => undefined,
