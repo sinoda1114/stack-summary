@@ -45,17 +45,29 @@ export function findSubcategory(categories: readonly OverviewCategory[], id: str
 export function withTechMoved(categories: readonly OverviewCategory[], move: TechMove): OverviewCategory[] {
   const target = findSubcategory(categories, move.toId)?.category;
   const techs = techsById(categories);
-  const without = (list: readonly OverviewTech[]) => list.filter((tech) => tech.id !== move.techId);
   return categories.map((category) => ({
     ...category,
     subcategories: category.subcategories.map((item) => {
       if (item.id === move.toId) {
         return { ...item, techs: move.order.flatMap((id) => techs.get(id) ?? []) };
       }
-      return category !== target || item.id === move.fromId ? { ...item, techs: without(item.techs) } : item;
+      return category !== target || item.id === move.fromId ? { ...item, techs: withoutTech(item.techs, move.techId) } : item;
     }),
-    ungrouped: without(category.ungrouped),
+    ungrouped: withoutTech(category.ungrouped, move.techId),
   }));
+}
+
+/** 保存を待たずに画面へ出す、技術を消した結果。 */
+export function withTechRemoved(categories: readonly OverviewCategory[], techId: string): OverviewCategory[] {
+  return categories.map((category) => ({
+    ...category,
+    subcategories: category.subcategories.map((item) => ({ ...item, techs: withoutTech(item.techs, techId) })),
+    ungrouped: withoutTech(category.ungrouped, techId),
+  }));
+}
+
+function withoutTech(techs: readonly OverviewTech[], techId: string): OverviewTech[] {
+  return techs.filter((tech) => tech.id !== techId);
 }
 
 /** 保存を待たずに画面へ出す、小分類の移動の結果。サーバーの placeSubcategory と同じ決まりで動かす。 */

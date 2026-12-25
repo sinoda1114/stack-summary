@@ -120,6 +120,28 @@ export async function placeTech(
   );
 }
 
+/** 技術を小分類から外す。同じ大分類のほかの小分類には残す。 */
+export async function unplaceTech(
+  db: D1Database,
+  input: { techId: string; subcategoryId: string; now: string },
+): Promise<ArrangementResult> {
+  const placed = await db
+    .prepare("SELECT 1 AS found FROM tech_subcategories WHERE tech_id = ? AND subcategory_id = ?")
+    .bind(input.techId, input.subcategoryId)
+    .first();
+  if (placed === null) {
+    return { ok: false, code: "not_found" };
+  }
+  return apply(db, { categoryIds: [], subcategoryIds: [], techIds: [input.techId], reorderedId: null }, [
+    db
+      .prepare("UPDATE techs SET classified_by = 'user', updated_at = ? WHERE id = ?")
+      .bind(input.now, input.techId),
+    db
+      .prepare("DELETE FROM tech_subcategories WHERE tech_id = ? AND subcategory_id = ?")
+      .bind(input.techId, input.subcategoryId),
+  ]);
+}
+
 /** 小分類を大分類 categoryId に置き、その大分類の小分類を order の順に並べる。 */
 export async function placeSubcategory(
   db: D1Database,

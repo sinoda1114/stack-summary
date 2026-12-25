@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import type { TechStatus } from "../../shared/labels";
 import { addUserAlias, deleteUserAlias } from "../db/aliases";
 import { mergeTech } from "../db/merge-tech";
+import { parseRemovedTech, removeTech, restoreTech } from "../db/remove-tech";
 import { isTechStatus, listTechSummaries, loadTechDetail, patchTech } from "../db/tech-detail";
 import { fail, ok, readRecord } from "../http";
 
@@ -49,6 +50,26 @@ export function registerTechRoutes(app: Hono<{ Bindings: Env }>): void {
     }
     const detail = await loadTechDetail(c.env.DB, c.req.param("id"));
     return c.json(ok(detail));
+  });
+
+  app.delete("/api/techs/:id", async (c) => {
+    const removed = await removeTech(c.env.DB, c.req.param("id"));
+    if (removed === null) {
+      return c.json(fail("not_found", "技術が見つかりません"), 404);
+    }
+    return c.json(ok({ undo: removed }));
+  });
+
+  app.post("/api/techs/restore", async (c) => {
+    const removed = parseRemovedTech(await readRecord(c.req.raw));
+    if (removed === null) {
+      return c.json(fail("invalid", "戻す技術の指定が不正です"), 400);
+    }
+    const restored = await restoreTech(c.env.DB, removed);
+    if (!restored.ok) {
+      return c.json(fail(restored.code, "同じ名前か別名の技術が、もう登録されています"), 409);
+    }
+    return c.json(ok({ restored: true }));
   });
 
   app.post("/api/techs/:id/merge", async (c) => {

@@ -12,6 +12,7 @@ import {
 } from "../shelf";
 import { NameField } from "./NameField";
 import { RemoveSubcategory } from "./RemoveSubcategory";
+import { RemoveTech } from "./RemoveTech";
 import { SubcategorySelect } from "./SubcategorySelect";
 import { TechItem } from "./TechItem";
 
@@ -149,6 +150,18 @@ function ShelfRow(
                         onChange={(to) => {
                           close();
                           editor.moveTech(tech, rowId, to);
+                        }}
+                      />
+                      <RemoveTech
+                        tech={tech}
+                        from={subcategory}
+                        onUnplace={(from) => {
+                          close();
+                          editor.unplaceTech(tech, from);
+                        }}
+                        onRemove={() => {
+                          close();
+                          editor.removeTech(tech);
                         }}
                       />
                     </div>
