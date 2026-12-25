@@ -46,11 +46,23 @@ export async function createImport(
   });
 }
 
-export function requestJson<T>(
+const changes = new EventTarget();
+
+/** 書き込みが成功するたびに呼ぶ。戻り値で解除する。 */
+export function onDataChanged(listener: () => void): () => void {
+  changes.addEventListener("changed", listener);
+  return () => changes.removeEventListener("changed", listener);
+}
+
+export async function requestJson<T>(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<ApiResult<T>> {
-  return request(input, init, parseApiResult<T>);
+  const result = await request(input, init, parseApiResult<T>);
+  if (result.success && (init?.method ?? "GET") !== "GET") {
+    changes.dispatchEvent(new Event("changed"));
+  }
+  return result;
 }
 
 export function requestBlob(input: RequestInfo | URL): Promise<ApiResult<Blob>> {

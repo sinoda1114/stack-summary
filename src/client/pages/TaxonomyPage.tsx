@@ -86,7 +86,7 @@ export function TaxonomyPage() {
 
   return (
     <Stack gap="lg">
-      <Title order={1}>分類</Title>
+      <Title order={1}>分類の設定</Title>
       {notice === null ? null : <Text className="note">{notice}</Text>}
       {mobile ? <Text>この幅では管理操作を出しません。</Text> : null}
       <div className="section-card">
