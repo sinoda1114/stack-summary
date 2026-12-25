@@ -52,6 +52,49 @@ describe("取り込み", () => {
     ]);
   });
 
+  it("後の取り込みで AI が分類を決めきれなくても、前に付いた分類は残る", async () => {
+    await insertSubcategory("sub-hono", "backend", "Web フレームワーク");
+    const rows = async () => {
+      const found = await env.DB.prepare(
+        `SELECT t.category_id, t.classified_by, ts.subcategory_id
+         FROM techs t
+         LEFT JOIN tech_subcategories ts ON ts.tech_id = t.id`,
+      ).all();
+      return found.results;
+    };
+    const first = await queue("Hono がよい");
+    await executeImport(
+      immediateStep(),
+      runner(
+        scripted([
+          splitBody("Hono がよい", 0),
+          extractBody("Hono", "subject", [], "Cloudflare"),
+        ]).generator,
+        clefClassifier(choiceDecider("sub-hono")),
+      ),
+      first,
+    );
+    const classified = [
+      { category_id: "backend", classified_by: "model", subcategory_id: "sub-hono" },
+    ];
+    expect(await rows()).toEqual(classified);
+
+    const second = await queue("Hono をまた見た");
+    await executeImport(
+      immediateStep(),
+      runner(
+        scripted([
+          splitBody("Hono をまた見た", 0),
+          extractBody("Hono", "subject", [], "Cloudflare"),
+        ]).generator,
+        clefClassifier(choiceDecider("unclassified")),
+      ),
+      second,
+    );
+    expect((await findImportById(env.DB, second))?.status).toBe("done");
+    expect(await rows()).toEqual(classified);
+  });
+
   it("モックの分割・抽出・分類でメモと未評価の技術を作る", async () => {
     await insertSubcategory("sub-hono", "backend", "Web フレームワーク");
     const importId = await queue("Hono がよい\nhttps://hono.dev");

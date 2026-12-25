@@ -216,9 +216,14 @@ export async function classifyImportTechs(
     }
     seen.add(item.techId);
     const tech = await runner.db
-      .prepare("SELECT id, name, classified_by FROM techs WHERE id = ?")
+      .prepare("SELECT id, name, category_id, classified_by FROM techs WHERE id = ?")
       .bind(item.techId)
-      .first<{ id: string; name: string; classified_by: string | null }>();
+      .first<{
+        id: string;
+        name: string;
+        category_id: string | null;
+        classified_by: string | null;
+      }>();
     if (tech === null || tech.classified_by === "user") {
       continue;
     }
@@ -270,6 +275,10 @@ export async function classifyImportTechs(
         break;
       }
       case "unclassified":
+        // 別のメモを読んで決めきれなかっただけなので、前に付いた分類は消さない。
+        if (tech.category_id !== null) {
+          break;
+        }
         await classifyTechRow(runner.db, {
           techId: item.techId,
           categoryId: null,
