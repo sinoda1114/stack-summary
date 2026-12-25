@@ -52,6 +52,8 @@ describe("Clef の分類", () => {
     }
     expect(request.questions.category).toBeUndefined();
     expect(Object.keys(request.questions.subcategory?.criteria ?? {}).sort()).toEqual([
+      "category.backend",
+      "category.frontend",
       "sub-hono",
       "sub-react",
       UNCLASSIFIED_CHOICE,
@@ -84,19 +86,36 @@ describe("Clef の分類", () => {
     ).toEqual([]);
   });
 
-  it("小分類が無いときは Clef を呼ばず未分類にする", async () => {
-    let calls = 0;
-    const classifier = clefClassifier({
-      async decide() {
-        calls += 1;
-        throw new Error("呼ばない");
-      },
+  it("小分類の無い大分類も選べ、大分類だけを付ける", async () => {
+    const language = { id: "language", name: "言語" };
+    const next = { ...input, categories: [...input.categories, language] };
+    await expect(
+      classifyTech(clefClassifier(pickingDecider("category.language")), next),
+    ).resolves.toEqual({
+      kind: "classified",
+      categoryId: "language",
+      subcategories: [],
     });
     await expect(
-      classifyTech(classifier, { ...input, subcategories: [] }),
+      classifyTech(clefClassifier(pickingDecider("category.backend")), {
+        ...input,
+        subcategories: [],
+      }),
+    ).resolves.toEqual({
+      kind: "classified",
+      categoryId: "backend",
+      subcategories: [],
+    });
+  });
+
+  it("大分類が無いときは Clef を呼ばず未分類にする", async () => {
+    await expect(
+      classifyTech(clefClassifier(failingDecider()), {
+        ...input,
+        categories: [],
+        subcategories: [],
+      }),
     ).resolves.toEqual({ kind: "unclassified" });
-    expect(calls).toBe(0);
-    expect(classifier.version).toBe("clef-flash.v1");
   });
 
   it("clef-flash の応答を選択肢の確率として読む", async () => {
@@ -208,6 +227,17 @@ function choice(
     choice: id,
     probabilities: { [id]: confidence },
     confidence,
+  };
+}
+
+function pickingDecider(picked: string): ClefDecider {
+  return {
+    async decide(request) {
+      if (!(picked in (request.questions.subcategory?.criteria ?? {}))) {
+        throw new Error(`選択肢にありません: ${picked}`);
+      }
+      return { answers: { subcategory: choice(picked, 0.8) } };
+    },
   };
 }
 

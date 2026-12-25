@@ -13,6 +13,7 @@ import {
   mergeSubcategory,
   patchSubcategory,
 } from "../../src/worker/db/subcategory-admin";
+import { listSubcategories } from "../../src/worker/db/taxonomy";
 import { patchTech } from "../../src/worker/db/tech-detail";
 import { aliasKey } from "../../src/worker/ingest/normalize";
 
@@ -300,6 +301,15 @@ describe("受け箱と分類の管理", () => {
       .bind(created.id)
       .first<{ name: string; sort_order: number }>();
     expect(row).toEqual({ name: "実験後", sort_order: 40 });
+  });
+
+  it("分類の例には利用者が決めた技術だけを出し、モデルの誤りを次の例にしない", async () => {
+    await insertSubcategory("sub-ui", "frontend", "UI", "user", 1);
+    await insertTech("React", "sub-ui", "unrated", null, "user");
+    await insertTech("Postgres", "sub-ui", "unrated", null, "model");
+    expect(await listSubcategories(env.DB)).toEqual([
+      { id: "sub-ui", categoryId: "frontend", name: "UI", examples: ["React"] },
+    ]);
   });
 });
 
