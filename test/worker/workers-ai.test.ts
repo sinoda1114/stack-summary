@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { inquireSchema } from "../../src/worker/ai/prompts/inquire.v2";
+import { inquireSchema } from "../../src/worker/ai/prompts/inquire.v3";
 import {
   InvalidModelOutput,
   generateValidated,
