@@ -147,9 +147,9 @@ export async function patchTech(
   now: string,
 ): Promise<boolean> {
   const current = await db
-    .prepare("SELECT id, category_id FROM techs WHERE id = ?")
+    .prepare("SELECT id, category_id, updated_at FROM techs WHERE id = ?")
     .bind(id)
-    .first<{ id: string; category_id: string | null }>();
+    .first<{ id: string; category_id: string | null; updated_at: string }>();
   if (current === null) {
     return false;
   }
@@ -167,23 +167,25 @@ export async function patchTech(
   if (patch.subcategoryIds !== undefined) {
     await assertSubcategories(db, patch.subcategoryIds);
   }
+  // 印だけを変えたときは、最終更新と、それで決まる並びを変えない。
+  const { stars, following, favorite, ...content } = patch;
   const assignments: string[] = ["updated_at = ?"];
-  const values: (string | number | null)[] = [now];
+  const values: (string | number | null)[] = [Object.keys(content).length === 0 ? current.updated_at : now];
   if (patch.status !== undefined) {
     assignments.push("status = ?", "status_by = 'user'");
     values.push(patch.status);
   }
-  if (patch.stars !== undefined) {
+  if (stars !== undefined) {
     assignments.push("stars = ?");
-    values.push(patch.stars);
+    values.push(stars);
   }
-  if (patch.following !== undefined) {
+  if (following !== undefined) {
     assignments.push("following = ?");
-    values.push(Number(patch.following));
+    values.push(Number(following));
   }
-  if (patch.favorite !== undefined) {
+  if (favorite !== undefined) {
     assignments.push("favorite = ?");
-    values.push(Number(patch.favorite));
+    values.push(Number(favorite));
   }
   if (patch.reason !== undefined) {
     assignments.push("reason = ?", "reason_by = ?");

@@ -36,6 +36,14 @@ describe("スター、注目、お気に入り", () => {
     expect(await marks("hono")).toEqual({ stars: 0, following: false, favorite: false, status: "unrated" });
   });
 
+  it("印だけを変えても最終更新は変わらず、状態を変えると変わる", async () => {
+    const updatedAt = () => env.DB.prepare("SELECT updated_at FROM techs WHERE id = 'hono'").first("updated_at");
+    await patch({ stars: 3 });
+    expect(await updatedAt()).toBe(NOW);
+    await patch({ stars: 4, status: "adopted" });
+    expect(await updatedAt()).not.toBe(NOW);
+  });
+
   it("技術をまとめると、多い方のスターと、どちらかに付いていた印が残る", async () => {
     await patch({ stars: 2, following: true });
     await patch({ stars: 4, favorite: true }, "honojs");

@@ -86,18 +86,23 @@
   max-width: 100%;
 }
 
+/* 濃い背景の内側では線が見えないので、外側に引く。 */
+.tech-cell > .tech-item:focus-visible {
+  outline-offset: 1px;
+}
+
 .tech-item svg {
   flex: none;
 }
 
-/* 触れた技術の上に出す。名前の幅が変わっても動かないよう、左にそろえる。 */
+/* 触れた技術の上に出す。名前の幅が変わっても動かないよう、左にそろえる。
+   上の行の技術の真ん中を隠さない高さにする。 */
 .tech-tools {
   position: absolute;
-  bottom: calc(100% - 5px);
+  bottom: calc(100% - 8px);
   left: 0;
   z-index: 2;
   display: flex;
-  padding: 1px;
   border: 1px solid var(--mantine-color-default-border);
   border-radius: 8px;
   background: var(--mantine-color-white);
@@ -135,7 +140,7 @@
 
 .tech-tools button {
   width: 32px;
-  height: 26px;
+  height: 22px;
 }
 
 .star-picker {
@@ -283,5 +288,24 @@
 @media (hover: none) {
   .shelf-menu {
     opacity: 1;
+  }
+
+  /* 触れて出すことができないので、「⋯」だけを名前の横にいつも置く。印は「⋯」の窓で付ける。 */
+  .tech-cell .tech-tools {
+    position: static;
+    align-self: center;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .tech-tools > :is(.mark-following, .mark-favorite) {
+    display: none;
+  }
+
+  .tech-tools button {
+    height: 38px;
   }
 }

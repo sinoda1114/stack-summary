@@ -17,9 +17,6 @@ import type { ShelfDrop } from "./useShelfDrag";
 
 type Request = () => Promise<ApiResult<unknown>>;
 
-/** resetFrom は、スターを 0 に戻す直前に見えていた数。 */
-type UnsentMarks = { change: Partial<TechMarks>; resetFrom: number };
-
 type Undoable = { undo: unknown };
 
 export type EditNotice = { text: string; failed: boolean; undo: Request | null };
@@ -29,6 +26,8 @@ type Edit<T> = {
   request: () => Promise<ApiResult<T>>;
   /** 保存した結果から、元に戻す要求を作る。 */
   undo: (data: T) => Request;
+  /** スターを 0 に戻す操作では、その技術の id。 */
+  starsOf?: string;
   /** 保存を待たずに画面へ出す形。無ければ、保存の後に読み込み直す。 */
   preview?: (categories: OverviewCategory[]) => OverviewCategory[];
 };
@@ -42,29 +41,30 @@ export function useShelfEditor(
   const [notice, setNotice] = useState<EditNotice | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const edits = useRef(0);
-  // まだ送っていない印。続けて押したら、最後の値だけを送る。
-  const marks = useRef(new Map<string, UnsentMarks>());
+  // 「元に戻す」を出す操作のうち、最後のもの。
+  const offer = useRef<{ starsOf: string | null } | null>(null);
 
   const dismiss = useCallback(() => setNotice(null), []);
 
-  function enqueue(work: (isLatest: () => boolean) => Promise<void>): void {
+  function enqueue(work: () => Promise<void>): void {
     edits.current += 1;
-    const edit = edits.current;
-    queue.current = queue.current.then(() => work(() => edits.current === edit));
+    queue.current = queue.current.then(work);
   }
 
   function run<T>(edit: Edit<T>): void {
     const { preview } = edit;
+    const mine = { starsOf: edit.starsOf ?? null };
+    offer.current = mine;
     // 前の操作だけを後から戻すと、この操作とぶつかる。
     setNotice(null);
     if (preview !== undefined) {
       setCategories((current) => (current === null ? null : preview(current)));
     }
-    enqueue(async (isLatest) => {
+    enqueue(async () => {
       const saved = await edit.request();
       if (saved.success) {
         // 続けて次の操作をしたときは、その結果だけを出す。先の操作の失敗は消さない。
-        if (isLatest()) {
+        if (offer.current === mine) {
           const done = { text: edit.text, failed: false, undo: edit.undo(saved.data) };
           setNotice((current) => (current?.failed === true ? current : done));
         }
@@ -210,31 +210,31 @@ export function useShelfEditor(
   }
 
   function mark(tech: OverviewTech, change: Partial<TechMarks>): void {
-    setCategories((current) => (current === null ? null : withTechChanged(current, tech.id, change)));
-    const waiting = marks.current.get(tech.id);
-    marks.current.set(tech.id, {
-      change: { ...waiting?.change, ...change },
-      resetFrom: change.stars === 0 ? tech.stars : (waiting?.resetFrom ?? 0),
-    });
+    const save = (next: Partial<TechMarks>) => () => send("PATCH", `/api/techs/${tech.id}`, next);
+    const preview = (current: OverviewCategory[]) => withTechChanged(current, tech.id, change);
+    if (change.stars === 0) {
+      // 押しすぎて 0 に戻ったときのために、前の数へ戻せるようにする。
+      run({
+        text: `${tech.name} のスターを 0 に戻しました`,
+        starsOf: tech.id,
+        request: save(change),
+        undo: () => save({ stars: tech.stars }),
+        preview,
+      });
+      return;
+    }
+    // ほかの操作の「元に戻す」は残し、付け直したスターを上書きするものだけを取り下げる。
+    if (change.stars !== undefined && offer.current?.starsOf === tech.id) {
+      offer.current = null;
+      setNotice(null);
+    }
+    setNotice((current) => (current?.failed === true ? null : current));
+    setCategories((current) => (current === null ? null : preview(current)));
     enqueue(async () => {
-      const unsent = marks.current.get(tech.id);
-      if (unsent === undefined) {
-        return;
-      }
-      marks.current.delete(tech.id);
-      const save = (next: Partial<TechMarks>) => send("PATCH", `/api/techs/${tech.id}`, next);
-      const saved = await save(unsent.change);
+      const saved = await save(change)();
       if (!saved.success) {
         setNotice({ text: `保存できませんでした。${saved.error.message}`, failed: true, undo: null });
         reload();
-      } else if (unsent.change.stars === 0 && marks.current.get(tech.id)?.change.stars === undefined) {
-        // 押しすぎて 0 に戻ったときのために、前の数へ戻せるようにする。
-        const reset = {
-          text: `${tech.name} のスターを 0 に戻しました`,
-          failed: false,
-          undo: () => save({ stars: unsent.resetFrom }),
-        };
-        setNotice((current) => (current?.failed === true ? current : reset));
       }
     });
   }

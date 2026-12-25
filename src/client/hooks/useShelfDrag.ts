@@ -151,6 +151,10 @@ function follow(
     "keydown",
     (event) => {
       if (event.key === "Escape") {
+        if (ghost !== null) {
+          // やめた後にボタンを放しても、技術を押したことにしない。
+          window.addEventListener("pointerup", ignoreNextClick, { once: true });
+        }
         end(null);
       }
     },

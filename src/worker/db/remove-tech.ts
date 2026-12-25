@@ -14,9 +14,10 @@ const undoSchema = z.object({
     reason: z.string().nullable(),
     reason_by: z.enum(["user", "model"]).nullable(),
     classified_by: z.enum(["user", "model"]).nullable(),
-    stars: z.number().int().min(0).max(MAX_STARS),
-    following: z.union([z.literal(0), z.literal(1)]),
-    favorite: z.union([z.literal(0), z.literal(1)]),
+    // 印が無い版で消した内容も、戻せるようにする。
+    stars: z.number().int().min(0).max(MAX_STARS).default(0),
+    following: z.union([z.literal(0), z.literal(1)]).default(0),
+    favorite: z.union([z.literal(0), z.literal(1)]).default(0),
     prompt_version: z.string().nullable(),
     created_at: z.string(),
     updated_at: z.string(),

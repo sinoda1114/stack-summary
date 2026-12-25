@@ -539,8 +539,7 @@ body:has(.sidebar-drawer) {
 
 .status-filter button:hover,
 .status-filter button[aria-pressed="true"],
-.tech-item:hover,
-.tech-item[aria-expanded="true"] {
+.tech-item:hover {
   background: var(--stack-chip);
 }
 

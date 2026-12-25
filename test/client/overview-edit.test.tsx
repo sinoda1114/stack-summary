@@ -251,20 +251,6 @@ describe("全体図の上での編集", () => {
     await waitFor(() => expect(calls.at(-1)).toEqual({ method: "PATCH", url: "/api/techs/bash", body: { stars: 2 } }));
   });
 
-  it("保存を待つ間に続けて押したら、最後の数だけを送る", async () => {
-    await renderPage();
-    held = [];
-    await userEvent.click(tech("lang", "Bash"));
-    await waitFor(() => expect(held).toHaveLength(1));
-    await userEvent.click(tech("lang", "Bash ★1"));
-    await userEvent.click(tech("lang", "Bash ★2"));
-    held[0]?.();
-    await waitFor(() => expect(held).toHaveLength(2));
-    held[1]?.();
-    await waitFor(() => expect(tech("lang", "Bash ★3")).toBeTruthy());
-    expect(calls.map((call) => call.body)).toEqual([{ stars: 1 }, { stars: 3 }]);
-  });
-
   it("5 の次は 0 に戻り、元に戻すと 5 になる", async () => {
     shown[0]?.subcategories[0]?.techs.splice(1, 1, { ...item("Bend"), stars: 5 });
     await renderPage();
@@ -290,7 +276,44 @@ describe("全体図の上での編集", () => {
     await screen.findByText("Bend のスターを 0 に戻しました");
     await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
     await screen.findByText("元に戻しました");
-    expect(calls.map((call) => call.body)).toEqual([{ stars: 4 }, { stars: 0 }, { stars: 5 }]);
+    expect(calls.map((call) => call.body)).toEqual([{ stars: 4 }, { stars: 5 }, { stars: 0 }, { stars: 5 }]);
+  });
+
+  it("0 に戻した後にスターを付け直したら、「元に戻す」を取り下げる", async () => {
+    shown[0]?.subcategories[0]?.techs.splice(1, 1, { ...item("Bend"), stars: 5 });
+    await renderPage();
+    await userEvent.click(tech("lang", "Bend ★5"));
+    await screen.findByRole("button", { name: "元に戻す" });
+    await userEvent.click(tech("lang", "Bend"));
+    expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
+  });
+
+  it("技術を消した保存を待つ間に別の技術へスターを付けても、消した技術を戻せる", async () => {
+    await renderPage();
+    held = [];
+    await openPanel("lang", "Bash");
+    await userEvent.click(await screen.findByRole("button", { name: "技術ごと消す" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Bash を消す" })).getByRole("button", { name: "消す" }));
+    await userEvent.click(tech("lang", "Bend"));
+    const waiting = held;
+    held = null;
+    waiting[0]?.();
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await screen.findByText("Bash を消しました");
+    expect(screen.getByRole("button", { name: "元に戻す" })).toBeTruthy();
+  });
+
+  it("動かすのを Esc でやめ、同じ技術の上で放しても、スターは付かない", async () => {
+    await renderPage();
+    const held = tech("lang", "Bend");
+    stubPoint(held, "left");
+    fireEvent.pointerDown(held, { button: 0, clientX: 300, clientY: 300 });
+    fireEvent.pointerMove(window, { clientX: 1, clientY: 5 });
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(window);
+    fireEvent.click(held);
+    expect(tech("lang", "Bend")).toBeTruthy();
+    expect(calls).toEqual([]);
   });
 
   it("「⋯」の窓でスターの数を直接選べる。注目とお気に入りは、付けると名前の横に残る", async () => {
