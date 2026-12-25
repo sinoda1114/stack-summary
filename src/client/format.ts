@@ -23,5 +23,10 @@ export function shorten(text: string): string {
 export function shortenAfterTitle(title: string, body: string): string {
   const flatTitle = title.replace(/\s+/g, " ").trim();
   const flatBody = body.replace(/\s+/g, " ").trim();
-  return shorten(flatBody.startsWith(flatTitle) ? flatBody.slice(flatTitle.length).replace(/^[\s、。]+/, "") : flatBody);
+  if (!flatBody.startsWith(flatTitle)) {
+    return shorten(flatBody);
+  }
+  const rest = flatBody.slice(flatTitle.length);
+  // 題名の直後が区切りでなければ、単語の途中(「Go」と「Google」)なので削らない。
+  return shorten(rest === "" || /^[\s、。]/.test(rest) ? rest.replace(/^[\s、。]+/, "") : flatBody);
 }
