@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { chatRouteFromChoice, routeChatQuestion } from "../../src/worker/ai/chat-route";
-import { clefChatRouter, routedChatAnswer } from "../../src/worker/ai/chat-router";
 import {
   CLEF_MODEL,
   clefDecider,
@@ -153,7 +151,7 @@ describe("Clef の分類", () => {
   });
 });
 
-describe("Clef の名寄せと質問の振り分け", () => {
+describe("Clef の名寄せ", () => {
   it("空白を除いただけの別キーは近く、同じキーと短すぎるキーは近くない", () => {
     expect(isNearAliasKey("workers", "cloudflareworkers")).toBe(true);
     expect(isNearAliasKey("node.js", "nodejs")).toBe(true);
@@ -194,20 +192,6 @@ describe("Clef の名寄せと質問の振り分け", () => {
         candidates: [{ id: "tech-1", name: "Cloudflare Workers", aliases: [] }],
       }),
     ).resolves.toEqual({ kind: "new" });
-  });
-
-  it("質問は使い方だけを分け、ほかはメモと技術の答えに進む", async () => {
-    await expect(routeChatQuestion(scriptedRoute({ route: "stack" }), "Hono は？")).resolves.toBe(
-      "stack",
-    );
-    await expect(routeChatQuestion(scriptedRoute({ route: "usage" }), "どう使う？")).resolves.toBe(
-      "usage",
-    );
-    expect(chatRouteFromChoice("unknown")).toBe("stack");
-    const usage = clefChatRouter(scriptedRoute({ route: "usage" }));
-    const stack = clefChatRouter(scriptedRoute({ route: "stack" }));
-    await expect(routedChatAnswer("どう使う？", usage)).resolves.toContain("全体図");
-    await expect(routedChatAnswer("Hono は？", stack)).resolves.toBeNull();
   });
 });
 

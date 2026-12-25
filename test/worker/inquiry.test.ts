@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { EMPTY_INQUIRY_ANSWER, inquireStack } from "../../src/worker/ai/inquire";
-import { inquireSystemPrompt } from "../../src/worker/ai/prompts/inquire.v2";
+import { inquireSystemPrompt } from "../../src/worker/ai/prompts/inquire.v3";
 import {
   type StructuredGenerateRequest,
   type StructuredGenerator,
