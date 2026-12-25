@@ -84,25 +84,27 @@ export const theme = createTheme({
       h2: { fontSize: "1.05rem", lineHeight: "1.4", fontWeight: "600" },
     },
   },
-  defaultRadius: 16,
+  defaultRadius: 10,
   colors: { accent, moss, ochre, ash },
   components: {
     Button: {
-      defaultProps: { variant: "default", fw: 500, radius: 999 },
+      defaultProps: { variant: "default", fw: 500, radius: 8 },
     },
     ActionIcon: {
-      defaultProps: { radius: 999 },
+      defaultProps: { radius: 8 },
     },
     CloseButton: {
-      defaultProps: { radius: 999 },
+      defaultProps: { radius: 8 },
     },
     Badge: {
-      defaultProps: { tt: "none", radius: 999, fw: 500 },
+      defaultProps: { tt: "none", radius: 6, fw: 500 },
       styles: {
         root: {
           textTransform: "none",
           height: "auto",
-          padding: "4px 10px",
+          padding: "3px 8px",
+          flex: "none",
+          minWidth: "max-content",
           lineHeight: 1.5,
           cursor: "pointer",
         },
@@ -112,25 +114,28 @@ export const theme = createTheme({
       styles: { root: { margin: 0 } },
     },
     TextInput: {
-      defaultProps: { radius: 999 },
+      defaultProps: { radius: 8 },
       styles: field,
     },
     Textarea: {
+      defaultProps: { radius: 8 },
       styles: field,
     },
     Select: {
-      defaultProps: { radius: 999 },
+      defaultProps: { radius: 8 },
       styles: field,
     },
     MultiSelect: {
+      defaultProps: { radius: 8 },
       styles: field,
     },
     TagsInput: {
+      defaultProps: { radius: 8 },
       styles: field,
     },
     Table: {
       defaultProps: {
-        withTableBorder: true,
+        highlightOnHover: true,
         verticalSpacing: "sm",
         horizontalSpacing: "md",
       },
@@ -145,7 +150,7 @@ export const theme = createTheme({
       },
     },
     Tabs: {
-      defaultProps: { radius: 999 },
+      defaultProps: { radius: 8 },
       styles: {
         list: { marginBottom: 4 },
         tab: { fontWeight: 500 },

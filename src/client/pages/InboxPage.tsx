@@ -136,7 +136,7 @@ export function InboxPage() {
               {mobile ? (
                 <Text>{TECH_STATUS_LABELS[current.status]}</Text>
               ) : (
-                <Stack>
+                <Stack className="form">
                   <Select
                     label="状態"
                     data={Object.entries(TECH_STATUS_LABELS).map(([value, label]) => ({
@@ -146,7 +146,7 @@ export function InboxPage() {
                     value={status}
                     onChange={setStatus}
                   />
-                  <Button onClick={() => void saveStatus()}>保存して次へ</Button>
+                  <Button variant="filled" onClick={() => void saveStatus()}>保存して次へ</Button>
                 </Stack>
               )}
             </Stack>
@@ -176,7 +176,7 @@ export function InboxPage() {
             )}
             {mobile || firstFresh === undefined ? null : (
               <div className="section-card">
-                <Stack>
+                <Stack className="form">
                   <TextInput label="改名" value={rename} onChange={(event) => setRename(event.currentTarget.value)} />
                   <Button onClick={() => void confirm(firstFresh.id, { name: rename })}>改名</Button>
                   <Select

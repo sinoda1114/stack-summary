@@ -41,14 +41,14 @@ export function ImportPage() {
               label="貼り付け"
               value={text}
               onChange={(event) => setText(event.currentTarget.value)}
-              minRows={8}
+              rows={10}
             />
             <TextInput
               label="出典"
               value={sourceLabel}
               onChange={(event) => setSourceLabel(event.currentTarget.value)}
             />
-            <Button onClick={() => void onSubmit()}>取り込む</Button>
+            <Button variant="filled" onClick={() => void onSubmit()}>取り込む</Button>
           </Stack>
         </div>
       )}

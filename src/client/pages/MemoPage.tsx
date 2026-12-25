@@ -107,7 +107,7 @@ function MemoSearch() {
           {memos.map((memo) => (
             <Text key={memo.id} className="record-row">
               <Link to={`/memos/${memo.id}`}>
-                {memo.memoDate ?? "日付なし"} {memo.title}
+                <span className="record-date">{memo.memoDate ?? "日付なし"}</span> {memo.title}
               </Link>
             </Text>
           ))}

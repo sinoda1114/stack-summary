@@ -89,14 +89,21 @@ export function TaxonomyPage() {
       <Title order={1}>分類</Title>
       {notice === null ? null : <Text className="note">{notice}</Text>}
       {mobile ? <Text>この幅では管理操作を出しません。</Text> : null}
-      {categories.map((category) => (
-        <div key={category.id} className="section-card">
-          <CategoryRow category={category} locked={mobile} onRename={renameCategory} />
-        </div>
-      ))}
+      <div className="section-card">
+        <Stack className="form">
+          {categories.map((category) => (
+            <CategoryRow
+              key={category.id}
+              category={category}
+              locked={mobile}
+              onRename={renameCategory}
+            />
+          ))}
+        </Stack>
+      </div>
       {mobile ? null : (
         <div className="section-card">
-          <Stack>
+          <Stack className="form">
             <TextInput label="大分類を追加" value={name} onChange={(event) => setName(event.currentTarget.value)} />
             <Button onClick={() => void addCategory()}>大分類を追加</Button>
             <Select
@@ -138,10 +145,10 @@ function CategoryRow(props: {
     );
   }
   return (
-    <Stack>
-      <TextInput label="大分類名" value={draft} onChange={(event) => setDraft(event.currentTarget.value)} />
+    <div className="form-row">
+      <TextInput aria-label="大分類名" value={draft} onChange={(event) => setDraft(event.currentTarget.value)} />
       <Button onClick={() => void props.onRename(props.category.id, draft)}>改名</Button>
-    </Stack>
+    </div>
   );
 }
 
