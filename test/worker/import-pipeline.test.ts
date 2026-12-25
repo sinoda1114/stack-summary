@@ -23,8 +23,6 @@ import {
 } from "../../src/worker/routes/imports";
 import {
   IMPORT_STEP_RETRY,
-  extractSavedMemo,
-  splitImport,
 } from "../../src/worker/workflows/import-steps";
 import {
   executeImport,
@@ -59,7 +57,7 @@ describe("取り込み", () => {
     const importId = await queue("Hono がよい\nhttps://hono.dev");
     const step = immediateStep();
     const script = scripted([
-      splitBody("Hono がよい https://hono.dev", 1),
+      splitBody("題", 1),
       extractBody("Hono", "subject", ["honojs"], "Cloudflare"),
     ]);
     await executeImport(
@@ -124,12 +122,12 @@ describe("取り込み", () => {
     const second = await queue("二つ目 https://example.com/a も見た");
     await executeImport(
       immediateStep(),
-      runner(scripted([splitBody("一つ目 https://example.com/a を見た", 0), emptyExtract()]).generator),
+      runner(scripted([splitBody("題", 0), emptyExtract()]).generator),
       first,
     );
     await executeImport(
       immediateStep(),
-      runner(scripted([splitBody("二つ目 https://example.com/a も見た", 0), emptyExtract()]).generator),
+      runner(scripted([splitBody("題", 0), emptyExtract()]).generator),
       second,
     );
     const memos = await env.DB.prepare("SELECT id FROM memos").all();
@@ -143,11 +141,15 @@ describe("取り込み", () => {
     const first = await queue(body);
     const second = await queue(`出典違い\n${body}`);
     const split = JSON.stringify({
-      memos: [{ title: "links", body, memoDate: null, urls: [] }],
+      memos: [{ title: "links", from: 1, to: 2, memoDate: null }],
       skippedCount: 0,
     });
+    const splitAfterHeading = JSON.stringify({
+      memos: [{ title: "links", from: 2, to: 3, memoDate: null }],
+      skippedCount: 1,
+    });
     await executeImport(immediateStep(), runner(scripted([split, emptyExtract()]).generator), first);
-    await executeImport(immediateStep(), runner(scripted([split, emptyExtract()]).generator), second);
+    await executeImport(immediateStep(), runner(scripted([splitAfterHeading, emptyExtract()]).generator), second);
     const memos = await env.DB.prepare("SELECT id FROM memos").all();
     expect(memos.results).toHaveLength(1);
   });
@@ -170,7 +172,7 @@ describe("取り込み", () => {
       immediateStep(),
       runner(
         scripted([
-          splitBody("Hono を比較した", 0),
+          splitBody("題", 0),
           extractBody("Hono", "comparison", ["oldname"], "Cloudflare"),
         ]).generator,
       ),
@@ -207,7 +209,7 @@ describe("取り込み", () => {
       immediateStep(),
       runner(
         scripted([
-          splitBody("Hono を比較した", 0),
+          splitBody("題", 0),
           extractBody("Hono", "subject", ["newname"], "Cloudflare"),
         ]).generator,
       ),
@@ -240,11 +242,11 @@ describe("取り込み", () => {
 
   it("同じ取り込みの後続抽出は、先に付いたモデル別名を消さない", async () => {
     await insertSubcategory("sub-hono", "backend", "Web フレームワーク");
-    const importId = await queue("Hono と別名");
+    const importId = await queue("先に Hono.js\n後から Hono");
     const split = JSON.stringify({
       memos: [
-        { title: "先", body: "先に Hono.js", memoDate: "2026-10-10", urls: [] },
-        { title: "後", body: "後から Hono", memoDate: "2026-10-10", urls: [] },
+        { title: "先", from: 1, to: 1, memoDate: "2026-10-10" },
+        { title: "後", from: 2, to: 2, memoDate: "2026-10-10" },
       ],
       skippedCount: 0,
     });
@@ -322,19 +324,18 @@ describe("取り込み", () => {
     const secondBody = "https://example.com/shared\nhttps://example.com/b";
     const first = await queue(firstBody);
     const second = await queue(secondBody);
-    const split = (body: string) =>
-      JSON.stringify({
-        memos: [{ title: "links", body, memoDate: null, urls: [] }],
-        skippedCount: 0,
-      });
+    const split = JSON.stringify({
+      memos: [{ title: "links", from: 1, to: 2, memoDate: null }],
+      skippedCount: 0,
+    });
     await executeImport(
       immediateStep(),
-      runner(scripted([split(firstBody), emptyExtract()]).generator),
+      runner(scripted([split, emptyExtract()]).generator),
       first,
     );
     await executeImport(
       immediateStep(),
-      runner(scripted([split(secondBody), emptyExtract()]).generator),
+      runner(scripted([split, emptyExtract()]).generator),
       second,
     );
     const similars = await env.DB.prepare(
@@ -420,7 +421,7 @@ describe("取り込み", () => {
     await insertSubcategory("sub-workers", "backend", "ランタイム");
     const importId = await queue("Hono は Cloudflare Workers で動く");
     const script = scripted([
-      splitBody("Hono は Cloudflare Workers で動く", 0),
+      splitBody("題", 0),
       JSON.stringify({
         techs: [
           {
@@ -472,27 +473,24 @@ describe("取り込み", () => {
     ]);
   });
 
-  it("分割は splitGenerator、抽出は generator を使う", async () => {
-    const importId = await queue("Hono がよい");
-    const split = scripted([splitBody("Hono がよい", 0)]);
-    const extract = scripted([extractBody("Hono", "subject", [], "Cloudflare")]);
-    const splitOnly = runner(extract.generator);
-    splitOnly.splitGenerator = split.generator;
-
-    await expect(splitImport(splitOnly, importId)).resolves.toMatchObject({
-      skippedCount: 0,
-    });
-    expect(split.requests).toHaveLength(1);
-    expect(extract.requests).toHaveLength(0);
-
-    await extractSavedMemo(splitOnly, {
-      id: "memo-1",
-      title: "題",
-      body: "Hono がよい",
-      urls: [],
-    });
-    expect(extract.requests).toHaveLength(1);
-    expect(split.requests).toHaveLength(1);
+  it("長い原文は区切りごとのステップで分け、件数を合わせる", async () => {
+    const importId = await queue(`${"あ".repeat(250)}\n`.repeat(9).trim());
+    const script = scripted([
+      splitBody("題", 1, 7),
+      splitBody("題", 2, 1),
+      emptyExtract(),
+      emptyExtract(),
+    ]);
+    const step = immediateStep();
+    await executeImport(step, runner(script.generator), importId);
+    expect(step.names.filter((name) => name.startsWith("split:"))).toEqual([
+      "split:0",
+      "split:1757",
+    ]);
+    const stored = await findImportById(env.DB, importId);
+    expect(stored?.status).toBe("done");
+    expect(stored?.skippedCount).toBe(1);
+    expect(stored?.memoCount).toBe(2);
   });
 });
 
@@ -508,7 +506,6 @@ function runner(
   return {
     db: env.DB,
     generator,
-    splitGenerator: generator,
     modelLight: "test-model-light",
     modelHeavy: "test-model-heavy",
     now: NOW,
@@ -545,11 +542,15 @@ function choiceDecider(subcategory: string): ClefDecider {
 
 function immediateStep(): ImportStepRunner & {
   configs: (typeof IMPORT_STEP_RETRY)[];
+  names: string[];
 } {
   const configs: (typeof IMPORT_STEP_RETRY)[] = [];
+  const names: string[] = [];
   return {
     configs,
-    async do(_name, config, callback) {
+    names,
+    async do(name, config, callback) {
+      names.push(name);
       configs.push(config);
       return callback();
     },
@@ -576,9 +577,9 @@ function scripted(responses: readonly string[]): {
   };
 }
 
-function splitBody(body: string, skippedCount: number): string {
+function splitBody(title: string, skippedCount: number, to = 1): string {
   return JSON.stringify({
-    memos: [{ title: "題", body, memoDate: "2026-10-10", urls: [] }],
+    memos: [{ title, from: 1, to, memoDate: "2026-10-10" }],
     skippedCount,
   });
 }

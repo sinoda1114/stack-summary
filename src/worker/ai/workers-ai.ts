@@ -1,18 +1,29 @@
+import { z } from "zod";
 import {
   InvalidModelOutput,
   type StructuredGenerateRequest,
   type StructuredGenerator,
 } from "./model-output";
 
-// 仮。llama-3.3 の既定 max_tokens は 256。分割以外の生成向け。実測前の置き値。
+// 仮。llama-3.3 の既定 max_tokens は 256。
 export const WORKERS_AI_MAX_TOKENS = 8192;
 
-// 仮。50000 字の分割は本文を JSON に戻すので 8192 では足りない。
-// 1 文字を 1 トークンと置くと約 5 万トークン。65536 なら scout の 131000 文脈にも、
-// 50000 字入力と足して収まる想定。実測前の置き値。
-export const WORKERS_AI_SPLIT_MAX_TOKENS = 65536;
-
 const JSON_MODE_FAILED = "JSON Mode couldn't be met";
+
+// 戻りの形はモデルで違う。llama 系は response、gemma・qwen・deepseek は OpenAI 形式の choices に入る。
+const workersAiOutputSchema = z.union([
+  z
+    .object({ response: z.union([z.string(), z.record(z.string(), z.unknown())]) })
+    .transform((value) => value.response),
+  z
+    .object({
+      choices: z.tuple(
+        [z.object({ message: z.object({ content: z.string() }) })],
+        z.unknown(),
+      ),
+    })
+    .transform((value) => value.choices[0].message.content),
+]);
 
 export type WorkersAiBinding = {
   run(model: string, input: Record<string, unknown>): Promise<unknown>;
@@ -28,9 +39,7 @@ export function workersAiBinding(ai: Ai): WorkersAiBinding {
 
 export function workersAiGenerator(
   binding: WorkersAiBinding,
-  options?: { maxTokens?: number },
 ): StructuredGenerator {
-  const maxTokens = options?.maxTokens ?? WORKERS_AI_MAX_TOKENS;
   return {
     async generate(request: StructuredGenerateRequest): Promise<string> {
       let raw: unknown;
@@ -44,7 +53,7 @@ export function workersAiGenerator(
             type: "json_schema",
             json_schema: request.responseJsonSchema,
           },
-          max_tokens: maxTokens,
+          max_tokens: WORKERS_AI_MAX_TOKENS,
         });
       } catch (error) {
         if (isJsonModeFailure(error)) {
@@ -72,17 +81,13 @@ export function jsonTextFromWorkersAi(raw: unknown): string {
 }
 
 function extractJsonText(raw: unknown): string | null {
-  if (typeof raw !== "object" || raw === null || !("response" in raw)) {
+  const parsed = workersAiOutputSchema.safeParse(raw);
+  if (!parsed.success) {
     return null;
   }
-  const response = raw.response;
-  if (typeof response === "string") {
-    return response;
-  }
-  if (typeof response === "object" && response !== null) {
-    return JSON.stringify(response);
-  }
-  return null;
+  return typeof parsed.data === "string"
+    ? parsed.data
+    : JSON.stringify(parsed.data);
 }
 
 function isJsonModeFailure(value: unknown): boolean {

@@ -7,7 +7,7 @@ import { clefBinding, clefDecider } from "../ai/clef";
 import { clefClassifier } from "../ai/clef-classifier";
 import { clefRelationJudge } from "../ai/relation-judge";
 import { nearTechMatcher } from "../ai/clef-name-match";
-import { generatorsFor } from "../ai/generators";
+import { generatorFor } from "../ai/generators";
 import { workersAiBinding } from "../ai/workers-ai";
 import { readGenerationRuntime } from "../env";
 import { IMPORT_STEP_RETRY, failImport } from "./import-steps";
@@ -40,7 +40,7 @@ export class ImportWorkflow extends WorkflowEntrypoint<Env, ImportWorkflowParams
       step as ImportStepRunner,
       {
         db: this.env.DB,
-        ...generatorsFor(runtime, workersAiBinding(this.env.AI)),
+        generator: generatorFor(runtime, workersAiBinding(this.env.AI)),
         modelLight: runtime.modelLight,
         modelHeavy: runtime.modelHeavy,
         now: new Date().toISOString(),
