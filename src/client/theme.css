@@ -205,32 +205,150 @@ body:has(.sidebar-drawer) {
   padding: 20px 22px 22px;
 }
 
-.relation-map {
-  min-width: 0;
-  overflow-x: auto;
+.relation-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }
 
-.relation-map svg {
-  display: block;
+.relation-toolbar > :last-child {
+  flex: 1 1 180px;
+  max-width: 280px;
+}
+
+.relation-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.relation-filters button,
+.relation-side li button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--mantine-color-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
 }
 
-.relation-map svg > text {
+.relation-filters button {
+  min-height: 36px;
+  padding: 0 10px;
+}
+
+.relation-filters button:hover,
+.relation-side li button:hover {
+  background: var(--stack-chip);
+}
+
+.relation-filters button[aria-pressed="true"] {
+  background: var(--mantine-color-accent-0);
+  color: var(--mantine-color-accent-7);
+}
+
+.relation-filters button:focus-visible,
+.relation-side button:focus-visible {
+  outline: 2px solid var(--mantine-color-accent-6);
+  outline-offset: 1px;
+}
+
+.relation-count,
+.relation-side small {
+  color: var(--stack-dimmed);
+  font-size: 13px;
+}
+
+.relation-dot {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.meta > .relation-dot {
+  margin-right: 8px;
+}
+
+.relation-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  height: max(440px, calc(100dvh - 220px));
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.relation-canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.relation-message {
+  padding: 24px;
+}
+
+.relation-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 
-.relation-map a {
-  cursor: pointer;
-  text-decoration: none;
+.relation-labels span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
 }
 
-.relation-map a:focus-visible {
-  outline: none;
+.relation-side {
+  min-height: 0;
+  padding: 16px 16px calc(var(--chat-fab-size) + var(--chat-fab-gap));
+  border-left: 1px solid var(--mantine-color-default-border);
+  overflow: auto;
 }
 
-.relation-map a:focus-visible rect {
-  stroke: var(--mantine-color-accent-6);
-  stroke-width: 2;
+.relation-side-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.relation-side ul {
+  margin: 12px -8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.relation-side li button {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.relation-side li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.relation-side li small {
+  flex: none;
+  margin-left: auto;
 }
 
 .record-list {
@@ -403,6 +521,32 @@ select,
 }
 
 @media (max-width: 767px) {
+  .relation-stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 52dvh auto;
+    height: auto;
+  }
+
+  .relation-side {
+    max-height: 60dvh;
+    border-top: 1px solid var(--mantine-color-default-border);
+    border-left: 0;
+  }
+
+  .relation-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .relation-filters button {
+    flex: none;
+    min-height: 44px;
+  }
+
+  .relation-side li button {
+    min-height: 44px;
+  }
+
   .sheet {
     padding: 24px max(16px, env(safe-area-inset-right, 0px))
       calc(var(--chat-fab-size) + var(--chat-fab-gap) + env(safe-area-inset-bottom, 0px))
