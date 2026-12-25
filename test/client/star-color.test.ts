@@ -6,7 +6,7 @@ import { contrast, READABLE_RATIO, STAR_BACKGROUNDS, starStyle, statusTextColor 
 describe("スターの色", () => {
   it("明暗の比は、黒と白で 21、同じ色で 1 になる", () => {
     expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
-    expect(contrast("#7a52d6", "#7a52d6")).toBe(1);
+    expect(contrast("#2f6fdc", "#2f6fdc")).toBe(1);
   });
 
   it("5 段階あり、増えるほど濃い", () => {

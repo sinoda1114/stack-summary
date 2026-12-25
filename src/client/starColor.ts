@@ -3,7 +3,7 @@ import { TECH_STATUS_COLOR } from "./statusColor";
 import { theme } from "./theme";
 
 /** スター 1 から 5 の背景。色を替えるときは、ここだけを変える。文字の色は背景から決まる。 */
-export const STAR_BACKGROUNDS = ["#ece6ff", "#cfc0fb", "#a78bf0", "#7a52d6", "#4f2a9e"] as const;
+export const STAR_BACKGROUNDS = ["#dbe8ff", "#adc9fb", "#6f9ff0", "#2f6fdc", "#0b3f9e"] as const;
 
 const DARK = "#14181f";
 const LIGHT = "#ffffff";
