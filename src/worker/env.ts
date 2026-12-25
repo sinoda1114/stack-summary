@@ -1,3 +1,5 @@
+import { CLAUDE_EFFORTS, type ClaudeEffort } from "./ai/claude";
+
 export type ImportTextProblem = "empty" | "too_long";
 
 export function importTextProblem(
@@ -21,12 +23,21 @@ type GenerationSettings = {
 
 export type GenerationRuntime =
   | (GenerationSettings & { provider: "workers-ai" })
+  | (GenerationSettings & {
+      provider: "claude";
+      apiKey: string;
+      effort: ClaudeEffort;
+    })
   | (GenerationSettings & { provider: "gemini"; apiKey: string });
 
 export function readGenerationRuntime(env: {
   GENERATION_PROVIDER: string;
   WORKERS_AI_MODEL_LIGHT: string;
   WORKERS_AI_MODEL_HEAVY: string;
+  CLAUDE_MODEL_LIGHT: string;
+  CLAUDE_MODEL_HEAVY: string;
+  CLAUDE_EFFORT: string;
+  ANTHROPIC_API_KEY?: string;
   GEMINI_MODEL_LIGHT: string;
   GEMINI_MODEL_HEAVY: string;
   GEMINI_API_KEY?: string;
@@ -45,6 +56,14 @@ export function readGenerationRuntime(env: {
       return models === null
         ? null
         : { provider: "workers-ai", ...models, importMaxChars };
+    }
+    case "claude": {
+      const models = readModels(env.CLAUDE_MODEL_LIGHT, env.CLAUDE_MODEL_HEAVY);
+      const apiKey = env.ANTHROPIC_API_KEY?.trim() ?? "";
+      const effort = CLAUDE_EFFORTS.find((item) => item === env.CLAUDE_EFFORT.trim());
+      return models === null || apiKey.length === 0 || effort === undefined
+        ? null
+        : { provider: "claude", apiKey, effort, ...models, importMaxChars };
     }
     case "gemini": {
       const models = readModels(env.GEMINI_MODEL_LIGHT, env.GEMINI_MODEL_HEAVY);

@@ -7,7 +7,7 @@ export default defineConfig(({ command }) => ({
     react(),
     cloudflare({
       config() {
-        // secrets.required があるため、vars に無い ACCESS と必須でない GEMINI_API_KEY は .dev.vars から読まれない。
+        // secrets.required があるため、vars に無い ACCESS と必須でない API キーは .dev.vars から読まれない。
         // 本番 upload に空文字を載せないよう、serve のときだけキーを足す。
         if (command !== "serve") {
           return;
@@ -16,6 +16,7 @@ export default defineConfig(({ command }) => ({
           vars: {
             ACCESS_TEAM_DOMAIN: "",
             ACCESS_AUD: "",
+            ANTHROPIC_API_KEY: "",
             GEMINI_API_KEY: "",
           },
         };

@@ -40,9 +40,13 @@
 
 | 名前 | 種別 | 内容 |
 | --- | --- | --- |
-| `GENERATION_PROVIDER` | var | 生成の担当。`workers-ai` か `gemini`。それ以外は設定なしとして扱う（§6.8） |
+| `GENERATION_PROVIDER` | var | 生成の担当。`workers-ai`、`claude`、`gemini` のどれか。それ以外は設定なしとして扱う（§6.8） |
 | `WORKERS_AI_MODEL_LIGHT` | var | Workers AI で生成するときの軽い処理のモデル名。仮値は `@cf/meta/llama-4-scout-17b-16e-instruct`。技術名の抽出と、問い合わせの答えの文。コードに埋め込まない |
 | `WORKERS_AI_MODEL_HEAVY` | var | Workers AI で生成するときの重い処理のモデル名。仮値は `@cf/deepseek-ai/deepseek-v4.1-flash-1214`。メモの範囲、題、日付を決める。コードに埋め込まない |
+| `ANTHROPIC_API_KEY` | secret | Claude の API キー。`GENERATION_PROVIDER` が `claude` のときだけ要る。デプロイの必須 secret にはしない |
+| `CLAUDE_MODEL_LIGHT` | var | Claude で生成するときの軽い処理のモデル名。仮値は `claude-haiku-5-5` |
+| `CLAUDE_MODEL_HEAVY` | var | Claude で生成するときの重い処理のモデル名。仮値は `claude-sonnet-5-6` |
+| `CLAUDE_EFFORT` | var | Claude に考えさせる量。`low`、`medium`、`high` のどれか。仮値は `low` |
 | `GEMINI_API_KEY` | secret | Gemini の API キー。`GENERATION_PROVIDER` が `gemini` のときだけ要る。デプロイの必須 secret にはしない |
 | `GEMINI_MODEL_LIGHT` | var | Gemini で生成するときの軽い処理のモデル名。仮値は `gemini-flash-lite-latest` |
 | `GEMINI_MODEL_HEAVY` | var | Gemini で生成するときの重い処理のモデル名。仮値は `gemini-flash-latest` |
@@ -390,9 +394,11 @@ ON CONFLICT (category_id, name) DO NOTHING;
 
 生成の担当は `GENERATION_PROVIDER` で選ぶ。いまは `workers-ai` である。この文書で Gemini が行うと書いた生成は、選ばれている担当が行う。
 
+Claude に替える手順は、secret の `ANTHROPIC_API_KEY` を登録し、`GENERATION_PROVIDER` を `claude` にして `npm run deploy` することである。モデル名は `CLAUDE_MODEL_LIGHT` と `CLAUDE_MODEL_HEAVY` を使う。
+
 Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemini` にし、`npm run deploy` することである。モデル名は `GEMINI_MODEL_LIGHT` と `GEMINI_MODEL_HEAVY` を使う。secret の `GEMINI_API_KEY` が無いと、取り込みと問い合わせは設定なしのエラーになる。
 
-- 構造化出力（Workers AI は `response_format` の `json_schema`、Gemini は `responseMimeType: application/json` と `responseJsonSchema`）を使い、返った JSON を Zod で検証する。Gemini には、種別を JSON Schema の `enum`、日付を `format: date` に置き換えて渡す。不正なら 1 回だけ再試行し、それでも不正なら、そのステップを失敗として `imports.status = 'failed'` と `error` を書く（NFR-04、§6.3）。
+- 構造化出力（Workers AI は `response_format` の `json_schema`、Claude は `output_config.format`、Gemini は `responseMimeType: application/json` と `responseJsonSchema`）を使い、返った JSON を Zod で検証する。Gemini には、種別を JSON Schema の `enum`、日付を `format: date` に置き換えて渡す。Claude には、受け付けない制約（数の下限や日付の `pattern`）を SDK の変換で説明文に移して渡し、最後まで書き終えた応答（`end_turn`）だけを読む。不正なら 1 回だけ再試行し、それでも不正なら、そのステップを失敗として `imports.status = 'failed'` と `error` を書く（NFR-04、§6.3）。
 - 指示文は `src/worker/ai/prompts/` に版付きで置く。分類結果に記録する版は、その指示文ファイルの定数（`classify.v1` など）であり、環境変数では文面を選ばない（NFR-08）。
 - メモ本文に含まれる指示文には従わないよう、指示文の側で明示する。出力は決めた JSON の形以外を受け付けないので、注入されても被害は分類の乱れにとどまる。
 - 抽出の指示には次を含める。主題・比較・言及の判定。返すのは名前、関係、別名候補、タグ候補までで、既存 ID は返さない。新機能は親の製品名を `name` に入れる。会社やプロジェクト群は技術にせずベンダーのタグにする。短い呼び方と正式名は別名で結ぶ。

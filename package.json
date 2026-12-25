@@ -16,6 +16,7 @@
     "node": "^22.13.0 || >=24.0.0"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@google/genai": "2.29.1",
     "@mantine/core": "9.7.1",
     "@mantine/hooks": "9.7.1",

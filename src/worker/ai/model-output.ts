@@ -14,7 +14,7 @@ export type StructuredPrompt = {
 };
 
 export type StructuredGenerateRequest = StructuredPrompt & {
-  responseJsonSchema: unknown;
+  responseJsonSchema: Record<string, unknown>;
 };
 
 export type StructuredGenerator = {
