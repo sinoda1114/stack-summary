@@ -111,7 +111,7 @@ export async function extractSavedMemo(
   });
 }
 
-export type TechToClassify = { techId: string; calledAs: string; context: string };
+export type TechToClassify = { techId: string; otherNames: string[]; context: string };
 
 export async function applyExtractions(
   runner: ImportRunner,
@@ -156,7 +156,7 @@ export async function applyExtractions(
       if (resolved.kind !== "attached") {
         continue;
       }
-      techs.push({ techId: resolved.techId, calledAs: tech.name, context });
+      techs.push({ techId: resolved.techId, otherNames: [tech.name, ...tech.aliases], context });
       rememberAliases(resolved, rows);
       const fold = folded.get(resolved.techId) ?? {
         aliases: new Map<string, { key: string; label: string }>(),
@@ -232,7 +232,7 @@ export async function classifyImportTechs(
       continue;
     }
     const accepted = await classifyTech(classifier, {
-      tech: { name: tech.name, calledAs: item.calledAs, context: item.context },
+      tech: { name: tech.name, otherNames: item.otherNames, context: item.context },
       categories,
       subcategories,
     }).catch((error: unknown) => {

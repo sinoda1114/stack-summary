@@ -27,31 +27,39 @@ export function classifyChoiceContents(
     "# 分類の一覧(id: 説明)",
     ...Object.entries(choices).map(([id, text]) => `${id}: ${text}`),
     "# 技術",
-    JSON.stringify({ tech: { name: tech.name, context: excerptAround(tech.context, nameInMemo(tech)) } }),
+    JSON.stringify({ tech: { name: tech.name, context: excerptAround(tech.context, [tech.name, ...(tech.otherNames ?? [])]) } }),
   ].join("\n");
 }
 
 const EXCERPT_CHARS = 600;
 const EXCERPT_LEAD = 100;
 
-function nameInMemo(tech: ClassifierInput["tech"]): string {
-  return tech.context.toLowerCase().includes(tech.name.toLowerCase())
-    ? tech.name
-    : (tech.calledAs ?? tech.name);
+// メモには複数の技術が並び、全文を渡すとメモの話題に引かれる。名前が出てくる行とその次の行だけを渡す。
+export function excerptAround(context: string, names: readonly string[]): string {
+  const lines = context.split("\n").filter((line) => line.trim().length > 0);
+  // Go を MongoDB の一部として拾わないよう、独立した語を先に探す。
+  for (const pattern of [namePattern(names, true), namePattern(names, false)]) {
+    const picked = lines.filter(
+      (line, index) => pattern.test(line) || pattern.test(lines[index - 1] ?? ""),
+    );
+    if (picked.length > 0) {
+      const text = picked.join("\n");
+      // 長い行の後ろに名前があるときは、名前が切れないように始まりをずらす。
+      const found = pattern.exec(text);
+      const end = found === null ? 0 : found.index + found[0].length;
+      const start = found !== null && end > EXCERPT_CHARS ? Math.max(0, found.index - EXCERPT_LEAD) : 0;
+      return text.slice(start, start + EXCERPT_CHARS);
+    }
+  }
+  return context.slice(0, EXCERPT_CHARS);
 }
 
-// メモには複数の技術が並び、全文を渡すとメモの話題に引かれる。名前が出てくる行とその次の行だけを渡す。
-export function excerptAround(context: string, name: string): string {
-  const lines = context.split("\n").filter((line) => line.trim().length > 0);
-  const wanted = name.toLowerCase();
-  const picked = lines.filter(
-    (line, index) =>
-      line.toLowerCase().includes(wanted) ||
-      (lines[index - 1]?.toLowerCase().includes(wanted) ?? false),
-  );
-  const text = picked.length > 0 ? picked.join("\n") : context;
-  // 長い行の後ろに名前があるときは、名前が切れないように始まりをずらす。
-  const at = text.toLowerCase().indexOf(wanted);
-  const start = at + wanted.length > EXCERPT_CHARS ? Math.max(0, at - EXCERPT_LEAD) : 0;
-  return text.slice(start, start + EXCERPT_CHARS);
+function namePattern(names: readonly string[], wholeWord: boolean): RegExp {
+  const parts = names
+    .filter((name) => name.trim().length > 0)
+    .map((name) => {
+      const text = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return wholeWord ? `(?<![A-Za-z0-9])${text}(?![A-Za-z0-9])` : text;
+    });
+  return new RegExp(parts.join("|"), "i");
 }

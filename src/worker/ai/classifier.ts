@@ -1,6 +1,6 @@
 export type ClassifierInput = {
-  /** calledAs は、この取り込みのメモでの呼び方。登録名と違うことがある。 */
-  tech: { name: string; calledAs?: string; context: string };
+  /** otherNames は、このメモでの呼び方と別名の候補。登録名と違うことがある。 */
+  tech: { name: string; otherNames?: string[]; context: string };
   categories: { id: string; name: string }[];
   subcategories: {
     id: string;

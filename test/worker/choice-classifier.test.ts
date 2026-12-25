@@ -53,16 +53,23 @@ describe("生成モデルに選ばせる分類", () => {
   });
 
   it("名前が本文に無ければ、本文の先頭を渡す", () => {
-    expect(excerptAround("あ".repeat(700), "Hono")).toBe("あ".repeat(600));
+    expect(excerptAround("あ".repeat(700), ["Hono"])).toBe("あ".repeat(600));
   });
 
   it("長い行の後ろに名前があっても、名前を切らない", () => {
-    expect(excerptAround(`${"あ".repeat(700)}Hono を使う`, "Hono")).toContain("Hono を使う");
+    expect(excerptAround(`${"あ".repeat(700)}Hono を使う`, ["Hono"])).toContain("Hono を使う");
+  });
+
+  it("別の製品名の一部より、独立した名前を先に探す", () => {
+    const context = `MongoDB ${"あ".repeat(700)}\n次\nGoで書く`;
+    expect(excerptAround(context, ["Go"])).toBe("Goで書く");
+    expect(excerptAround("題 Cloudflare Workers\n前\n関係ない行\nWorkers の説明", ["Cloudflare Workers", "Workers"]))
+      .toBe("題 Cloudflare Workers\n前\nWorkers の説明");
   });
 
   it("登録名が本文に無ければ、メモでの呼び方で探す", async () => {
     const requests: StructuredGenerateRequest[] = [];
-    const tech = { name: "Hono.js", calledAs: "Hono", context: input.tech.context };
+    const tech = { name: "Hono.js", otherNames: ["Hono"], context: input.tech.context };
     await classifyTech(classifier("unclassified", requests), { ...input, tech });
     expect(requests[0]?.contents).toContain("サーバーは hono");
     expect(requests[0]?.contents).not.toContain("React で作る");

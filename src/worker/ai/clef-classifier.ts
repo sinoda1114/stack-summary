@@ -21,8 +21,14 @@ export function clefClassifier(decider: ClefDecider): Classifier {
       if (request === null) {
         return { categoryId: null, subcategories: [], confidence: 0 };
       }
-      const response = await decider.decide(request);
-      return proposalFromChoices(input, response.answers);
+      const ask = async () => proposalFromChoices(input, (await decider.decide(request)).answers);
+      // 答えが形に合わないときだけ、もう 1 回聞く。
+      return ask().catch((error: unknown) => {
+        if (error instanceof InvalidModelOutput) {
+          return ask();
+        }
+        throw error;
+      });
     },
   };
 }
