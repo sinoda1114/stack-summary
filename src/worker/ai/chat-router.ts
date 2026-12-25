@@ -1,7 +1,7 @@
 import { routeChatQuestion } from "./chat-route";
 import type { ClefDecider } from "./clef";
 
-export type ChatIntent = "stack" | "usage" | "out_of_scope";
+export type ChatIntent = "stack" | "usage";
 
 export type ChatRouter = {
   route(question: string): Promise<ChatIntent>;
@@ -14,9 +14,6 @@ const USAGE_REPLY = [
   "分類の設定で大分類と小分類を整理する。書き出しは JSON と Markdown。",
   "狭い幅では、全体図・取り込み・メモだけを出す。",
 ].join("");
-
-const OUT_OF_SCOPE_REPLY =
-  "対象外です。取り込んだメモと技術、またはこのアプリの使い方について聞いてください。";
 
 // 定数は束ねを持たない。問い合わせはリクエストの AI で clefChatRouter を渡す。
 export const chatRouter: ChatRouter | null = null;
@@ -45,8 +42,6 @@ function answerForIntent(intent: ChatIntent): string | null {
       return null;
     case "usage":
       return USAGE_REPLY;
-    case "out_of_scope":
-      return OUT_OF_SCOPE_REPLY;
     default: {
       const neverIntent: never = intent;
       return neverIntent;

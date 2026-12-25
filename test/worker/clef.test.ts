@@ -196,19 +196,17 @@ describe("Clef の名寄せと質問の振り分け", () => {
     ).resolves.toEqual({ kind: "new" });
   });
 
-  it("質問はメモと技術、使い方、対象外に分かれる", async () => {
+  it("質問は使い方だけを分け、ほかはメモと技術の答えに進む", async () => {
     await expect(routeChatQuestion(scriptedRoute({ route: "stack" }), "Hono は？")).resolves.toBe(
       "stack",
     );
     await expect(routeChatQuestion(scriptedRoute({ route: "usage" }), "どう使う？")).resolves.toBe(
       "usage",
     );
-    expect(chatRouteFromChoice("unknown")).toBe("out_of_scope");
+    expect(chatRouteFromChoice("unknown")).toBe("stack");
     const usage = clefChatRouter(scriptedRoute({ route: "usage" }));
-    const outside = clefChatRouter(scriptedRoute({ route: "out_of_scope" }));
     const stack = clefChatRouter(scriptedRoute({ route: "stack" }));
     await expect(routedChatAnswer("どう使う？", usage)).resolves.toContain("全体図");
-    await expect(routedChatAnswer("天気は？", outside)).resolves.toContain("使い方");
     await expect(routedChatAnswer("Hono は？", stack)).resolves.toBeNull();
   });
 });
