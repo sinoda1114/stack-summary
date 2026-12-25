@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { claudeGenerator } from "../../src/worker/ai/claude";
 import { geminiGenerator, geminiJsonSchema } from "../../src/worker/ai/gemini";
 import { generatorFor } from "../../src/worker/ai/generators";
 import { InvalidModelOutput } from "../../src/worker/ai/model-output";
@@ -6,10 +7,19 @@ import { classifySchema } from "../../src/worker/ai/prompts/classify.v1";
 import { splitRangeSchema } from "../../src/worker/ai/prompts/split.v2";
 import { readGenerationRuntime } from "../../src/worker/env";
 
+const claudeBinding = {
+  async fetch(): Promise<Response> {
+    throw new Error("呼ばない");
+  },
+};
+
 const settings = {
   GENERATION_PROVIDER: "workers-ai",
   WORKERS_AI_MODEL_LIGHT: "workers-light",
   WORKERS_AI_MODEL_HEAVY: "workers-heavy",
+  CLAUDE_MODEL_LIGHT: "claude-light",
+  CLAUDE_MODEL_HEAVY: "claude-heavy",
+  CLAUDE: claudeBinding,
   GEMINI_MODEL_LIGHT: "gemini-light",
   GEMINI_MODEL_HEAVY: "gemini-heavy",
   GEMINI_API_KEY: "key",
@@ -47,7 +57,21 @@ describe("生成の担当の切り替え", () => {
     });
   });
 
+  it("claude は担当の値を変えるだけで Claude のモデルと束ねを読む", () => {
+    expect(
+      readGenerationRuntime({ ...settings, GENERATION_PROVIDER: "claude" }),
+    ).toEqual({
+      provider: "claude",
+      binding: claudeBinding,
+      modelLight: "claude-light",
+      modelHeavy: "claude-heavy",
+      importMaxChars: 50000,
+    });
+  });
+
   it.each([
+    ["claude で束ねが無い", { GENERATION_PROVIDER: "claude", CLAUDE: undefined }],
+    ["claude でモデルが空", { GENERATION_PROVIDER: "claude", CLAUDE_MODEL_LIGHT: "" }],
     ["知らない担当", { GENERATION_PROVIDER: "other" }],
     ["gemini でキーが無い", { GENERATION_PROVIDER: "gemini", GEMINI_API_KEY: undefined }],
     ["gemini でキーが空", { GENERATION_PROVIDER: "gemini", GEMINI_API_KEY: " " }],
@@ -73,6 +97,78 @@ describe("生成の担当の切り替え", () => {
     });
     await expect(generator.generate(request)).resolves.toBe("{}");
     expect(models).toEqual(["model"]);
+  });
+});
+
+describe("Claude 生成器", () => {
+  const splitRequest = {
+    ...request,
+    responseJsonSchema: splitRangeSchema.toJSONSchema(),
+  };
+  const text = (value: string) => ({ type: "text", text: value, citations: null });
+  const answering = (stopReason: string, content: object[]) => ({
+    fetch: async () =>
+      Response.json({ type: "message", stop_reason: stopReason, content }),
+  });
+
+  it("束ねの fetch で構造化出力を呼び、考えた部分を飛ばして最後の本文を返す", async () => {
+    const urls: string[] = [];
+    const bodies: string[] = [];
+    const generator = claudeGenerator({
+      async fetch(input, init) {
+        const sent = new Request(input, init);
+        urls.push(sent.url);
+        bodies.push(await sent.text());
+        return Response.json({
+          type: "message",
+          stop_reason: "end_turn",
+          content: [
+            { type: "thinking", thinking: "", signature: "s" },
+            text('{"memos":[]}'),
+          ],
+        });
+      },
+    });
+    await expect(generator.generate(splitRequest)).resolves.toBe('{"memos":[]}');
+    expect(urls).toEqual(["https://api.anthropic.com/v1/messages"]);
+    const body = bodies[0] ?? "";
+    expect(JSON.parse(body)).toMatchObject({
+      model: "model",
+      system: "system",
+      messages: [{ role: "user", content: "contents" }],
+      output_config: { effort: "low", format: { type: "json_schema" } },
+    });
+    expect(body).not.toContain('"minimum":');
+    expect(body).not.toContain('"pattern":');
+  });
+
+  it.each(["max_tokens", "refusal", "schema_enforcement_failed"])(
+    "%s で終わった応答は、本文があっても InvalidModelOutput にする",
+    async (stopReason) => {
+      const generator = claudeGenerator(answering(stopReason, [text('{"memos":[]}')]));
+      await expect(generator.generate(splitRequest)).rejects.toBeInstanceOf(
+        InvalidModelOutput,
+      );
+    },
+  );
+
+  it("本文の無い応答は InvalidModelOutput にする", async () => {
+    const generator = claudeGenerator(answering("end_turn", []));
+    await expect(generator.generate(splitRequest)).rejects.toBeInstanceOf(
+      InvalidModelOutput,
+    );
+  });
+
+  it("束ねが断ったら、再試行は 1 回だけにし、その理由をエラーに残す", async () => {
+    let calls = 0;
+    const generator = claudeGenerator({
+      async fetch() {
+        calls += 1;
+        throw new Error("anthropic_exchange_denied");
+      },
+    });
+    await expect(generator.generate(request)).rejects.toThrow("anthropic_exchange_denied");
+    expect(calls).toBe(2);
   });
 });
 

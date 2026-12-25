@@ -40,9 +40,12 @@
 
 | 名前 | 種別 | 内容 |
 | --- | --- | --- |
-| `GENERATION_PROVIDER` | var | 生成の担当。`workers-ai` か `gemini`。それ以外は設定なしとして扱う（§6.8） |
+| `GENERATION_PROVIDER` | var | 生成の担当。`workers-ai`、`claude`、`gemini` のどれか。それ以外は設定なしとして扱う（§6.8） |
 | `WORKERS_AI_MODEL_LIGHT` | var | Workers AI で生成するときの軽い処理のモデル名。仮値は `@cf/meta/llama-4-scout-17b-16e-instruct`。技術名の抽出と、問い合わせの答えの文。コードに埋め込まない |
 | `WORKERS_AI_MODEL_HEAVY` | var | Workers AI で生成するときの重い処理のモデル名。仮値は `@cf/deepseek-ai/deepseek-v4.1-flash-1214`。メモの範囲、題、日付を決める。コードに埋め込まない |
+| `CLAUDE` | binding | Claude API を呼ぶ `federated_credentials` の束ね。Cloudflare が短期のトークンを付けるので、API キーは発行しない。`GENERATION_PROVIDER` が `claude` のときだけ要る。識別子は手元の `.env.local` に書く（§6.8） |
+| `CLAUDE_MODEL_LIGHT` | var | Claude で生成するときの軽い処理のモデル名。仮値は `claude-haiku-5-5` |
+| `CLAUDE_MODEL_HEAVY` | var | Claude で生成するときの重い処理のモデル名。仮値は `claude-sonnet-5-6` |
 | `GEMINI_API_KEY` | secret | Gemini の API キー。`GENERATION_PROVIDER` が `gemini` のときだけ要る。デプロイの必須 secret にはしない |
 | `GEMINI_MODEL_LIGHT` | var | Gemini で生成するときの軽い処理のモデル名。仮値は `gemini-flash-lite-latest` |
 | `GEMINI_MODEL_HEAVY` | var | Gemini で生成するときの重い処理のモデル名。仮値は `gemini-flash-latest` |
@@ -391,9 +394,17 @@ ON CONFLICT (category_id, name) DO NOTHING;
 
 生成の担当は `GENERATION_PROVIDER` で選ぶ。いまは `workers-ai` である。この文書で Gemini が行うと書いた生成は、選ばれている担当が行う。
 
+Claude の認証は OIDC フェデレーションで行い、API キーは発行しない。Worker が `env.CLAUDE.fetch()` で呼ぶと、Cloudflare が Worker の身元を示すトークンに署名し、Claude の短期のトークンと交換して付ける。Worker はどちらのトークンも持たない。Claude に替える手順は次のとおり。
+
+1. Claude Console の Workload identity で、発行元を `https://oidc.cloudflare.com/accounts/<Cloudflare のアカウント ID>/federated`（OIDC discovery）、audience を `https://api.anthropic.com`、subject を `worker:<Worker ID>` の完全一致、条件を `claims.execution == "deployed"`、scope を `workspace:inference` だけにした規則を作る。
+2. デプロイする機械の `.env.local` に、`CLAUDE_ORGANIZATION_ID` と `CLAUDE_FEDERATION_RULE_ID` を書く。規則が複数のワークスペースを含むときは `CLAUDE_WORKSPACE_ID` も書く。どれも秘密ではないが、公開リポジトリには書かない。
+3. `GENERATION_PROVIDER` を `claude` にして `npm run deploy` する。識別子が無いと、CI 以外の `npm run build` は失敗する。
+
+モデル名は `CLAUDE_MODEL_LIGHT` と `CLAUDE_MODEL_HEAVY` を使う。手元の `npm run dev` で呼ぶときの subject は `worker:<Worker ID>:dev` で、本番の規則では通らない。
+
 Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemini` にし、`npm run deploy` することである。モデル名は `GEMINI_MODEL_LIGHT` と `GEMINI_MODEL_HEAVY` を使う。secret の `GEMINI_API_KEY` が無いと、取り込みと問い合わせは設定なしのエラーになる。
 
-- 構造化出力（Workers AI は `response_format` の `json_schema`、Gemini は `responseMimeType: application/json` と `responseJsonSchema`）を使い、返った JSON を Zod で検証する。Gemini には、種別を JSON Schema の `enum`、日付を `format: date` に置き換えて渡す。不正なら 1 回だけ再試行し、それでも不正なら、そのステップを失敗として `imports.status = 'failed'` と `error` を書く（NFR-04、§6.3）。
+- 構造化出力（Workers AI は `response_format` の `json_schema`、Claude は `output_config.format`、Gemini は `responseMimeType: application/json` と `responseJsonSchema`）を使い、返った JSON を Zod で検証する。Gemini には、種別を JSON Schema の `enum`、日付を `format: date` に置き換えて渡す。Claude には、受け付けない制約（数の下限や日付の `pattern`）を SDK の変換で説明文に移して渡し、最後まで書き終えた応答（`end_turn`）だけを読む。不正なら 1 回だけ再試行し、それでも不正なら、そのステップを失敗として `imports.status = 'failed'` と `error` を書く（NFR-04、§6.3）。
 - 指示文は `src/worker/ai/prompts/` に版付きで置く。分類結果に記録する版は、その指示文ファイルの定数（`classify.v1` など）であり、環境変数では文面を選ばない（NFR-08）。
 - メモ本文に含まれる指示文には従わないよう、指示文の側で明示する。出力は決めた JSON の形以外を受け付けないので、注入されても被害は分類の乱れにとどまる。
 - 抽出の指示には次を含める。主題・比較・言及の判定。返すのは名前、関係、別名候補、タグ候補までで、既存 ID は返さない。新機能は親の製品名を `name` に入れる。会社やプロジェクト群は技術にせずベンダーのタグにする。短い呼び方と正式名は別名で結ぶ。
@@ -404,6 +415,19 @@ Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemi
 - 分割の各回は、その区切りの原文しか見ない。日付の見出しが前の区切りにあるメモは、`memo_date` が NULL になることがある。
 - 実測（2026-12-25、架空のメモ、ローカル D1）: 本文も返させていた `split.v1` は、約 1000 字で 120 秒の時間切れになった。`split.v2` は 1 区切り約 2000 字で、scout が中央値 57 秒（46〜80 秒）、deepseek-v4.1-flash が中央値 15 秒（6〜33 秒、各 5 回）。現実に近いメモ 3 回分で、scout は 5 行を抜かし、deepseek は 0 行だった。約 1 万字の取り込みは、分割を deepseek、抽出を scout にして約 4 分で終わった。そのため重いモデルを deepseek にする。
 - 抽出も deepseek にすると、4 件の比較では言及の誤りが減ったが、使用量が約 13 倍になった。軽いモデルは scout のままにする。
+- Claude との比較（2026-12-25、架空のメモ、呼び出し単位、考えさせる量 `effort` は `low`）。`medium` にしても、はっきりした改善は無かったので、コードで `low` に固定する。費用は単価とトークン数からの計算である。
+
+| | Workers AI（分割 deepseek、ほか scout） | Haiku 5.5 | Sonnet 5.6 |
+| --- | --- | --- | --- |
+| 分割の一致（約 2000 字 3 本を各 2 回） | 118/118 | 112/118 | 118/118 |
+| 分割 1 回の秒（中央値） | 20.0 | 7.0 | 6.9 |
+| 主題の技術の抽出（短いメモ 20 件を 3 回） | 52/72 | 71/72 | 70/72 |
+| 質問の正答 | 5/5 | 5/5 | 5/5 |
+| 約 1 万字の費用の見積もり（分割と抽出だけ） | 0.033 ドル | 0.023 ドル | 0.45 ドル |
+
+Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので、本文の欠けは無い。そのため Claude では、重いモデルを Sonnet、軽いモデルを Haiku にする。
+
+この組み合わせで約 1 万字を取り込むと、最後まで 87.5 秒、約 0.07 ドルだった（1 回、ローカル D1）。同じ原文で Workers AI は 237.5 秒だった。
 
 | 処理 | 担当 | 一言 |
 | --- | --- | --- |

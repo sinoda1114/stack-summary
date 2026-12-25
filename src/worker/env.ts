@@ -21,12 +21,19 @@ type GenerationSettings = {
 
 export type GenerationRuntime =
   | (GenerationSettings & { provider: "workers-ai" })
+  | (GenerationSettings & {
+      provider: "claude";
+      binding: AnthropicCredentialBinding;
+    })
   | (GenerationSettings & { provider: "gemini"; apiKey: string });
 
 export function readGenerationRuntime(env: {
   GENERATION_PROVIDER: string;
   WORKERS_AI_MODEL_LIGHT: string;
   WORKERS_AI_MODEL_HEAVY: string;
+  CLAUDE_MODEL_LIGHT: string;
+  CLAUDE_MODEL_HEAVY: string;
+  CLAUDE?: AnthropicCredentialBinding;
   GEMINI_MODEL_LIGHT: string;
   GEMINI_MODEL_HEAVY: string;
   GEMINI_API_KEY?: string;
@@ -45,6 +52,13 @@ export function readGenerationRuntime(env: {
       return models === null
         ? null
         : { provider: "workers-ai", ...models, importMaxChars };
+    }
+    case "claude": {
+      const models = readModels(env.CLAUDE_MODEL_LIGHT, env.CLAUDE_MODEL_HEAVY);
+      const binding = env.CLAUDE;
+      return models === null || binding === undefined
+        ? null
+        : { provider: "claude", binding, ...models, importMaxChars };
     }
     case "gemini": {
       const models = readModels(env.GEMINI_MODEL_LIGHT, env.GEMINI_MODEL_HEAVY);
