@@ -107,7 +107,7 @@ export async function patchSubcategory(
     if (patch.now === undefined) {
       throw new Error("移動の時刻がありません");
     }
-    statements.push(...followSubcategory(db, id, categoryId, patch.now));
+    statements.push(markUserClassified(db, id, patch.now), settleCategories(db, patch.now));
   }
   try {
     await db.batch(statements);
@@ -128,9 +128,9 @@ export async function mergeSubcategory(
     return { ok: false, code: "self_merge" };
   }
   const into = await db
-    .prepare("SELECT id, category_id FROM subcategories WHERE id = ?")
+    .prepare("SELECT id FROM subcategories WHERE id = ?")
     .bind(input.intoId)
-    .first<{ id: string; category_id: string }>();
+    .first<{ id: string }>();
   const source = await db
     .prepare("SELECT id FROM subcategories WHERE id = ?")
     .bind(input.sourceId)
@@ -138,7 +138,7 @@ export async function mergeSubcategory(
   if (into === null || source === null) {
     return { ok: false, code: "not_found" };
   }
-  await db.batch(mergeStatements(db, input.sourceId, { id: input.intoId, categoryId: into.category_id }, input.now));
+  await db.batch(mergeStatements(db, input.sourceId, input.intoId, input.now));
   return { ok: true };
 }
 
@@ -146,44 +146,56 @@ export async function mergeSubcategory(
 export function mergeStatements(
   db: D1Database,
   sourceId: string,
-  into: { id: string; categoryId: string },
+  intoId: string,
   now: string,
 ): D1PreparedStatement[] {
   return [
-    ...followSubcategory(db, sourceId, into.categoryId, now),
+    markUserClassified(db, sourceId, now),
     db
       .prepare(
         `INSERT OR IGNORE INTO tech_subcategories (tech_id, subcategory_id)
          SELECT tech_id, ? FROM tech_subcategories WHERE subcategory_id = ?`,
       )
-      .bind(into.id, sourceId),
+      .bind(intoId, sourceId),
     db.prepare("DELETE FROM subcategories WHERE id = ?").bind(sourceId),
+    settleCategories(db, now),
   ];
 }
 
-/** 小分類の中の技術を、その大分類へ連れていく。別の大分類の小分類からは外す（FR-20）。 */
-export function followSubcategory(
-  db: D1Database,
-  subcategoryId: string,
-  categoryId: string,
-  now: string,
-): D1PreparedStatement[] {
-  return [
-    db
-      .prepare(
-        `UPDATE techs SET category_id = ?, classified_by = 'user', updated_at = ?
-         WHERE id IN (SELECT tech_id FROM tech_subcategories WHERE subcategory_id = ?)`,
-      )
-      .bind(categoryId, now, subcategoryId),
-    db
-      .prepare(
-        `DELETE FROM tech_subcategories
-         WHERE subcategory_id <> ?1
-           AND tech_id IN (SELECT tech_id FROM tech_subcategories WHERE subcategory_id = ?1)
-           AND subcategory_id IN (SELECT id FROM subcategories WHERE category_id <> ?2)`,
-      )
-      .bind(subcategoryId, categoryId),
-  ];
+/** 小分類の中の技術を、利用者が分類したものにする。小分類か、技術の行を変える前に呼ぶ。 */
+export function markUserClassified(db: D1Database, subcategoryId: string, now: string): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE techs SET classified_by = 'user', updated_at = ?
+       WHERE id IN (SELECT tech_id FROM tech_subcategories WHERE subcategory_id = ?)`,
+    )
+    .bind(now, subcategoryId);
+}
+
+/**
+ * 技術の大分類を、置いてある小分類に合わせる（FR-20）。今の大分類に置き場所が残っていれば変えない。
+ * どの小分類にも無い技術には触れない。技術の置き場所か、小分類の大分類を変えた後に呼ぶ。
+ */
+export function settleCategories(db: D1Database, now: string): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE techs
+       SET updated_at = ?,
+           category_id = (
+             SELECT s.category_id FROM tech_subcategories ts
+             JOIN subcategories s ON s.id = ts.subcategory_id
+             JOIN categories c ON c.id = s.category_id
+             WHERE ts.tech_id = techs.id
+             ORDER BY c.sort_order, c.id LIMIT 1
+           )
+       WHERE id IN (SELECT tech_id FROM tech_subcategories)
+         AND NOT EXISTS (
+           SELECT 1 FROM tech_subcategories ts
+           JOIN subcategories s ON s.id = ts.subcategory_id
+           WHERE ts.tech_id = techs.id AND s.category_id = techs.category_id
+         )`,
+    )
+    .bind(now);
 }
 
 export function isUnique(error: unknown): boolean {

@@ -230,6 +230,17 @@ describe("全体図の上での編集", () => {
     expect(calls).toEqual([{ method: "POST", url: "/api/techs/bash/place", body: { fromId: "lang", toId: "cms" } }]);
   });
 
+  it("技術を押した窓から、別の小分類にも並べられる", async () => {
+    await renderPage();
+    await userEvent.click(tech("lang", "Bash"));
+    const field = await screen.findByRole("combobox", { name: "別の小分類にも並べる" });
+    await waitFor(() => expect(field).toHaveProperty("disabled", false));
+    await userEvent.type(field, "CMS");
+    await userEvent.click(await screen.findByRole("option", { name: "CMS" }));
+    expect(await screen.findByText("Bash を「CMS」にも並べました")).toBeTruthy();
+    expect(calls).toEqual([{ method: "POST", url: "/api/techs/bash/place", body: { fromId: null, toId: "cms" } }]);
+  });
+
   it("小分類の名前をその場で変え、元に戻せる。同じ名前があれば知らせる", async () => {
     await renderPage();
     await choose("言語 を編集", "名前を変える");

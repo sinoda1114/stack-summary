@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { followSubcategory, isUnique, mergeStatements } from "./subcategory-admin";
+import { isUnique, markUserClassified, mergeStatements, settleCategories } from "./subcategory-admin";
 
 const linkSchema = z.object({
   tech_id: z.string(),
@@ -44,7 +44,8 @@ export function parseArrangementUndo(value: unknown): ArrangementUndo | null {
 }
 
 /**
- * 技術を小分類 toId に置く。fromId からは外し、同じ大分類のほかの小分類には残す。
+ * 技術を小分類 toId に置く。fromId からは外し、ほかの小分類には残す。
+ * fromId が null なら、今の置き場所を残したまま toId にも置く。
  * order は置いた後の toId の並び。無ければ、並べた技術の後ろに置く。
  * order に無い技術は、画面が知らない間に入ったものなので、順を保って後ろに置く。
  */
@@ -58,14 +59,8 @@ export async function placeTech(
     now: string;
   },
 ): Promise<ArrangementResult> {
-  const tech = await db
-    .prepare("SELECT category_id FROM techs WHERE id = ?")
-    .bind(input.techId)
-    .first<{ category_id: string | null }>();
-  const to = await db
-    .prepare("SELECT category_id FROM subcategories WHERE id = ?")
-    .bind(input.toId)
-    .first<{ category_id: string }>();
+  const tech = await db.prepare("SELECT id FROM techs WHERE id = ?").bind(input.techId).first();
+  const to = await db.prepare("SELECT id FROM subcategories WHERE id = ?").bind(input.toId).first();
   if (tech === null || to === null) {
     return { ok: false, code: "not_found" };
   }
@@ -76,22 +71,18 @@ export async function placeTech(
   if (input.fromId !== input.toId) {
     statements.push(
       db
-        .prepare("UPDATE techs SET category_id = ?, classified_by = 'user', updated_at = ? WHERE id = ?")
-        .bind(to.category_id, input.now, input.techId),
+        .prepare("UPDATE techs SET classified_by = 'user', updated_at = ? WHERE id = ?")
+        .bind(input.now, input.techId),
       db
-        .prepare(
-          `DELETE FROM tech_subcategories
-           WHERE tech_id = ?1
-             AND (subcategory_id = ?2
-                  OR subcategory_id IN (SELECT id FROM subcategories WHERE category_id <> ?3))`,
-        )
-        .bind(input.techId, input.fromId, to.category_id),
+        .prepare("DELETE FROM tech_subcategories WHERE tech_id = ? AND subcategory_id = ?")
+        .bind(input.techId, input.fromId),
       db
         .prepare(
           `INSERT INTO tech_subcategories (tech_id, subcategory_id) VALUES (?, ?)
            ON CONFLICT(tech_id, subcategory_id) DO UPDATE SET sort_order = NULL`,
         )
         .bind(input.techId, input.toId),
+      settleCategories(db, input.now),
     );
   }
   if (input.order !== null) {
@@ -120,7 +111,7 @@ export async function placeTech(
   );
 }
 
-/** 技術を小分類から外す。同じ大分類のほかの小分類には残す。 */
+/** 技術を小分類から外す。ほかの小分類には残す。 */
 export async function unplaceTech(
   db: D1Database,
   input: { techId: string; subcategoryId: string; now: string },
@@ -139,6 +130,7 @@ export async function unplaceTech(
     db
       .prepare("DELETE FROM tech_subcategories WHERE tech_id = ? AND subcategory_id = ?")
       .bind(input.techId, input.subcategoryId),
+    settleCategories(db, input.now),
   ]);
 }
 
@@ -166,7 +158,8 @@ export async function placeSubcategory(
   if (moving) {
     statements.push(
       db.prepare("UPDATE subcategories SET category_id = ? WHERE id = ?").bind(input.categoryId, input.id),
-      ...followSubcategory(db, input.id, input.categoryId, input.now),
+      markUserClassified(db, input.id, input.now),
+      settleCategories(db, input.now),
     );
   }
   statements.push(
@@ -197,24 +190,17 @@ export async function removeSubcategory(
   const target =
     input.moveToId === null
       ? null
-      : await db
-          .prepare("SELECT category_id FROM subcategories WHERE id = ?")
-          .bind(input.moveToId)
-          .first<{ category_id: string }>();
+      : await db.prepare("SELECT id FROM subcategories WHERE id = ?").bind(input.moveToId).first();
   if (current === null || (input.moveToId !== null && target === null)) {
     return { ok: false, code: "not_found" };
   }
   const statements =
-    input.moveToId !== null && target !== null
-      ? mergeStatements(db, input.id, { id: input.moveToId, categoryId: target.category_id }, input.now)
+    input.moveToId !== null
+      ? mergeStatements(db, input.id, input.moveToId, input.now)
       : [
-          db
-            .prepare(
-              `UPDATE techs SET classified_by = 'user', updated_at = ?
-               WHERE id IN (SELECT tech_id FROM tech_subcategories WHERE subcategory_id = ?)`,
-            )
-            .bind(input.now, input.id),
+          markUserClassified(db, input.id, input.now),
           db.prepare("DELETE FROM subcategories WHERE id = ?").bind(input.id),
+          settleCategories(db, input.now),
         ];
   return apply(
     db,
@@ -254,30 +240,6 @@ export async function restoreArrangement(
                 OR techs.classified_by IS NOT old.value ->> 'classified_by')`,
       )
       .bind(techs, now),
-    // 後から入った技術は、小分類が元の大分類へ戻るときに付いていく。食い違うと全体図に出なくなる。
-    db
-      .prepare(
-        `UPDATE techs SET category_id = s.category_id, updated_at = ?3
-         FROM tech_subcategories ts JOIN subcategories s ON s.id = ts.subcategory_id
-         WHERE ts.tech_id = techs.id
-           AND s.category_id IS NOT techs.category_id
-           AND s.id IN (SELECT value ->> 'id' FROM json_each(?1))
-           AND techs.id NOT IN (SELECT value ->> 'id' FROM json_each(?2))`,
-      )
-      .bind(subcategories, techs, now),
-    db
-      .prepare(
-        `DELETE FROM tech_subcategories
-         WHERE tech_id IN (
-             SELECT tech_id FROM tech_subcategories
-             WHERE subcategory_id IN (SELECT value ->> 'id' FROM json_each(?))
-           )
-           AND EXISTS (
-             SELECT 1 FROM techs t JOIN subcategories s ON s.id = tech_subcategories.subcategory_id
-             WHERE t.id = tech_subcategories.tech_id AND s.category_id IS NOT t.category_id
-           )`,
-      )
-      .bind(subcategories),
     db
       .prepare(
         `DELETE FROM tech_subcategories
@@ -290,7 +252,7 @@ export async function restoreArrangement(
          SELECT t.id, s.id, old.value ->> 'sort_order'
          FROM json_each(?) AS old
          JOIN techs t ON t.id = old.value ->> 'tech_id'
-         JOIN subcategories s ON s.id = old.value ->> 'subcategory_id' AND s.category_id = t.category_id`,
+         JOIN subcategories s ON s.id = old.value ->> 'subcategory_id'`,
       )
       .bind(JSON.stringify(undo.links)),
     db
@@ -302,6 +264,7 @@ export async function restoreArrangement(
            AND tech_subcategories.subcategory_id = old.value ->> 'subcategory_id'`,
       )
       .bind(JSON.stringify(undo.order)),
+    settleCategories(db, now),
   ];
   return (await batch(db, statements)) === null ? { ok: false, code: "name_taken" } : { ok: true };
 }

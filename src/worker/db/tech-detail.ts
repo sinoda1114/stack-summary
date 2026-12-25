@@ -1,4 +1,5 @@
 import { isTechStatus, type TechStatus } from "../../shared/labels";
+import { settleCategories } from "./subcategory-admin";
 import { upsertTag } from "./tags";
 
 export { isTechStatus };
@@ -63,8 +64,9 @@ export async function loadTechDetail(
       `SELECT ts.subcategory_id
        FROM tech_subcategories ts
        JOIN subcategories s ON s.id = ts.subcategory_id
-       WHERE ts.tech_id = ? AND s.category_id = ?
-       ORDER BY s.sort_order, s.name`,
+       JOIN categories c ON c.id = s.category_id
+       WHERE ts.tech_id = ?
+       ORDER BY s.category_id IS NOT ?, c.sort_order, s.sort_order, s.name`,
     )
     .bind(id, tech.category_id)
     .all<{ subcategory_id: string }>();
@@ -162,7 +164,7 @@ export async function patchTech(
     }
   }
   if (patch.subcategoryIds !== undefined) {
-    await assertSubcategoriesInCategory(db, nextCategory, patch.subcategoryIds);
+    await assertSubcategories(db, nextCategory, patch.subcategoryIds);
   }
   const assignments: string[] = ["updated_at = ?"];
   const values: (string | null)[] = [now];
@@ -203,6 +205,7 @@ export async function patchTech(
           .bind(id, subcategoryId),
       );
     }
+    statements.push(settleCategories(db, now));
   } else if (patch.categoryId !== undefined) {
     statements.push(
       nextCategory === null
@@ -247,7 +250,7 @@ export async function patchTech(
   return true;
 }
 
-async function assertSubcategoriesInCategory(
+async function assertSubcategories(
   db: D1Database,
   categoryId: string | null,
   subcategoryIds: readonly string[],
@@ -261,15 +264,12 @@ async function assertSubcategoriesInCategory(
   const marks = subcategoryIds.map(() => "?").join(", ");
   const found = await db
     .prepare(
-      `SELECT id, category_id FROM subcategories WHERE id IN (${marks})`,
+      `SELECT id FROM subcategories WHERE id IN (${marks})`,
     )
     .bind(...subcategoryIds)
-    .all<{ id: string; category_id: string }>();
+    .all<{ id: string }>();
   if (found.results.length !== new Set(subcategoryIds).size) {
     throw new Error("小分類が見つかりません");
-  }
-  if (found.results.some((row) => row.category_id !== categoryId)) {
-    throw new Error("小分類がこの大分類に属しません");
   }
 }
 

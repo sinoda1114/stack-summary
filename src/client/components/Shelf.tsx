@@ -152,6 +152,17 @@ function ShelfRow(
                           editor.moveTech(tech, rowId, to);
                         }}
                       />
+                      {rowId === null ? null : (
+                        <SubcategorySelect
+                          label="別の小分類にも並べる"
+                          exceptId={rowId}
+                          value={null}
+                          onChange={(to) => {
+                            close();
+                            editor.addPlace(tech, to);
+                          }}
+                        />
+                      )}
                       <RemoveTech
                         tech={tech}
                         from={subcategory}

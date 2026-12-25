@@ -65,7 +65,7 @@ export function registerTechRoutes(app: Hono<{ Bindings: Env }>): void {
     if (removed === null) {
       return c.json(fail("invalid", "戻す技術の指定が不正です"), 400);
     }
-    const restored = await restoreTech(c.env.DB, removed);
+    const restored = await restoreTech(c.env.DB, removed, new Date().toISOString());
     if (!restored.ok) {
       return c.json(fail(restored.code, "同じ名前か別名の技術が、もう登録されています"), 409);
     }

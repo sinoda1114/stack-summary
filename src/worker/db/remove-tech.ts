@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TECH_STATUSES } from "../../shared/labels";
-import { isUnique } from "./subcategory-admin";
+import { isUnique, settleCategories } from "./subcategory-admin";
 
 const undoSchema = z.object({
   tech: z.object({
@@ -85,6 +85,7 @@ export async function removeTech(db: D1Database, id: string): Promise<RemovedTec
 export async function restoreTech(
   db: D1Database,
   removed: RemovedTech,
+  now: string,
 ): Promise<{ ok: true } | { ok: false; code: "name_taken" }> {
   const payload = JSON.stringify(removed);
   const write = (sql: string) => db.prepare(sql).bind(payload);
@@ -118,7 +119,7 @@ export async function restoreTech(
          SELECT t.id, s.id, old.value ->> 'sort_order'
          FROM json_each(?1, '$.subcategories') AS old
          JOIN techs t ON t.id = ?1 ->> '$.tech.id'
-         JOIN subcategories s ON s.id = old.value ->> 'subcategory_id' AND s.category_id = t.category_id`,
+         JOIN subcategories s ON s.id = old.value ->> 'subcategory_id'`,
       ),
       write(
         `INSERT INTO tech_relations (from_tech_id, to_tech_id, kind)
@@ -127,6 +128,7 @@ export async function restoreTech(
          JOIN techs f ON f.id = old.value ->> 'from_tech_id'
          JOIN techs t ON t.id = old.value ->> 'to_tech_id'`,
       ),
+      settleCategories(db, now),
       write(
         `DELETE FROM memo_mentions
          WHERE name = ?1 ->> '$.tech.name'
