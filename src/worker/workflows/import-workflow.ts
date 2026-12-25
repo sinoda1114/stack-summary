@@ -3,6 +3,7 @@ import {
   type WorkflowEvent,
   type WorkflowStep,
 } from "cloudflare:workers";
+import { choiceClassifier } from "../ai/choice-classifier";
 import { clefBinding, clefDecider } from "../ai/clef";
 import { clefClassifier } from "../ai/clef-classifier";
 import { clefRelationJudge } from "../ai/relation-judge";
@@ -36,15 +37,20 @@ export class ImportWorkflow extends WorkflowEntrypoint<Env, ImportWorkflowParams
       return;
     }
     const decider = clefDecider(clefBinding(this.env.AI));
+    const generator = generatorFor(runtime, workersAiBinding(this.env.AI));
     await executeImport(
       step as ImportStepRunner,
       {
         db: this.env.DB,
-        generator: generatorFor(runtime, workersAiBinding(this.env.AI)),
+        generator,
         modelLight: runtime.modelLight,
         modelHeavy: runtime.modelHeavy,
         now: new Date().toISOString(),
-        classifier: clefClassifier(decider),
+        // 測ったのは Haiku だけなので、ほかの担当では Clef のままにする(§6.7)。
+        classifier:
+          runtime.provider === "claude"
+            ? choiceClassifier(generator, runtime.modelLight)
+            : clefClassifier(decider),
         relationJudge: clefRelationJudge(decider),
         matchNear: nearTechMatcher(decider),
       },

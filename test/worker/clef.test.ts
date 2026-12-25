@@ -9,8 +9,8 @@ import {
   classificationRequest,
   clefClassifier,
   proposalFromChoices,
-  UNCLASSIFIED_CHOICE,
 } from "../../src/worker/ai/clef-classifier";
+import { UNCLASSIFIED_CHOICE } from "../../src/worker/ai/classification-choices";
 import { decideNearTech } from "../../src/worker/ai/clef-name-match";
 import type { ClassifierInput } from "../../src/worker/ai/classifier";
 import { classifyTech } from "../../src/worker/ai/gemini-classifier";
