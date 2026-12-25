@@ -58,7 +58,7 @@ describe("画面の直接読み込み", () => {
     expect(await response.text()).toContain('id="root"');
   });
 
-  it("受け箱と分類管理の直接読み込みは SPA", async () => {
+  it("未整理と分類管理の直接読み込みは SPA", async () => {
     const inbox = await call("/inbox");
     const taxonomy = await call("/taxonomy");
     expect(inbox.status).toBe(200);

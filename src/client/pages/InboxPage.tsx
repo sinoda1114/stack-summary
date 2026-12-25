@@ -50,7 +50,7 @@ export function InboxPage() {
     if (!rated.success || !open.success || !review.success || !targets.success || !categoryBody.success) {
       const failed = [rated, open, review, targets, categoryBody].find((result) => !result.success);
       setNotice(
-        failed !== undefined && !failed.success ? failed.error.message : "受け箱を取得できませんでした",
+        failed !== undefined && !failed.success ? failed.error.message : "未整理の一覧を取得できませんでした",
       );
       return;
     }
@@ -120,7 +120,7 @@ export function InboxPage() {
 
   return (
     <Stack gap="lg">
-      <Title order={1}>受け箱</Title>
+      <Title order={1}>未整理</Title>
       {notice === null ? null : <Text className="note">{notice}</Text>}
       {mobile ? <Text>この幅では管理操作を出しません。</Text> : null}
       <Tabs defaultValue={params.get("tab") === "unclassified" ? "unclassified" : "unrated"}>

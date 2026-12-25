@@ -31,11 +31,11 @@ describe("画面ナビ", () => {
       within(screen.getByRole("navigation", { name: "画面" }))
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["取り込む", "全体図", "関係", "メモ", "受け箱", "分類の設定", "書き出し"]);
+    ).toEqual(["取り込む", "全体図", "関係", "メモ", "未整理", "分類の設定", "書き出し"]);
     expect(within(screen.getByRole("group", { name: "見る" })).getAllByRole("link")).toHaveLength(3);
   });
 
-  it("受け箱に未分類の件数を出し、画面を移ると取り直す", async () => {
+  it("未整理に未分類の件数を出し、画面を移ると取り直す", async () => {
     stubDesktop();
     let techs = [{ id: "a" }, { id: "b" }];
     vi.stubGlobal("fetch", async (path: string) => {
@@ -44,13 +44,13 @@ describe("画面ナビ", () => {
     });
     renderNav();
 
-    expect(await screen.findByRole("link", { name: "受け箱 未分類 2 件" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "未整理 未分類 2 件" })).toBeTruthy();
     techs = [];
     await userEvent.click(screen.getByRole("link", { name: "メモ" }));
-    expect(await screen.findByRole("link", { name: "受け箱" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "未整理" })).toBeTruthy();
   });
 
-  it("同じ画面で分類を保存しても、受け箱の件数を取り直す", async () => {
+  it("同じ画面で分類を保存しても、未整理の件数を取り直す", async () => {
     stubDesktop();
     let techs = [{ id: "a" }, { id: "b" }];
     vi.stubGlobal("fetch", async (_path: string, init?: RequestInit) => {
@@ -61,9 +61,9 @@ describe("画面ナビ", () => {
     });
     renderNav("/techs/a");
 
-    expect(await screen.findByRole("link", { name: "受け箱 未分類 2 件" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "未整理 未分類 2 件" })).toBeTruthy();
     await requestJson("/api/techs/a", { method: "PATCH" });
-    expect(await screen.findByRole("link", { name: "受け箱 未分類 1 件" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "未整理 未分類 1 件" })).toBeTruthy();
   });
 
   it("768px 以下でメニューを出す", () => {
@@ -110,7 +110,7 @@ describe("画面ナビ", () => {
     expect(screen.getByRole("link", { name: "関係" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "取り込む" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "メモ" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "受け箱" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "未整理" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "分類の設定" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "書き出し" })).toBeTruthy();
   });
