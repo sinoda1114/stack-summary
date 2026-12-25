@@ -118,6 +118,49 @@ describe("全体図と技術詳細", () => {
     expect(tags.map((tag) => tag.name.toLowerCase())).toEqual(["edge"]);
   });
 
+  it("状態、メモの件数、名前の順に並べる", async () => {
+    const importId = await insertImport();
+    const subcategoryId = await insertSubcategory("backend", "フレームワーク");
+    await insertTech("beta", subcategoryId, null);
+    await insertTech("Alpha", subcategoryId, null);
+    const popular = await insertTech("Zeta", subcategoryId, null);
+    await linkMemo(importId, popular, "一", null, NOW);
+    const rejected = await insertTech("Rejected", subcategoryId, null);
+    await linkMemo(importId, rejected, "二", null, NOW);
+    await patchTech(env.DB, rejected, { status: "rejected" }, NOW);
+    const adopted = await insertTech("Used", subcategoryId, null);
+    await patchTech(env.DB, adopted, { status: "adopted" }, NOW);
+
+    const overview = await loadOverview(env.DB, { status: null, tag: null, q: null });
+    const backend = overview.find((category) => category.id === "backend");
+    expect(backend?.subcategories[0]?.techs.map((tech) => tech.name)).toEqual([
+      "Used",
+      "Zeta",
+      "Alpha",
+      "beta",
+      "Rejected",
+    ]);
+  });
+
+  it("メモの題と本文の言葉でも見つかる。長い言葉や記号もそのまま探す", async () => {
+    const importId = await insertImport();
+    const subcategoryId = await insertSubcategory("backend", "フレームワーク");
+    const phrase = "ログインの仕組みを小さく始めたいときに向いている、料金は 100% 後払い";
+    const hono = await insertTech("Hono", subcategoryId, null);
+    await linkMemo(importId, hono, `Edge で試す。${phrase}`, null, NOW);
+    await insertTech("Motia", subcategoryId, null);
+
+    const names = async (q: string) =>
+      (await loadOverview(env.DB, { status: null, tag: null, q })).flatMap((category) =>
+        category.subcategories.flatMap((item) => item.techs.map((tech) => tech.name)),
+      );
+    expect(await names(phrase)).toEqual(["Hono"]);
+    expect(await names("edge")).toEqual(["Hono"]);
+    expect(await names("0%")).toEqual(["Hono"]);
+    expect(await names("%")).toEqual(["Hono"]);
+    expect(await names("無い言葉")).toEqual([]);
+  });
+
   it("関連メモは日付の降順で、日付が空なら後にする", async () => {
     const importId = await insertImport();
     const subcategoryId = await insertSubcategory("backend", "フレームワーク");

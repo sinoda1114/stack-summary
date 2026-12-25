@@ -526,8 +526,33 @@ body:has(.sidebar-drawer) {
   background: var(--stack-chip);
 }
 
+.shelves {
+  columns: 2 460px;
+  column-gap: 36px;
+}
+
 .shelf {
-  margin-top: 12px;
+  break-inside: avoid;
+  padding-bottom: 20px;
+}
+
+.text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mantine-color-accent-6);
+  font: inherit;
+  cursor: pointer;
+}
+
+.text-button:hover {
+  text-decoration: underline;
+}
+
+.shelf-more {
+  min-height: 38px;
+  padding: 0 10px;
+  font-size: 14px;
 }
 
 .shelf h2 {
@@ -599,6 +624,19 @@ body:has(.sidebar-drawer) {
   font-size: 14px;
 }
 
+.tech-excerpt {
+  margin: 0;
+  max-width: 300px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.tech-excerpt small {
+  display: block;
+  color: var(--stack-dimmed);
+  font-size: 13px;
+}
+
 .rate-panel a {
   color: var(--mantine-color-accent-6);
 }
@@ -628,6 +666,7 @@ body:has(.sidebar-drawer) {
 
 .status-filter button:focus-visible,
 .tech-item:focus-visible,
+.text-button:focus-visible,
 .rate-options button:focus-visible {
   outline: 2px solid var(--mantine-color-accent-6);
   outline-offset: -2px;
@@ -764,6 +803,7 @@ select,
 
 @media (max-width: 767px) {
   .sheet .tech-item,
+  .shelf-more,
   .status-filter button {
     min-height: 44px;
   }

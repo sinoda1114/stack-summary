@@ -1,5 +1,5 @@
 import { Popover, Text } from "@mantine/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { TECH_STATUS_LABELS, TECH_STATUSES, type TechStatus } from "../../shared/labels";
 import { requestJson } from "../api";
@@ -12,6 +12,13 @@ type TechItemProps = {
   readOnly: boolean;
   onRated: (status: TechStatus) => void;
 };
+
+type TechNote = {
+  reason: string | null;
+  memos: { title: string; body: string; memoDate: string | null }[];
+};
+
+const EXCERPT_LENGTH = 90;
 
 /** 全体図の技術 1 件。押すとその場で評価でき、閲覧だけの幅では詳細へ移る。 */
 export function TechItem(props: TechItemProps) {
@@ -79,6 +86,7 @@ function RatePanel(props: TechItemProps) {
   return (
     <div className="rate-panel">
       {notice === null ? null : <Text className="note">{notice}</Text>}
+      <TechExcerpt id={props.id} />
       <div className="rate-options">
         {TECH_STATUSES.map((status) => (
           <button
@@ -95,4 +103,48 @@ function RatePanel(props: TechItemProps) {
       <Link to={`/techs/${props.id}`}>詳しく見る</Link>
     </div>
   );
+}
+
+/** 自分が書いた理由を先に見せ、無ければ最新のメモの出だしを見せる。 */
+function TechExcerpt(props: { id: string }) {
+  const [note, setNote] = useState<TechNote | "failed" | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    void requestJson<TechNote>(`/api/techs/${props.id}`).then((result) => {
+      if (current) {
+        setNote(result.success ? result.data : "failed");
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [props.id]);
+
+  if (note === null) {
+    return <Text className="meta">読み込み中</Text>;
+  }
+  if (note === "failed") {
+    return <Text className="meta">メモを読み込めませんでした</Text>;
+  }
+  if (note.reason !== null && note.reason.length > 0) {
+    return <p className="tech-excerpt">{shorten(note.reason)}</p>;
+  }
+  const memo = note.memos[0];
+  if (memo === undefined) {
+    return <Text className="meta">メモはまだありません</Text>;
+  }
+  return (
+    <p className="tech-excerpt">
+      {shorten(memo.body.length > 0 ? memo.body : memo.title)}
+      <small>{memo.memoDate === null ? "最新のメモから" : `${memo.memoDate} のメモから`}</small>
+    </p>
+  );
+}
+
+function shorten(text: string): string {
+  const characters = [...text.replace(/\s+/g, " ").trim()];
+  return characters.length <= EXCERPT_LENGTH
+    ? characters.join("")
+    : `${characters.slice(0, EXCERPT_LENGTH).join("")}…`;
 }

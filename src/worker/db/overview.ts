@@ -43,7 +43,6 @@ export async function loadOverview(
        ORDER BY sort_order, name`,
     )
     .all<{ id: string; category_id: string; name: string }>();
-  const like = filter.q === null ? null : likePattern(filter.q);
   const techs = await db
     .prepare(
       `SELECT t.id, t.name, t.status, t.category_id, ts.subcategory_id,
@@ -58,18 +57,30 @@ export async function loadOverview(
            JOIN tags g ON g.id = tt.tag_id
            WHERE tt.tech_id = t.id AND (g.name = ?2 OR g.name_key = ?4)
          ))
-         AND (?3 IS NULL OR t.name LIKE ?3 ESCAPE '\\'
-              OR IFNULL(t.reason, '') LIKE ?3 ESCAPE '\\'
+         AND (?3 IS NULL OR instr(lower(t.name), lower(?3)) > 0
+              OR instr(lower(IFNULL(t.reason, '')), lower(?3)) > 0
               OR EXISTS (
                 SELECT 1 FROM tech_aliases a
-                WHERE a.tech_id = t.id AND a.alias LIKE ?3 ESCAPE '\\'
+                WHERE a.tech_id = t.id AND instr(lower(a.alias), lower(?3)) > 0
+              )
+              OR EXISTS (
+                SELECT 1 FROM memo_techs mt
+                JOIN memos m ON m.id = mt.memo_id
+                WHERE mt.tech_id = t.id
+                  AND (instr(lower(m.title), lower(?3)) > 0 OR instr(lower(m.body), lower(?3)) > 0)
               ))
-       ORDER BY t.name`,
+       ORDER BY CASE t.status
+                  WHEN 'adopted' THEN 0
+                  WHEN 'want_to_try' THEN 1
+                  WHEN 'watching' THEN 2
+                  WHEN 'unrated' THEN 3
+                  ELSE 4
+                END, memo_count DESC, t.name COLLATE NOCASE`,
     )
     .bind(
       filter.status,
       filter.tag,
-      like,
+      filter.q,
       filter.tag === null ? null : tagNameKey(filter.tag),
     )
     .all<{
@@ -143,9 +154,4 @@ export async function loadOverview(
       ungrouped: [...unclassified.values()],
     },
   ];
-}
-
-function likePattern(value: string): string {
-  const escaped = value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
-  return `%${escaped}%`;
 }

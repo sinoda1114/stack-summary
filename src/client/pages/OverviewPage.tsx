@@ -1,11 +1,12 @@
 import { Group, Select, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { isTechStatus, TECH_STATUS_LABELS, TECH_STATUSES, type TechStatus } from "../../shared/labels";
 import { isAbortError, requestJson } from "../api";
 import { TechItem } from "../components/TechItem";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { useKeptView } from "../hooks/useKeptView";
 import { useUrlState, useUrlText } from "../hooks/useUrlState";
 
 type OverviewTech = {
@@ -31,6 +32,7 @@ type OverviewCategory = {
 type Row = { key: string; label: string | null; subcategoryId: string | null; techs: OverviewTech[] };
 
 const TYPING_PAUSE_MS = 200;
+const ROW_LIMIT = 5;
 
 export function OverviewPage() {
   const mobile = useIsMobile();
@@ -43,6 +45,9 @@ export function OverviewPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [categories, setCategories] = useState<OverviewCategory[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [openRows, setOpenRows] = useKeptView(categories !== null);
+  const statusFilter = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -73,7 +78,6 @@ export function OverviewPage() {
           return;
         }
         if (!result.success) {
-          setCategories([]);
           setLoadError(result.error.message);
           return;
         }
@@ -84,16 +88,23 @@ export function OverviewPage() {
         if (!current || isAbortError(error)) {
           return;
         }
-        setCategories([]);
         setLoadError("通信に失敗しました");
       });
     return () => {
       current = false;
       controller.abort();
     };
-  }, [tag, searched]);
+  }, [tag, searched, attempt]);
+
+  function toggleRow(key: string): void {
+    setOpenRows(openRows.includes(key) ? openRows.filter((item) => item !== key) : [...openRows, key]);
+  }
 
   function applyRating(id: string, next: TechStatus): void {
+    if (status !== null && next !== status) {
+      // 絞り込みから外れた技術のボタンは消える。キーボードの位置を失わないよう、絞り込みへ移す。
+      statusFilter.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+    }
     const rate = (techs: OverviewTech[]): OverviewTech[] =>
       techs.map((tech) => (tech.id === id ? { ...tech, status: next } : tech));
     setCategories(
@@ -117,10 +128,19 @@ export function OverviewPage() {
   return (
     <Stack gap="md">
       <Title order={1}>全体図</Title>
-      {loadError === null ? null : <Text className="note">{loadError}</Text>}
+      {loadError === null ? null : (
+        <div className="note" role="alert">
+          {loadError}
+          {categories === null ? "。" : "。前に読み込んだ内容を表示しています。"}{" "}
+          <button type="button" className="text-button" onClick={() => setAttempt(attempt + 1)}>
+            もう一度読み込む
+          </button>
+        </div>
+      )}
       <Group align="flex-end" gap="md">
         <TextInput
           label="技術を探す"
+          placeholder="技術名やメモの言葉"
           className="overview-field"
           value={q}
           onChange={(event) => {
@@ -140,7 +160,7 @@ export function OverviewPage() {
           onChange={(value) => update({ tag: value })}
         />
       </Group>
-      <div className="status-filter" role="group" aria-label="状態で絞り込む">
+      <div ref={statusFilter} className="status-filter" role="group" aria-label="状態で絞り込む">
         <button type="button" aria-pressed={status === null} onClick={() => update({ status: null })}>
           すべて {counts.all}
         </button>
@@ -161,42 +181,61 @@ export function OverviewPage() {
           <Link to="/inbox?tab=unclassified">受け箱で整理する</Link>
         </div>
       )}
-      {categories === null ? <Text className="meta">読み込み中</Text> : null}
+      {categories === null && loadError === null ? <Text className="meta">読み込み中</Text> : null}
       {categories !== null && loadError === null && shelves.length === 0 && (filtering || unclassified === 0) ? (
         <Text>当てはまる技術はありません</Text>
       ) : null}
-      {shelves.map(({ category, rows }) => (
-        <section key={category.id ?? "unclassified"} className="shelf">
-          <Title order={2}>
-            {category.name} <small>{uniqueTechs(rows).size}</small>
-          </Title>
-          {rows.map((row) => (
-            <div key={row.key} className="shelf-row">
-              {row.label === null ? null : (
-                <Text className="shelf-label">
-                  {row.subcategoryId === null ? (
-                    row.label
-                  ) : (
-                    <Link to={`/subcategories/${row.subcategoryId}`}>{row.label}</Link>
+      <div className="shelves">
+        {shelves.map(({ category, rows }) => (
+          <section key={category.id ?? "unclassified"} className="shelf">
+            <Title order={2}>
+              {category.name} <small>{uniqueTechs(rows).size}</small>
+            </Title>
+            {rows.map((row) => {
+              const rowKey = `${category.id}/${row.key}`;
+              const open = openRows.includes(rowKey);
+              const foldable = !filtering && row.techs.length > ROW_LIMIT;
+              const visible = foldable && !open ? row.techs.slice(0, ROW_LIMIT) : row.techs;
+              return (
+                <div key={row.key} className="shelf-row">
+                  {row.label === null ? null : (
+                    <Text className="shelf-label">
+                      {row.subcategoryId === null ? (
+                        row.label
+                      ) : (
+                        <Link to={`/subcategories/${row.subcategoryId}`}>{row.label}</Link>
+                      )}
+                    </Text>
                   )}
-                </Text>
-              )}
-              <div className="shelf-techs">
-                {row.techs.map((tech) => (
-                  <TechItem
-                    key={tech.id}
-                    id={tech.id}
-                    name={tech.name}
-                    status={tech.status}
-                    readOnly={mobile}
-                    onRated={(next) => applyRating(tech.id, next)}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-        </section>
-      ))}
+                  <div className="shelf-techs">
+                    {visible.map((tech) => (
+                      <TechItem
+                        key={tech.id}
+                        id={tech.id}
+                        name={tech.name}
+                        status={tech.status}
+                        readOnly={mobile}
+                        onRated={(next) => applyRating(tech.id, next)}
+                      />
+                    ))}
+                    {foldable ? (
+                      <button
+                        type="button"
+                        className="text-button shelf-more"
+                        aria-expanded={open}
+                        aria-label={`${row.label ?? category.name} ${open ? "を閉じる" : `の ほか ${row.techs.length - ROW_LIMIT} 件`}`}
+                        onClick={() => toggleRow(rowKey)}
+                      >
+                        {open ? "閉じる" : `ほか ${row.techs.length - ROW_LIMIT}`}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        ))}
+      </div>
     </Stack>
   );
 }
