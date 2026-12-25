@@ -19,7 +19,7 @@
 │            インスタンスの論理 ID は imports.id。各ステップは自然キーの upsert │
 └───────────────┬──────────────────────────────────┬─────────────────────────┘
                 ▼                                  ▼
-           D1 (SQLite)                    Gemini API（Flash 系、構造化出力）
+           D1 (SQLite)                    Claude API / Workers AI（構造化出力）
 ```
 
 | 要素 | 技術 | 役割 |
@@ -29,7 +29,7 @@
 | API | Hono | ルーティング、入力検証。ルートは資源ごとにファイルを分ける |
 | 入力検証 | Zod | 画面・API・Gemini 出力で共通のスキーマ |
 | 取り込み処理 | Cloudflare Workflows（仮） | ステップごとの再試行と進み具合の記録。仮の見積もりは 1 日 3000 ステップ、呼び出しあたり CPU 10 ミリ秒。Queues の代替は作らない |
-| AI | Workers AI（生成モデルと Clef-flash）。生成は Gemini API（`@google/genai`、Flash 系）に切り替えられる | 生成モデルはメモ分割、技術抽出、関係の候補、問い合わせの答え。Clef は分類、完全一致しない名寄せ、質問の振り分け |
+| AI | Workers AI（Clef-flash）。生成は Claude API（`@anthropic-ai/sdk`）で行い、Workers AI と Gemini API（`@google/genai`）に切り替えられる | 生成モデルはメモ分割、技術抽出、関係の候補、問い合わせの答え。Clef は分類、完全一致しない名寄せ、質問の振り分け |
 | データ | D1 | 原文・メモ・技術・分類・好み |
 | 画面 | React + Mantine | 全体図・詳細・取り込み・管理 |
 | ビルド | Vite + `@cloudflare/vite-plugin` | 画面と Worker をまとめてビルド |
@@ -392,9 +392,9 @@ ON CONFLICT (category_id, name) DO NOTHING;
 
 ### 6.8 生成モデルの呼び出し
 
-生成の担当は `GENERATION_PROVIDER` で選ぶ。いまは `workers-ai` である。この文書で Gemini が行うと書いた生成は、選ばれている担当が行う。
+生成の担当は `GENERATION_PROVIDER` で選ぶ。いまは `claude` である。この文書で Gemini が行うと書いた生成は、選ばれている担当が行う。
 
-Claude の認証は OIDC フェデレーションで行い、API キーは発行しない。Worker が `env.CLAUDE.fetch()` で呼ぶと、Cloudflare が Worker の身元を示すトークンに署名し、Claude の短期のトークンと交換して付ける。Worker はどちらのトークンも持たない。Claude に替える手順は次のとおり。
+Claude の認証は OIDC フェデレーションで行い、API キーは発行しない。Worker が `env.CLAUDE.fetch()` で呼ぶと、Cloudflare が Worker の身元を示すトークンに署名し、Claude の短期のトークンと交換して付ける。Worker はどちらのトークンも持たない。Claude で動かす手順は次のとおり。Workers AI に戻すには、`GENERATION_PROVIDER` を `workers-ai` にして `npm run deploy` する。
 
 1. Claude Console の Workload identity で、発行元を `https://oidc.cloudflare.com/accounts/<Cloudflare のアカウント ID>/federated`（OIDC discovery）、audience を `https://api.anthropic.com`、subject を `worker:<Worker ID>` の完全一致、条件を `claims.execution == "deployed"`、scope を `workspace:inference` だけにした規則を作る。
 2. デプロイする機械の `.env.local` に、`CLAUDE_ORGANIZATION_ID` と `CLAUDE_FEDERATION_RULE_ID` を書く。規則が複数のワークスペースを含むときは `CLAUDE_WORKSPACE_ID` も書く。どれも秘密ではないが、公開リポジトリには書かない。
