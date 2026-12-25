@@ -96,10 +96,10 @@
 }
 
 /* 触れた技術の上に出す。名前の幅が変わっても動かないよう、左にそろえる。
-   上の行の技術の真ん中を隠さない高さにする。 */
+   名前の上にはかぶせず、上の行の技術の真ん中も隠さない高さにする。 */
 .tech-tools {
   position: absolute;
-  bottom: calc(100% - 8px);
+  bottom: calc(100% - 1px);
   left: 0;
   z-index: 2;
   display: flex;

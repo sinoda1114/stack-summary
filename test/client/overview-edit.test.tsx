@@ -279,6 +279,21 @@ describe("全体図の上での編集", () => {
     expect(calls.map((call) => call.body)).toEqual([{ stars: 4 }, { stars: 5 }, { stars: 0 }, { stars: 5 }]);
   });
 
+  it("元に戻した直後に、読み込み直しを待たずに押しても、戻した数から数える", async () => {
+    shown[0]?.subcategories[0]?.techs.splice(1, 1, { ...item("Bend"), stars: 4 });
+    await renderPage();
+    await openPanel("lang", "Bend");
+    await userEvent.click(await screen.findByRole("button", { name: "スター 4" }));
+    await screen.findByText("Bend のスターを 0 に戻しました");
+    held = [];
+    await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    await userEvent.click(tech("lang", "Bend ★4"));
+    const waiting = held;
+    held = null;
+    waiting[0]?.();
+    await waitFor(() => expect(calls.map((call) => call.body)).toEqual([{ stars: 0 }, { stars: 4 }, { stars: 5 }]));
+  });
+
   it("0 に戻した後にスターを付け直したら、「元に戻す」を取り下げる", async () => {
     shown[0]?.subcategories[0]?.techs.splice(1, 1, { ...item("Bend"), stars: 5 });
     await renderPage();

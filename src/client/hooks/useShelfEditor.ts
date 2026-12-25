@@ -19,7 +19,9 @@ type Request = () => Promise<ApiResult<unknown>>;
 
 type Undoable = { undo: unknown };
 
-export type EditNotice = { text: string; failed: boolean; undo: Request | null };
+type Preview = (categories: OverviewCategory[]) => OverviewCategory[];
+
+export type EditNotice = { text: string; failed: boolean; undo: Request | null; undoPreview?: Preview };
 
 type Edit<T> = {
   text: string;
@@ -29,7 +31,9 @@ type Edit<T> = {
   /** スターを 0 に戻す操作では、その技術の id。 */
   starsOf?: string;
   /** 保存を待たずに画面へ出す形。無ければ、保存の後に読み込み直す。 */
-  preview?: (categories: OverviewCategory[]) => OverviewCategory[];
+  preview?: Preview;
+  /** 元に戻す保存を待たずに画面へ出す形。 */
+  undoPreview?: Preview;
 };
 
 /** 全体図の上での編集。操作の順に 1 つずつ保存し、最後の操作を元に戻せるようにする。 */
@@ -65,7 +69,7 @@ export function useShelfEditor(
       if (saved.success) {
         // 続けて次の操作をしたときは、その結果だけを出す。先の操作の失敗は消さない。
         if (offer.current === mine) {
-          const done = { text: edit.text, failed: false, undo: edit.undo(saved.data) };
+          const done = { text: edit.text, failed: false, undo: edit.undo(saved.data), undoPreview: edit.undoPreview };
           setNotice((current) => (current?.failed === true ? current : done));
         }
       } else {
@@ -82,13 +86,17 @@ export function useShelfEditor(
     if (request === null || request === undefined) {
       return;
     }
+    const preview = notice?.undoPreview;
     setNotice(null);
+    if (preview !== undefined) {
+      setCategories((current) => (current === null ? null : preview(current)));
+    }
     enqueue(async () => {
       const restored = await request();
       setNotice(
         restored.success
           ? { text: "元に戻しました", failed: false, undo: null }
-          : { text: `元に戻せませんでした。${restored.error.message}`, failed: true, undo: request },
+          : { text: `元に戻せませんでした。${restored.error.message}`, failed: true, undo: request, undoPreview: preview },
       );
       reload();
     });
@@ -211,7 +219,7 @@ export function useShelfEditor(
 
   function mark(tech: OverviewTech, change: Partial<TechMarks>): void {
     const save = (next: Partial<TechMarks>) => () => send("PATCH", `/api/techs/${tech.id}`, next);
-    const preview = (current: OverviewCategory[]) => withTechChanged(current, tech.id, change);
+    const preview: Preview = (current) => withTechChanged(current, tech.id, change);
     if (change.stars === 0) {
       // 押しすぎて 0 に戻ったときのために、前の数へ戻せるようにする。
       run({
@@ -219,6 +227,8 @@ export function useShelfEditor(
         starsOf: tech.id,
         request: save(change),
         undo: () => save({ stars: tech.stars }),
+        // 続けて押したときに、戻した数から数えられるようにする。
+        undoPreview: (current) => withTechChanged(current, tech.id, { stars: tech.stars }),
         preview,
       });
       return;
