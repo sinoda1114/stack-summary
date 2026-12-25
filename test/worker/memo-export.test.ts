@@ -75,6 +75,21 @@ describe("メモ検索と格上げと書き出し", () => {
     expect(englishHits.memos.map((memo) => memo.id)).toEqual([englishId]);
   });
 
+  it("言葉で探すと、本文の当たった場所の前後を返す", async () => {
+    const lead = "あ".repeat(80);
+    const tail = "い".repeat(200);
+    await insertMemo({ title: "長い本文", body: `${lead}Passkey${tail}`, memoDate: "2026-05-03" });
+    await insertMemo({ title: "passkey の題", body: "短い本文", memoDate: "2026-05-02" });
+
+    const hits = await searchMemos(env.DB, { q: "passkey", tag: "" });
+    expect(hits.memos.map((memo) => memo.excerpt)).toEqual([
+      `…${"あ".repeat(30)}Passkey${"い".repeat(83)}…`,
+      "短い本文",
+    ]);
+    const all = await searchMemos(env.DB, { q: "", tag: "" });
+    expect(all.memos.map((memo) => memo.excerpt)).toEqual([null, null]);
+  });
+
   it("検索は 50 件を超えて続きを返す", async () => {
     const statements = [];
     for (let index = 0; index < 51; index += 1) {

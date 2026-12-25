@@ -186,6 +186,18 @@ describe("全体図と技術詳細", () => {
     expect(await names("無い言葉")).toEqual([]);
   });
 
+  it("小分類の名前でも、その小分類の技術が見つかる", async () => {
+    const auth = await insertSubcategory("backend", "認証");
+    const mail = await insertSubcategory("backend", "メール");
+    await insertTech("Clerk", auth, null);
+    await insertTech("Resend", mail, null);
+
+    const found = await loadOverview(env.DB, { status: null, tag: null, q: "認証" });
+    expect(found.flatMap((category) => category.subcategories.map((item) => [item.name, item.techs.map((tech) => tech.name)]))).toEqual([
+      ["認証", ["Clerk"]],
+    ]);
+  });
+
   it("関連メモは日付の降順で、日付が空なら後にする", async () => {
     const importId = await insertImport();
     const subcategoryId = await insertSubcategory("backend", "フレームワーク");

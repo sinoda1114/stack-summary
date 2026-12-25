@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import type { TechStatus } from "../../src/shared/labels";
+import { SearchShortcut } from "../../src/client/components/SearchShortcut";
 import { OverviewPage } from "../../src/client/pages/OverviewPage";
 
 afterEach(() => {
@@ -186,7 +187,7 @@ describe("全体図", () => {
       </MantineProvider>,
     );
 
-    await userEvent.type(screen.getByLabelText("技術を探す"), "w");
+    await userEvent.type(screen.getByLabelText("探す"), "w");
     expect(await screen.findByRole("button", { name: "Workers 採用中" })).toBeTruthy();
     await act(async () => {
       finishFirst(
@@ -245,7 +246,7 @@ describe("全体図", () => {
 
     expect(await screen.findByRole("button", { name: "Mystery" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: /未分類/ })).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "技術を探す" })).toHaveProperty("value", "my");
+    expect(screen.getByRole("textbox", { name: "探す" })).toHaveProperty("value", "my");
     const asked = () => fetchMock.mock.calls.map((call) => String(call[0]));
     expect(asked()).toContain("/api/overview?q=my");
 
@@ -269,8 +270,8 @@ describe("全体図", () => {
       </MantineProvider>,
     );
     await screen.findByText("当てはまる技術はありません");
-    await userEvent.type(screen.getByLabelText("技術を探す"), "workers");
-    const searches = () => fetchMock.mock.calls.map(String).filter((url) => url.includes("q="));
+    await userEvent.type(screen.getByLabelText("探す"), "workers");
+    const searches = () => fetchMock.mock.calls.map(String).filter((url) => url.startsWith("/api/overview?q="));
     await waitFor(() => expect(searches().length).toBe(1));
     expect(searches()[0]).toContain("q=workers");
   });
@@ -392,7 +393,7 @@ describe("全体図", () => {
     await screen.findByRole("button", { name: "Hono" });
 
     broken = true;
-    await userEvent.type(screen.getByLabelText("技術を探す"), "h");
+    await userEvent.type(screen.getByLabelText("探す"), "h");
     expect((await screen.findByRole("alert")).textContent).toContain("前に読み込んだ内容を表示しています");
     expect(screen.getByRole("button", { name: "Hono" })).toBeTruthy();
 
@@ -411,6 +412,62 @@ describe("全体図", () => {
 
     await waitFor(() => expect(screen.queryByRole("button", { name: "Hono" })).toBeNull());
     await waitFor(() => expect(document.activeElement?.textContent).toBe("未評価 0"));
+  });
+
+  it("言葉で探すと、技術の下にメモも出す。状態で絞ると出さない", async () => {
+    stubBrowser();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const data = url.startsWith("/api/memos")
+        ? {
+            memos: [{ id: "memo-1", title: "ログインの比較", memoDate: "2026-05-01", excerpt: "…Clerk の認証は速い" }],
+            nextCursor: null,
+          }
+        : url === "/api/tags"
+          ? []
+          : [category("api", "共通機能", [tech("clerk", "Clerk", "unrated")])];
+      return Response.json({ success: true, data, error: null });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    await screen.findByRole("button", { name: "Clerk" });
+    const memoRequests = () => fetchMock.mock.calls.map(String).filter((url) => url.startsWith("/api/memos"));
+    expect(memoRequests()).toEqual([]);
+
+    await userEvent.type(screen.getByLabelText("探す"), "認証");
+    const link = await screen.findByRole("link", { name: /ログインの比較/ });
+    expect(link.getAttribute("href")).toBe("/memos/memo-1");
+    expect(link.textContent).toContain("…Clerk の認証は速い");
+    expect(link.querySelector("mark")?.textContent).toBe("認証");
+    expect(memoRequests()).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "メモ 1 件を見る" })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "未評価 1" }));
+    expect(screen.queryByRole("link", { name: /ログインの比較/ })).toBeNull();
+  });
+
+  it("別の画面で Ctrl+K を押すと、全体図の検索欄へ移る", async () => {
+    stubBrowser();
+    stubOverview([category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])]);
+    render(
+      <MantineProvider env="test">
+        <MemoryRouter initialEntries={["/other"]}>
+          <SearchShortcut />
+          <Routes>
+            <Route path="/" element={<OverviewPage />} />
+            <Route path="/other" element={<p>別の画面</p>} />
+          </Routes>
+        </MemoryRouter>
+      </MantineProvider>,
+    );
+    await userEvent.keyboard("{Control>}k{/Control}");
+    const field = await screen.findByLabelText("探す");
+    expect(document.activeElement).toBe(field);
+
+    await userEvent.click(document.body);
+    expect(document.activeElement).not.toBe(field);
+    await userEvent.keyboard("{Control>}k{/Control}");
+    expect(document.activeElement).toBe(field);
   });
 
   it("別の画面から戻ると、開いた行とスクロールの位置が戻る", async () => {

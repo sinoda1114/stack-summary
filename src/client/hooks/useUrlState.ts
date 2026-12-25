@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigationType, useSearchParams } from "react-router";
 
+/** 打っている間は問い合わせず、手が止まってから探す。 */
+export const TYPING_PAUSE_MS = 200;
+
 type Changes = Record<string, string | null>;
 
 // 絞り込みを URL に残す。履歴を増やさないよう、いつも置き換える。

@@ -59,6 +59,7 @@ export async function loadOverview(
          ))
          AND (?3 IS NULL OR instr(lower(t.name), lower(?3)) > 0
               OR instr(lower(IFNULL(t.reason, '')), lower(?3)) > 0
+              OR instr(lower(IFNULL(s.name, '')), lower(?3)) > 0
               OR EXISTS (
                 SELECT 1 FROM tech_aliases a
                 WHERE a.tech_id = t.id AND instr(lower(a.alias), lower(?3)) > 0

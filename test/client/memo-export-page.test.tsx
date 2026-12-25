@@ -111,6 +111,30 @@ describe("メモと書き出しの画面", () => {
     expect(await screen.findByText("認証に失敗しました")).toBeTruthy();
   });
 
+  it("探した言葉を URL から戻し、当たった場所を見せる", async () => {
+    stubMatch(false);
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      Response.json({
+        success: true,
+        data: { memos: [{ id: "m1", title: "題", memoDate: null, excerpt: "本文の認証の話" }], nextCursor: null },
+        error: null,
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <MantineProvider>
+        <MemoryRouter initialEntries={["/memos?q=認証"]}>
+          <Routes>
+            <Route path="/memos" element={<MemoPage />} />
+          </Routes>
+        </MemoryRouter>
+      </MantineProvider>,
+    );
+    expect((await screen.findByRole("link")).textContent).toContain("本文の認証の話");
+    expect(screen.getByLabelText<HTMLInputElement>("検索").value).toBe("認証");
+    expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([`/api/memos?q=${encodeURIComponent("認証")}`]);
+  });
+
   it("格上げのあと詳細の取り直しが失敗しても本文を残す", async () => {
     stubMatch(false);
     let detailCalls = 0;

@@ -35,7 +35,7 @@ describe("iOS Safari のタップ", () => {
       </MantineProvider>,
     );
     expect(screen.getByRole("group", { name: "状態で絞り込む" })).toBeTruthy();
-    expect(screen.getByLabelText("技術を探す")).toBeTruthy();
+    expect(screen.getByLabelText("探す")).toBeTruthy();
 
     cleanup();
     render(
@@ -175,7 +175,7 @@ describe("iOS Safari のタップ", () => {
         Response.json({
           success: true,
           data: {
-            memos: [{ id: "memo-1", title: "題名", memoDate: "2026-01-01" }],
+            memos: [{ id: "memo-1", title: "題名", memoDate: "2026-01-01", excerpt: null }],
             nextCursor: null,
           },
           error: null,

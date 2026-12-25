@@ -5,9 +5,13 @@ export type MemoListItem = {
   title: string;
   memoDate: string | null;
   createdAt: string;
+  /** 言葉で探したときだけ、本文の当たった場所の前後を入れる。 */
+  excerpt: string | null;
 };
 
 const PAGE_SIZE = 50;
+const EXCERPT_LEAD = 30;
+const EXCERPT_LENGTH = 120;
 
 export type MemoSearchPage = {
   memos: MemoListItem[];
@@ -56,7 +60,10 @@ export async function searchMemos(
   const cursor = input.cursor ?? "";
   const listed = await db
     .prepare(
-      `SELECT m.id, m.title, m.memo_date, m.created_at
+      `SELECT m.id, m.title, m.memo_date, m.created_at,
+              substr(m.body, max(1, instr(lower(m.body), lower(?)) - ${EXCERPT_LEAD}), ${EXCERPT_LENGTH}) AS excerpt,
+              instr(lower(m.body), lower(?)) > ${EXCERPT_LEAD} + 1 AS cut_before,
+              length(m.body) >= max(1, instr(lower(m.body), lower(?)) - ${EXCERPT_LEAD}) + ${EXCERPT_LENGTH} AS cut_after
        FROM memos m
        WHERE (instr(lower(m.title), lower(?)) > 0 OR instr(lower(m.body), lower(?)) > 0)
          AND (
@@ -79,13 +86,25 @@ export async function searchMemos(
          || '|' || m.id DESC
        LIMIT ?`,
     )
-    .bind(q, q, tag, tag, tagKey, cursor, cursor, PAGE_SIZE + 1)
-    .all<{ id: string; title: string; memo_date: string | null; created_at: string }>();
+    .bind(q, q, q, q, q, tag, tag, tagKey, cursor, cursor, PAGE_SIZE + 1)
+    .all<{
+      id: string;
+      title: string;
+      memo_date: string | null;
+      created_at: string;
+      excerpt: string;
+      cut_before: number;
+      cut_after: number;
+    }>();
   const page = listed.results.slice(0, PAGE_SIZE).map((row) => ({
     id: row.id,
     title: row.title,
     memoDate: row.memo_date,
     createdAt: row.created_at,
+    excerpt:
+      q.length === 0
+        ? null
+        : `${row.cut_before === 1 ? "…" : ""}${row.excerpt}${row.cut_after === 1 ? "…" : ""}`,
   }));
   const last = page.at(-1);
   const nextCursor =

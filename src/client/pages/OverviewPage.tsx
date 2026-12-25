@@ -1,13 +1,16 @@
-import { Group, Select, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Group, Kbd, Select, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation, useNavigationType } from "react-router";
 import { isTechStatus, TECH_STATUS_LABELS, TECH_STATUSES, type TechStatus } from "../../shared/labels";
 import { isAbortError, requestJson } from "../api";
+import { MemoResults } from "../components/MemoResults";
+import { SEARCH_FIELD_ID, SEARCH_SHORTCUT } from "../components/SearchShortcut";
 import { TechItem } from "../components/TechItem";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useKeptView } from "../hooks/useKeptView";
-import { useUrlState, useUrlText } from "../hooks/useUrlState";
+import { useMemoSearch, type MemoSearch } from "../hooks/useMemoSearch";
+import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
 
 type OverviewTech = {
   id: string;
@@ -31,7 +34,6 @@ type OverviewCategory = {
 
 type Row = { key: string; label: string | null; subcategoryId: string | null; techs: OverviewTech[] };
 
-const TYPING_PAUSE_MS = 200;
 const ROW_LIMIT = 5;
 
 export function OverviewPage() {
@@ -46,8 +48,23 @@ export function OverviewPage() {
   const [categories, setCategories] = useState<OverviewCategory[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [openRows, setOpenRows] = useKeptView(categories !== null);
   const statusFilter = useRef<HTMLDivElement>(null);
+  const memoHeading = useRef<HTMLHeadingElement>(null);
+  const searchField = useRef<HTMLInputElement>(null);
+  // 状態は技術だけが持つので、状態で絞っている間はメモを出さない。
+  const memoSearch = useMemoSearch(searched.length > 0 && status === null ? { q: searched, tag } : null);
+  const [openRows, setOpenRows] = useKeptView(
+    categories !== null &&
+      (searched.length === 0 || status !== null || memoSearch.memos !== null || memoSearch.error !== null),
+  );
+  const location = useLocation();
+  const navigation = useNavigationType();
+
+  useEffect(() => {
+    if (navigation === "PUSH" && location.state?.focusSearch === true) {
+      searchField.current?.focus({ preventScroll: true });
+    }
+  }, [location, navigation]);
 
   useEffect(() => {
     let current = true;
@@ -132,16 +149,24 @@ export function OverviewPage() {
         <div className="note" role="alert">
           {loadError}
           {categories === null ? "。" : "。前に読み込んだ内容を表示しています。"}{" "}
-          <button type="button" className="text-button" onClick={() => setAttempt(attempt + 1)}>
+          <button type="button" className="text-button" onClick={() => {
+              setAttempt(attempt + 1);
+              memoSearch.retry();
+            }}>
             もう一度読み込む
           </button>
         </div>
       )}
       <Group align="flex-end" gap="md">
         <TextInput
-          label="技術を探す"
-          placeholder="技術名やメモの言葉"
-          className="overview-field"
+          ref={searchField}
+          id={SEARCH_FIELD_ID}
+          label="探す"
+          placeholder="技術、小分類、メモの言葉"
+          className="overview-field overview-search"
+          rightSection={mobile || q.length > 0 ? null : <Kbd size="xs">{SEARCH_SHORTCUT}</Kbd>}
+          rightSectionWidth={64}
+          rightSectionPointerEvents="none"
           value={q}
           onChange={(event) => {
             setQ(event.currentTarget.value);
@@ -175,6 +200,18 @@ export function OverviewPage() {
           </button>
         ))}
       </div>
+      {memoSearch.memos === null || memoSearch.memos.length === 0 ? null : (
+        <button
+          type="button"
+          className="text-button overview-jump"
+          onClick={() => {
+            memoHeading.current?.scrollIntoView({ block: "start" });
+            memoHeading.current?.focus({ preventScroll: true });
+          }}
+        >
+          {`メモ ${memoCount(memoSearch)}を見る`}
+        </button>
+      )}
       {filtering || unclassified === 0 ? null : (
         <div className="overview-note">
           <span>まだ分類していない技術が {unclassified} 件あります</span>
@@ -236,8 +273,20 @@ export function OverviewPage() {
           </section>
         ))}
       </div>
+      {searched.length === 0 || status !== null || (loadError !== null && memoSearch.memos === null) ? null : (
+        <section>
+          <Title ref={memoHeading} className="memo-heading" order={2} tabIndex={-1} mb="sm">
+            メモ {memoSearch.memos === null ? null : <small className="meta">{memoCount(memoSearch)}</small>}
+          </Title>
+          <MemoResults search={memoSearch} />
+        </section>
+      )}
     </Stack>
   );
+}
+
+function memoCount(search: MemoSearch): string {
+  return `${search.memos?.length ?? 0}${search.hasMore ? " 件以上" : " 件"}`;
 }
 
 function shelfRows(category: OverviewCategory, status: TechStatus | null): Row[] {

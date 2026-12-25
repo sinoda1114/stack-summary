@@ -11,13 +11,18 @@ export function useKeptView(ready: boolean): [string[], (openRows: string[]) => 
   const { key } = useLocation();
   const [initial] = useState(() => keptViews.get(key));
   const [openRows, setOpenRows] = useState(initial?.openRows ?? []);
+  // 一度そろったら、その後の読み込み中も「そろった」とみなす。位置を戻すのは最初の 1 回だけ。
+  const [settled, setSettled] = useState(ready);
+  if (ready && !settled) {
+    setSettled(true);
+  }
   const latest = useRef({ key, openRows });
   useLayoutEffect(() => {
     latest.current = { key, openRows };
   }, [key, openRows]);
 
   useLayoutEffect(() => {
-    if (!ready) {
+    if (!settled) {
       return;
     }
     if (initial !== undefined) {
@@ -29,7 +34,7 @@ export function useKeptView(ready: boolean): [string[], (openRows: string[]) => 
         openRows: latest.current.openRows,
       });
     };
-  }, [initial, ready]);
+  }, [initial, settled]);
 
   return [openRows, setOpenRows];
 }

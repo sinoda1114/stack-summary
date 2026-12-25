@@ -5,6 +5,7 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import { AppNav } from "./components/AppNav";
 import { ChatFab } from "./components/ChatFab";
 import { ScrollToTop } from "./components/ScrollToTop";
+import { SearchShortcut } from "./components/SearchShortcut";
 import { ExportPage } from "./pages/ExportPage";
 import { ImportPage } from "./pages/ImportPage";
 import { InboxPage } from "./pages/InboxPage";
@@ -32,6 +33,7 @@ createRoot(root).render(
     >
       <BrowserRouter>
         <ScrollToTop />
+        <SearchShortcut />
         <div className="app-shell">
           <AppNav />
           <div className="sheet">
