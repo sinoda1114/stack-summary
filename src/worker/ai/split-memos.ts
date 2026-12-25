@@ -1,12 +1,9 @@
 import { generateValidated, type StructuredGenerator } from "./model-output";
 import {
-  SPLIT_PROMPT_VERSION,
   splitRangeSchema,
   splitSystemPrompt,
   type SplitRangeOutput,
 } from "./prompts/split.v2";
-
-export { SPLIT_PROMPT_VERSION };
 
 // 仮。1 回の呼び出しに渡す原文の文字数。Workers AI は応答が 120 秒を超えると時間切れになる。
 export const SPLIT_CHUNK_CHARS = 2000;
@@ -29,13 +26,16 @@ export type SplitPart = {
   next: number | null;
 };
 
+// AI に番号を付けて見せる 1 行。改行、または長い行の途中の切れ目で終わる。
 type Unit = { start: number; end: number };
+
+type Range = SplitRangeOutput["memos"][number];
 
 export async function splitNextMemos(
   generator: StructuredGenerator,
   input: { model: string; text: string; start: number },
 ): Promise<SplitPart> {
-  const { units, end } = nextUnits(input.text, input.start);
+  const { units, next } = nextUnits(input.text, input.start);
   if (units.length === 0) {
     return { memos: [], skippedCount: 0, next: null };
   }
@@ -49,50 +49,33 @@ export async function splitNextMemos(
         .join("\n"),
     },
     splitRangeSchema
-      .refine((value) => rangesAreOrdered(value, units.length))
-      // 何も数えない出力を通すと、原文が黙って抜け落ちる。
+      .refine((value) => rangesAreOrdered(value.memos, units.length))
+      // メモも除いた件数も 0 件の出力は、読めていないとみなす。
       .refine((value) => value.memos.length + value.skippedCount > 0),
   );
-  const memos = output.memos.map((memo) => {
-    const start = unitAt(units, memo.from).start;
-    const body = input.text.slice(start, unitAt(units, memo.to).end).trim();
-    return {
-      start,
-      reachesEnd: memo.to === units.length,
-      memo: { title: titleOf(memo.title, body), body, memoDate: memo.memoDate },
-    };
-  });
-  const isLast = input.text.slice(end).trim().length === 0;
-  const last = memos.at(-1);
-  // 区切りの端まで続くメモは途中で切れているかもしれないので、次の回でまとめて読み直す。
-  if (!isLast && last?.reachesEnd && last.start > unitAt(units, 1).start) {
-    memos.pop();
-    return {
-      memos: memos.map((item) => item.memo),
-      skippedCount: output.skippedCount,
-      next: last.start,
-    };
-  }
+  const ranges = joinSharedLines(output.memos);
+  const resumeAt = next === null ? units.length + 1 : resumeLine(ranges, units.length);
+  const kept = ranges.filter((range) => range.from < resumeAt);
   return {
-    memos: memos.map((item) => item.memo),
-    skippedCount: output.skippedCount,
-    next: isLast ? null : end,
+    memos: kept.map((range) => cutMemo(input.text, units, range)),
+    skippedCount: countGaps(kept, resumeAt),
+    next: units[resumeAt - 1]?.start ?? next,
   };
 }
 
-function nextUnits(text: string, start: number): { units: Unit[]; end: number } {
+function nextUnits(text: string, start: number): { units: Unit[]; next: number | null } {
   const units: Unit[] = [];
-  let end = start;
   for (const unit of unitsFrom(text, start)) {
+    // 空行や区切り線だけの行は、番号を付けない。
+    if (!/[\p{L}\p{N}]/u.test(text.slice(unit.start, unit.end))) {
+      continue;
+    }
     if (units.length > 0 && unit.end - start > SPLIT_CHUNK_CHARS) {
-      break;
+      return { units, next: unit.start };
     }
-    end = unit.end;
-    if (text.slice(unit.start, unit.end).trim().length > 0) {
-      units.push(unit);
-    }
+    units.push(unit);
   }
-  return { units, end };
+  return { units, next: null };
 }
 
 function* unitsFrom(text: string, start: number): Generator<Unit> {
@@ -101,7 +84,7 @@ function* unitsFrom(text: string, start: number): Generator<Unit> {
     const lineFeed = text.indexOf("\n", position);
     const lineEnd = lineFeed === -1 ? text.length : lineFeed;
     while (lineEnd - position > LONG_LINE_CHARS) {
-      const end = sentenceEnd(text, position);
+      const end = position + cutLength(text.slice(position, lineEnd));
       yield { start: position, end };
       position = end;
     }
@@ -110,29 +93,71 @@ function* unitsFrom(text: string, start: number): Generator<Unit> {
   }
 }
 
-function sentenceEnd(text: string, start: number): number {
-  const limit = start + LONG_LINE_CHARS;
-  const period = text.slice(start, limit).search(/[。！？!?](?![\s\S]*[。！？!?])/u);
-  return period === -1 ? limit : start + period + 1;
+// 文の終わり、無ければ空白で切る。URL の途中の ? や、絵文字の途中では切らない。
+function cutLength(line: string): number {
+  const head = [...line.slice(0, LONG_LINE_CHARS * 2)].slice(0, LONG_LINE_CHARS).join("");
+  const cut =
+    /^.*(?:[。！？]|[.!?](?=\s))/su.exec(head) ?? /^.*\s/su.exec(head);
+  return cut?.[0].length ?? head.length;
 }
 
-function rangesAreOrdered(output: SplitRangeOutput, unitCount: number): boolean {
-  let previous = 0;
-  for (const memo of output.memos) {
-    if (memo.from <= previous || memo.to < memo.from || memo.to > unitCount) {
-      return false;
+function rangesAreOrdered(ranges: readonly Range[], unitCount: number): boolean {
+  return ranges.every(
+    (range, index) =>
+      range.from >= (ranges[index - 1]?.to ?? 1) &&
+      range.to >= range.from &&
+      range.to <= unitCount,
+  );
+}
+
+// 1 行に 2 つの話題があると、同じ行が 2 件に入る。行より細かくは切れないので 1 件にまとめる。
+function joinSharedLines(ranges: readonly Range[]): Range[] {
+  const joined: Range[] = [];
+  for (const range of ranges) {
+    const previous = joined.at(-1);
+    if (previous?.to === range.from) {
+      joined[joined.length - 1] = { ...previous, to: range.to };
+    } else {
+      joined.push(range);
     }
-    previous = memo.to;
   }
-  return true;
+  return joined;
 }
 
-function unitAt(units: readonly Unit[], lineNumber: number): Unit {
-  const unit = units[lineNumber - 1];
-  if (unit === undefined) {
+// 次の回の先頭にする行。端まで続くメモと、端に残った見出しは、続きと一緒に読み直す。
+// 先頭の行から端まで 1 つに続くときは、読み直しても進まないので、そこで切る。
+function resumeLine(ranges: readonly Range[], unitCount: number): number {
+  const last = ranges.at(-1);
+  if (last === undefined) {
+    return unitCount + 1;
+  }
+  if (last.to < unitCount) {
+    return last.to + 1;
+  }
+  return last.from > 1 ? last.from : unitCount + 1;
+}
+
+// どのメモにも入らなかった行のかたまりを数える。モデルの数え忘れで、抜けた行が見えなくなるのを防ぐ。
+function countGaps(ranges: readonly Range[], endLine: number): number {
+  let expected = 1;
+  let gaps = 0;
+  for (const range of ranges) {
+    if (range.from > expected) {
+      gaps += 1;
+    }
+    expected = range.to + 1;
+  }
+  return expected < endLine ? gaps + 1 : gaps;
+}
+
+function cutMemo(text: string, units: readonly Unit[], range: Range): SplitMemo {
+  const first = units[range.from - 1];
+  const last = units[range.to - 1];
+  if (first === undefined || last === undefined) {
     throw new Error("行の範囲が原文に合いません");
   }
-  return unit;
+  const body = text.slice(first.start, last.end).trim();
+  return { title: titleOf(range.title, body), body, memoDate: range.memoDate };
 }
 
 function titleOf(title: string, body: string): string {

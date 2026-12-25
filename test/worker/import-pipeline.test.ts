@@ -477,7 +477,7 @@ describe("取り込み", () => {
     const importId = await queue(`${"あ".repeat(250)}\n`.repeat(9).trim());
     const script = scripted([
       splitBody("題", 1, 7),
-      splitBody("題", 2, 2),
+      splitBody("題", 2, 1),
       emptyExtract(),
       emptyExtract(),
     ]);
@@ -485,11 +485,11 @@ describe("取り込み", () => {
     await executeImport(step, runner(script.generator), importId);
     expect(step.names.filter((name) => name.startsWith("split:"))).toEqual([
       "split:0",
-      "split:1756",
+      "split:1757",
     ]);
     const stored = await findImportById(env.DB, importId);
     expect(stored?.status).toBe("done");
-    expect(stored?.skippedCount).toBe(3);
+    expect(stored?.skippedCount).toBe(1);
     expect(stored?.memoCount).toBe(2);
   });
 });

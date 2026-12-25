@@ -31,6 +31,58 @@ describe("メモの分割", () => {
     ]);
   });
 
+  it("1 行に 2 つの話題があれば、その行を 1 件にまとめる", async () => {
+    const { generator } = scripted([
+      answer([{ title: "Hono", from: 1, to: 1 }, { title: "D1", from: 1, to: 1 }]),
+    ]);
+    const part = await split(generator, "Hono を採用。 D1 も採用。");
+    expect(part.memos).toEqual([
+      { title: "Hono", body: "Hono を採用。 D1 も採用。", memoDate: null },
+    ]);
+  });
+
+  it("モデルが数えずに抜かした行も、除いた件数に入れる", async () => {
+    const { generator } = scripted([answer([{ title: "四", from: 4, to: 4 }])]);
+    const part = await split(generator, "一\n二\n三\n四");
+    expect(part.skippedCount).toBe(1);
+  });
+
+  it("残りが区切り線だけなら、モデルを呼ばずに終える", async () => {
+    const { generator, contents } = scripted([]);
+    await expect(split(generator, "Hono\n---\n", 5)).resolves.toEqual({
+      memos: [],
+      skippedCount: 0,
+      next: null,
+    });
+    expect(contents).toEqual([]);
+  });
+
+  it("区切りの端に残った見出しは、次の回で続きと一緒に読む", async () => {
+    const line = "あ".repeat(249);
+    const text = `${`${line}\n`.repeat(7)}■ Hono を採用\n${line}`;
+    const { generator, contents } = scripted([
+      answer([{ title: "前", from: 1, to: 7 }], 1),
+      answer([{ title: "Hono", from: 1, to: 2 }]),
+    ]);
+    const first = await split(generator, text);
+    expect(contents[0]).toContain("8: ■ Hono を採用");
+    expect(first.skippedCount).toBe(0);
+    const second = await split(generator, text, first.next ?? 0);
+    expect(second.memos[0]?.body).toBe(`■ Hono を採用\n${line}`);
+  });
+
+  it("長い行を、URL や絵文字の途中で切らない", async () => {
+    const { generator, contents } = scripted([
+      answer([], 1),
+      answer([], 1),
+    ]);
+    const url = "https://example.com/a?id=1234567890";
+    await split(generator, `採用する。${"あ".repeat(270)} ${url} ${"い".repeat(100)}`);
+    expect(contents[0]).toContain(url);
+    await split(generator, `x${"😀".repeat(400)}`);
+    expect(contents[1]).not.toMatch(/\p{Surrogate}/u);
+  });
+
   it("題が空なら本文の 1 行目を題にする", async () => {
     const { generator } = scripted([answer([{ title: " ", from: 1, to: 2 }])]);
     const part = await split(generator, "D1 を試した\n速かった");
@@ -39,7 +91,7 @@ describe("メモの分割", () => {
 
   it.each([
     ["範囲が原文を超える", [{ title: "a", from: 1, to: 3 }]],
-    ["範囲が重なる", [{ title: "a", from: 1, to: 2 }, { title: "b", from: 2, to: 2 }]],
+    ["順が逆の", [{ title: "a", from: 2, to: 2 }, { title: "b", from: 1, to: 1 }]],
     ["メモも除いた件数も 0 件の", []],
     ["終わりが始まりより前", [{ title: "a", from: 2, to: 1 }]],
   ])("%s 出力は不正として 1 回だけ再試行する", async (_name, ranges) => {
