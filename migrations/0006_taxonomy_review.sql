@@ -1,9 +1,10 @@
 -- 分類の見直し(2026-12-25 のレビュー)。項目は増やさず、名前、組み替え、並びを整える。
 -- 技術の置き場所は、小分類をまとめる所と大分類を移す所でだけ動かす。
+-- 並びは本人が選んだ順にそろえるので、画面で並べ替えた大分類の順も上書きする。
 
 -- 中に手法(考えさせ方、文脈の渡し方)やライブラリ(検証、HTTP)が入っていることを、大分類の名前で分かるようにする。
-UPDATE categories SET name = 'AI モデル・手法' WHERE id = 'ai-model' AND name = 'AI モデル';
-UPDATE categories SET name = '言語・実行環境・基本ライブラリ' WHERE id = 'language' AND name = '言語・実行環境';
+UPDATE OR IGNORE categories SET name = 'AI モデル・手法' WHERE id = 'ai-model' AND name = 'AI モデル';
+UPDATE OR IGNORE categories SET name = '言語・実行環境・基本ライブラリ' WHERE id = 'language' AND name = '言語・実行環境';
 
 -- 性質の近い大分類を隣に置く。外部サービスはデータの隣、開発ツールは AI コーディングの隣。
 WITH v (id, sort_order) AS (
@@ -54,45 +55,116 @@ VALUES
 -- JSX などは画面を書くための記法なので、フロントエンドに置く。
 UPDATE OR IGNORE subcategories SET category_id = 'frontend' WHERE id = 'language.markup';
 
--- 大分類の中で、性質の近い小分類を隣に置く。消された小分類の行は無いので、あるものだけ動く。
-WITH v (id, sort_order) AS (
-  VALUES
-    ('language.lang', 1), ('language.ai-lang', 2), ('language.formal', 3), ('language.runtime', 4),
-    ('language.schema', 5), ('language.http', 6), ('language.library', 7),
-    ('frontend.base', 1), ('frontend.pattern', 2), ('language.markup', 3), ('frontend.ui', 4),
-    ('frontend.headless', 5), ('frontend.widget', 6), ('frontend.ai-ui', 7), ('frontend.style', 8),
-    ('frontend.icon', 9), ('frontend.motion', 10), ('frontend.three', 11), ('frontend.chart', 12),
-    ('frontend.table', 13), ('frontend.diagram', 14), ('frontend.state', 15), ('frontend.fetch', 16),
-    ('frontend.routing', 17), ('frontend.form', 18), ('frontend.hooks', 19), ('frontend.hotkey', 20),
-    ('frontend.i18n', 21),
-    ('database.relational', 1), ('database.distributed', 2), ('database.nosql', 3), ('database.kv', 4),
-    ('database.analytics', 5), ('database.vector', 6), ('database.search', 7), ('database.orm', 8),
-    ('database.baas', 9), ('database.sync', 10), ('database.stateful', 11), ('database.storage', 12),
-    ('database.filesystem', 13), ('database.pipeline', 14),
-    ('infra.hosting', 1), ('infra.vps', 2), ('infra.selfhost', 3), ('infra.drop', 4),
-    ('infra.container', 5), ('infra.sandbox', 6), ('infra.network', 7), ('infra.tunnel', 8),
-    ('devops.ci', 1), ('devops.release', 2), ('devops.flag', 3), ('devops.iac', 4),
-    ('devops.cloud-cli', 5), ('devops.monitoring', 6), ('devops.incident', 7), ('devops.analytics', 8),
-    ('security.dependency', 1), ('security.code', 2), ('security.secret-scan', 3), ('security.pentest', 4),
-    ('security.secret', 5), ('security.access', 6), ('security.vuln', 7), ('security.ai-safety', 8),
-    ('security.standard', 9),
-    ('ai-model.text', 1), ('ai-model.image', 2), ('ai-model.video', 3), ('ai-model.voice', 4),
-    ('ai-model.decision', 5), ('ai-model.convert', 6), ('ai-model.local', 7), ('ai-model.efficiency', 8),
-    ('ai-model.prompting', 9), ('ai-model.context', 10), ('ai-model.benchmark', 11),
-    ('ai-dev-tools.ade', 1), ('ai-dev-tools.cli', 2), ('ai-dev-tools.assist', 3),
-    ('ai-dev-tools.autonomous', 4), ('ai-dev-tools.generate', 5), ('ai-dev-tools.orchestrate', 6),
-    ('ai-dev-tools.harness', 7), ('ai-dev-tools.instruction', 8), ('ai-dev-tools.skill-base', 9),
-    ('ai-dev-tools.skill', 10), ('ai-dev-tools.review', 11), ('ai-dev-tools.understand', 12),
-    ('ai-dev-tools.feedback', 13), ('ai-dev-tools.usage', 14),
-    ('dev-tools.editor', 1), ('dev-tools.terminal', 2), ('dev-tools.cloud-dev', 3), ('devtools.build', 4),
-    ('dev-tools.package', 5), ('dev-tools.monorepo', 6), ('dev-tools.lint', 7), ('dev-tools.health', 8),
-    ('dev-tools.unit-test', 9), ('dev-tools.browser-test', 10), ('dev-tools.load-test', 11),
-    ('dev-tools.mock', 12), ('dev-tools.history', 13), ('dev-tools.git-host', 14),
-    ('dev-tools.db-client', 15), ('dev-tools.docs', 16)
+-- 大分類の中で、性質の近い小分類を隣に置く。大分類ごとに、並べたい順で id を書く。消された小分類は無いので飛ばされる。
+-- 一覧に無い小分類(あとから足されたもの)は、同じ番号にならないよう後ろへ送る。
+WITH lists (ids) AS (VALUES
+  (
+    '["language.lang","language.ai-lang","language.formal","language.runtime","language.schema",
+      "language.http","language.library"]'
+  ),
+  (
+    '["frontend.base","frontend.pattern","language.markup","frontend.ui","frontend.headless",
+      "frontend.widget","frontend.ai-ui","frontend.style","frontend.icon","frontend.motion",
+      "frontend.three","frontend.chart","frontend.table","frontend.diagram","frontend.state",
+      "frontend.fetch","frontend.routing","frontend.form","frontend.hooks","frontend.hotkey",
+      "frontend.i18n"]'
+  ),
+  (
+    '["database.relational","database.distributed","database.nosql","database.kv",
+      "database.analytics","database.vector","database.search","database.orm","database.baas",
+      "database.sync","database.stateful","database.storage","database.filesystem",
+      "database.pipeline"]'
+  ),
+  (
+    '["infra.hosting","infra.vps","infra.selfhost","infra.drop","infra.container","infra.sandbox",
+      "infra.network","infra.tunnel"]'
+  ),
+  (
+    '["devops.ci","devops.release","devops.flag","devops.iac","devops.cloud-cli",
+      "devops.monitoring","devops.incident","devops.analytics"]'
+  ),
+  (
+    '["security.dependency","security.code","security.secret-scan","security.pentest",
+      "security.secret","security.access","security.vuln","security.ai-safety","security.standard"]'
+  ),
+  (
+    '["ai-model.text","ai-model.image","ai-model.video","ai-model.voice","ai-model.decision",
+      "ai-model.convert","ai-model.local","ai-model.efficiency","ai-model.prompting",
+      "ai-model.context","ai-model.benchmark"]'
+  ),
+  (
+    '["ai-dev-tools.ade","ai-dev-tools.cli","ai-dev-tools.assist","ai-dev-tools.autonomous",
+      "ai-dev-tools.generate","ai-dev-tools.orchestrate","ai-dev-tools.harness",
+      "ai-dev-tools.instruction","ai-dev-tools.skill-base","ai-dev-tools.skill",
+      "ai-dev-tools.review","ai-dev-tools.understand","ai-dev-tools.feedback","ai-dev-tools.usage"]'
+  ),
+  (
+    '["dev-tools.editor","dev-tools.terminal","dev-tools.cloud-dev","devtools.build",
+      "dev-tools.package","dev-tools.monorepo","dev-tools.lint","dev-tools.health",
+      "dev-tools.unit-test","dev-tools.browser-test","dev-tools.load-test","dev-tools.mock",
+      "dev-tools.history","dev-tools.git-host","dev-tools.db-client","dev-tools.docs"]'
+  )
+), listed AS (
+  SELECT item.value AS id, item.key + 1 AS position FROM lists, json_each(lists.ids) AS item
 )
-UPDATE subcategories SET sort_order = v.sort_order FROM v WHERE subcategories.id = v.id;
+UPDATE subcategories SET sort_order = sort_order + 100
+WHERE id NOT IN (SELECT id FROM listed)
+  AND category_id IN (SELECT s.category_id FROM subcategories s JOIN listed ON listed.id = s.id);
 
--- 小分類の大分類が変わった技術は、置いてある小分類の大分類に合わせる(settleCategories と同じ決まり)。
+WITH lists (ids) AS (VALUES
+  (
+    '["language.lang","language.ai-lang","language.formal","language.runtime","language.schema",
+      "language.http","language.library"]'
+  ),
+  (
+    '["frontend.base","frontend.pattern","language.markup","frontend.ui","frontend.headless",
+      "frontend.widget","frontend.ai-ui","frontend.style","frontend.icon","frontend.motion",
+      "frontend.three","frontend.chart","frontend.table","frontend.diagram","frontend.state",
+      "frontend.fetch","frontend.routing","frontend.form","frontend.hooks","frontend.hotkey",
+      "frontend.i18n"]'
+  ),
+  (
+    '["database.relational","database.distributed","database.nosql","database.kv",
+      "database.analytics","database.vector","database.search","database.orm","database.baas",
+      "database.sync","database.stateful","database.storage","database.filesystem",
+      "database.pipeline"]'
+  ),
+  (
+    '["infra.hosting","infra.vps","infra.selfhost","infra.drop","infra.container","infra.sandbox",
+      "infra.network","infra.tunnel"]'
+  ),
+  (
+    '["devops.ci","devops.release","devops.flag","devops.iac","devops.cloud-cli",
+      "devops.monitoring","devops.incident","devops.analytics"]'
+  ),
+  (
+    '["security.dependency","security.code","security.secret-scan","security.pentest",
+      "security.secret","security.access","security.vuln","security.ai-safety","security.standard"]'
+  ),
+  (
+    '["ai-model.text","ai-model.image","ai-model.video","ai-model.voice","ai-model.decision",
+      "ai-model.convert","ai-model.local","ai-model.efficiency","ai-model.prompting",
+      "ai-model.context","ai-model.benchmark"]'
+  ),
+  (
+    '["ai-dev-tools.ade","ai-dev-tools.cli","ai-dev-tools.assist","ai-dev-tools.autonomous",
+      "ai-dev-tools.generate","ai-dev-tools.orchestrate","ai-dev-tools.harness",
+      "ai-dev-tools.instruction","ai-dev-tools.skill-base","ai-dev-tools.skill",
+      "ai-dev-tools.review","ai-dev-tools.understand","ai-dev-tools.feedback","ai-dev-tools.usage"]'
+  ),
+  (
+    '["dev-tools.editor","dev-tools.terminal","dev-tools.cloud-dev","devtools.build",
+      "dev-tools.package","dev-tools.monorepo","dev-tools.lint","dev-tools.health",
+      "dev-tools.unit-test","dev-tools.browser-test","dev-tools.load-test","dev-tools.mock",
+      "dev-tools.history","dev-tools.git-host","dev-tools.db-client","dev-tools.docs"]'
+  )
+), listed AS (
+  SELECT item.value AS id, item.key + 1 AS position FROM lists, json_each(lists.ids) AS item
+)
+UPDATE subcategories SET sort_order = listed.position FROM listed WHERE subcategories.id = listed.id;
+
+-- 「画面の書き方の記法」にある技術は、小分類の大分類が変わったので、置いてある小分類の大分類に合わせる
+-- (settleCategories と同じ決まり。今の大分類に置き場所が残っていれば変えない)。
 UPDATE techs
 SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
     category_id = (
@@ -102,9 +174,9 @@ SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
       WHERE ts.tech_id = techs.id
       ORDER BY c.sort_order, c.id LIMIT 1
     )
-WHERE id IN (SELECT tech_id FROM tech_subcategories)
+WHERE id IN (SELECT tech_id FROM tech_subcategories WHERE subcategory_id = 'language.markup')
   AND NOT EXISTS (
     SELECT 1 FROM tech_subcategories ts
     JOIN subcategories s ON s.id = ts.subcategory_id
-    WHERE ts.tech_id = techs.id AND s.category_id IS techs.category_id
+    WHERE ts.tech_id = techs.id AND s.category_id = techs.category_id
   );

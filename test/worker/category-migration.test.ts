@@ -54,6 +54,59 @@ describe("15 個の大分類への移行", () => {
     const after = await env.DB.prepare("SELECT * FROM subcategories ORDER BY id").all();
     expect(after.results).toEqual(before.results);
   });
+
+  it("0006 は、技術を残して小分類をまとめ、利用者が変えた名前と足した小分類を残す", async () => {
+    const review = migrations.find((item) => item.name.startsWith("0006"));
+    const at = "2026-12-25T00:00:00.000Z";
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM subcategories WHERE id = 'language.lang'"),
+      env.DB.prepare("UPDATE subcategories SET name = 'サーバーの枠組み' WHERE id = 'backend.web'"),
+      env.DB.prepare("UPDATE subcategories SET name = '監視・エラー追跡' WHERE id = 'devops.monitoring'"),
+      env.DB.prepare("UPDATE subcategories SET category_id = 'language' WHERE id = 'language.markup'"),
+      env.DB.prepare(
+        `INSERT INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at) VALUES
+           ('devops.log', 'devops', 'ログ', 7, 'user', 1, ?1), ('mine.edge', 'infra', 'エッジ', 8, 'user', 1, ?1)`,
+      ).bind(at),
+      env.DB.prepare(
+        `INSERT INTO techs (id, name, name_key, status, status_by, category_id, classified_by, created_at, updated_at) VALUES
+           ('evlog', 'evlog', 'evlog', 'unrated', 'model', 'devops', 'user', ?1, ?1),
+           ('jsx', 'JSX', 'jsx', 'unrated', 'model', 'language', 'user', ?1, ?1),
+           ('mdx', 'MDX', 'mdx', 'unrated', 'model', 'language', 'user', ?1, ?1),
+           ('stray', 'stray', 'stray', 'unrated', 'model', 'backend', 'user', ?1, ?1)`,
+      ).bind(at),
+      env.DB.prepare(
+        `INSERT INTO tech_subcategories (tech_id, subcategory_id) VALUES
+           ('evlog', 'devops.log'), ('jsx', 'language.markup'), ('mdx', 'language.markup'),
+           ('mdx', 'language.runtime'), ('stray', 'frontend.ui')`,
+      ),
+    ]);
+
+    await env.DB.batch((review?.queries ?? []).map((query) => env.DB.prepare(query)));
+
+    const placed = await env.DB.prepare(
+      `SELECT t.id, t.category_id, group_concat(ts.subcategory_id) AS subcategories
+       FROM techs t JOIN tech_subcategories ts ON ts.tech_id = t.id
+       WHERE t.id IN ('evlog', 'jsx', 'mdx', 'stray') GROUP BY t.id ORDER BY t.id`,
+    ).all();
+    expect(placed.results).toEqual([
+      { id: "evlog", category_id: "devops", subcategories: "devops.monitoring" },
+      { id: "jsx", category_id: "frontend", subcategories: "language.markup" },
+      { id: "mdx", category_id: "language", subcategories: expect.stringContaining("language.runtime") },
+      { id: "stray", category_id: "backend", subcategories: "frontend.ui" },
+    ]);
+    const changed = await env.DB.prepare(
+      `SELECT id, category_id, name, sort_order FROM subcategories
+       WHERE id IN ('backend.web', 'devops.log', 'devops.monitoring', 'language.lang', 'mine.edge', 'infra.tunnel')
+       ORDER BY id`,
+    ).all();
+    expect(changed.results).toEqual([
+      { id: "backend.web", category_id: "backend", name: "サーバーの枠組み", sort_order: 1 },
+      { id: "devops.monitoring", category_id: "devops", name: "監視・ログ・エラー追跡", sort_order: 6 },
+      { id: "infra.tunnel", category_id: "infra", name: "トンネル", sort_order: 8 },
+      { id: "language.lang", category_id: "language", name: "プログラミング言語", sort_order: 1 },
+      { id: "mine.edge", category_id: "infra", name: "エッジ", sort_order: 108 },
+    ]);
+  });
 });
 
 async function rows() {
