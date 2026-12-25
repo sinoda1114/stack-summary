@@ -1,6 +1,7 @@
 import type { TechStatus } from "../shared/labels";
+import type { TechMarks } from "../shared/marks";
 
-export type OverviewTech = {
+export type OverviewTech = TechMarks & {
   id: string;
   name: string;
   status: TechStatus;
@@ -53,6 +54,20 @@ export function withTechMoved(categories: readonly OverviewCategory[], move: Tec
       return item.id === move.fromId ? { ...item, techs: withoutTech(item.techs, move.techId) } : item;
     }),
     ungrouped: withoutTech(category.ungrouped, move.techId),
+  }));
+}
+
+/** 技術の状態か印を変えた形。2 つ以上の小分類にある技術は、すべて変える。 */
+export function withTechChanged(
+  categories: readonly OverviewCategory[],
+  techId: string,
+  change: Partial<TechMarks & { status: TechStatus }>,
+): OverviewCategory[] {
+  const changed = (techs: OverviewTech[]) => techs.map((tech) => (tech.id === techId ? { ...tech, ...change } : tech));
+  return categories.map((category) => ({
+    ...category,
+    subcategories: category.subcategories.map((item) => ({ ...item, techs: changed(item.techs) })),
+    ungrouped: changed(category.ungrouped),
   }));
 }
 

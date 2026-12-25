@@ -80,6 +80,94 @@
   user-select: none;
 }
 
+.tech-cell {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.tech-item svg {
+  flex: none;
+}
+
+/* 触れた技術の上に出す。名前の幅が変わっても動かないよう、左にそろえる。 */
+.tech-tools {
+  position: absolute;
+  bottom: calc(100% - 5px);
+  left: 0;
+  z-index: 2;
+  display: flex;
+  padding: 1px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 8px;
+  background: var(--mantine-color-white);
+  box-shadow: 0 4px 14px rgb(22 24 29 / 16%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tech-cell:hover .tech-tools,
+.tech-cell:has(:focus-visible) .tech-tools,
+.tech-tools:has([aria-expanded="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* つかんで動かしている間は、置き場所を隠さない。 */
+.shelves:has([data-held]) .tech-tools {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tech-tools button,
+.star-picker button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--stack-dimmed);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tech-tools button {
+  width: 32px;
+  height: 26px;
+}
+
+.star-picker {
+  display: flex;
+}
+
+.star-picker button {
+  width: 36px;
+  height: 36px;
+  color: var(--mantine-color-text);
+  font-size: 20px;
+}
+
+.tech-tools button:hover,
+.star-picker button:hover {
+  background: var(--stack-chip);
+}
+
+.tech-tools button:focus-visible,
+.star-picker button:focus-visible {
+  outline: 2px solid var(--mantine-color-accent-6);
+  outline-offset: -2px;
+}
+
+:is(.tech-tools, .star-picker) .mark-following[aria-pressed="true"] {
+  color: var(--mantine-color-accent-6);
+}
+
+:is(.tech-tools, .star-picker) .mark-favorite[aria-pressed="true"] {
+  color: var(--mantine-color-red-8);
+}
+
 .tech-place {
   display: flex;
   flex-direction: column;

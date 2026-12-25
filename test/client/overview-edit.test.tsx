@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OverviewPage } from "../../src/client/pages/OverviewPage";
-import type { OverviewCategory } from "../../src/client/shelf";
+import type { OverviewCategory, OverviewTech } from "../../src/client/shelf";
 
 type Call = { method: string; url: string; body: unknown };
 
@@ -168,7 +168,7 @@ describe("全体図の上での編集", () => {
   });
 
   it("2 つの小分類にある技術を、もう片方の自分の右で放すと、その位置に入る", async () => {
-    shown[0]?.subcategories[1]?.techs.push({ id: "bash", name: "Bash", status: "unrated", memoCount: 0 });
+    shown[0]?.subcategories[1]?.techs.push({ id: "bash", name: "Bash", status: "unrated", memoCount: 0, stars: 0, following: false, favorite: false });
     await renderPage();
     drag(tech("lang", "Bash"), tech("runtime", "Bash"), "right");
     expect(names("runtime")).toEqual(["Bun", "Bash"]);
@@ -192,7 +192,7 @@ describe("全体図の上での編集", () => {
 
   it("技術ごと消すときは、残るメモの数を見せてから消し、元に戻せる", async () => {
     await renderPage();
-    await userEvent.click(tech("lang", "Bash"));
+    await openPanel("lang", "Bash");
     await userEvent.click(await screen.findByRole("button", { name: "技術ごと消す" }));
     expect(calls).toEqual([]);
     const confirm = within(screen.getByRole("group", { name: "Bash を消す" }));
@@ -210,7 +210,7 @@ describe("全体図の上での編集", () => {
 
   it("言葉で絞って 1 つの小分類しか見えていなくても、その小分類から外すだけにできる", async () => {
     await renderPage("?q=b");
-    await userEvent.click(tech("runtime", "Bun"));
+    await openPanel("runtime", "Bun");
     await userEvent.click(await screen.findByRole("button", { name: /から外す/ }));
     await waitFor(() =>
       expect(calls).toEqual([{ method: "DELETE", url: "/api/techs/bun/subcategories/runtime", body: null }]),
@@ -220,7 +220,7 @@ describe("全体図の上での編集", () => {
   it("技術を押した窓から、別の小分類を探して移せる。絞り込み中もできる", async () => {
     await renderPage("?status=unrated");
     expect(screen.queryByRole("button", { name: /を編集/ })).toBeNull();
-    await userEvent.click(tech("lang", "Bash"));
+    await openPanel("lang", "Bash");
     expect(screen.queryByRole("button", { name: "左端にする" })).toBeNull();
     const field = await screen.findByRole("combobox", { name: "別の小分類へ移す" });
     await waitFor(() => expect(field).toHaveProperty("disabled", false));
@@ -232,13 +232,69 @@ describe("全体図の上での編集", () => {
 
   it("技術を押した窓から、別の小分類にも並べられる", async () => {
     await renderPage();
-    await userEvent.click(tech("lang", "Bash"));
+    await openPanel("lang", "Bash");
     const field = await screen.findByRole("combobox", { name: "別の小分類にも並べる" });
     await waitFor(() => expect(field).toHaveProperty("disabled", false));
     await userEvent.type(field, "CMS");
     await userEvent.click(await screen.findByRole("option", { name: "CMS" }));
     expect(await screen.findByText("Bash を「CMS」にも並べました")).toBeTruthy();
     expect(calls).toEqual([{ method: "POST", url: "/api/techs/bash/place", body: { fromId: null, toId: "cms" } }]);
+  });
+
+  it("押すたびにスターが 1 つ増えて色が濃くなり、同じ技術はどの小分類でもそろう", async () => {
+    shown[0]?.subcategories[1]?.techs.push({ ...item("Bash") });
+    await renderPage();
+    await userEvent.click(tech("lang", "Bash"));
+    await userEvent.click(tech("lang", "Bash ★1"));
+    expect(tech("runtime", "Bash ★2").style.background).not.toBe("");
+    expect(tech("lang", "Bend").style.background).toBe("");
+    await waitFor(() => expect(calls.at(-1)).toEqual({ method: "PATCH", url: "/api/techs/bash", body: { stars: 2 } }));
+  });
+
+  it("保存を待つ間に続けて押したら、最後の数だけを送る", async () => {
+    await renderPage();
+    held = [];
+    await userEvent.click(tech("lang", "Bash"));
+    await waitFor(() => expect(held).toHaveLength(1));
+    await userEvent.click(tech("lang", "Bash ★1"));
+    await userEvent.click(tech("lang", "Bash ★2"));
+    held[0]?.();
+    await waitFor(() => expect(held).toHaveLength(2));
+    held[1]?.();
+    await waitFor(() => expect(tech("lang", "Bash ★3")).toBeTruthy());
+    expect(calls.map((call) => call.body)).toEqual([{ stars: 1 }, { stars: 3 }]);
+  });
+
+  it("5 の次は 0 に戻り、元に戻すと 5 になる", async () => {
+    shown[0]?.subcategories[0]?.techs.splice(1, 1, { ...item("Bend"), stars: 5 });
+    await renderPage();
+    await userEvent.click(tech("lang", "Bend ★5"));
+    expect(tech("lang", "Bend")).toBeTruthy();
+    await screen.findByText("Bend のスターを 0 に戻しました");
+    await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    await screen.findByText("元に戻しました");
+    expect(calls.map((call) => call.body)).toEqual([{ stars: 0 }, { stars: 5 }]);
+  });
+
+  it("「⋯」の窓でスターの数を直接選べる。注目とお気に入りは、付けると名前の横に残る", async () => {
+    await renderPage();
+    await openPanel("lang", "Bash");
+    await userEvent.click(await screen.findByRole("button", { name: "スター 4" }));
+    const marks = within(screen.getByRole("group", { name: "スターと印" }));
+    await userEvent.click(marks.getByRole("button", { name: "Bash を注目にする" }));
+    await userEvent.click(marks.getByRole("button", { name: "Bash をお気に入りにする" }));
+    expect(tech("lang", "Bash ★4 注目 お気に入り")).toBeTruthy();
+    await waitFor(() =>
+      expect(Object.assign({}, ...calls.map((call) => call.body))).toEqual({ stars: 4, following: true, favorite: true }),
+    );
+  });
+
+  it("印を保存できなければ理由を出し、元の数に戻す", async () => {
+    await renderPage();
+    refuse = { code: "not_found", message: "技術が見つかりません" };
+    await userEvent.click(tech("lang", "Bash"));
+    expect((await screen.findByRole("alert")).textContent).toContain("保存できませんでした。技術が見つかりません");
+    await waitFor(() => expect(tech("lang", "Bash")).toBeTruthy());
   });
 
   it("小分類の名前をその場で変え、元に戻せる。同じ名前があれば知らせる", async () => {
@@ -295,8 +351,11 @@ describe("全体図の上での編集", () => {
   });
 });
 
+function item(name: string): OverviewTech {
+  return { id: name.toLowerCase(), name, status: "unrated", memoCount: 0, stars: 0, following: false, favorite: false };
+}
+
 function overview(): OverviewCategory[] {
-  const item = (name: string) => ({ id: name.toLowerCase(), name, status: "unrated" as const, memoCount: 0 });
   return [
     {
       id: "base",
@@ -366,6 +425,10 @@ function names(rowId: string): (string | null)[] {
 
 function tech(rowId: string, name: string): HTMLElement {
   return within(row(rowId)).getByRole("button", { name });
+}
+
+async function openPanel(rowId: string, name: string): Promise<void> {
+  await userEvent.click(within(row(rowId)).getByRole("button", { name: `${name} の評価と移動` }));
 }
 
 /** jsdom は配置を計算しない。技術を画面の順に横一列へ置いたことにし、target の左右どちらかを指す。 */

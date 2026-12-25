@@ -121,10 +121,8 @@ function ShelfRow(
         {visible.map((tech) => (
           <TechItem
             key={tech.id}
-            id={tech.id}
-            name={tech.name}
-            status={tech.status}
-            readOnly={editor === null}
+            tech={tech}
+            onMark={editor === null ? null : (change) => editor.mark(tech, change)}
             onRated={(next) => props.onRated(tech.id, next)}
             actions={
               editor === null

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import type { TechMarks } from "../../shared/marks";
 import { requestJson, type ApiResult } from "../api";
 import {
   findSubcategory,
@@ -6,6 +7,7 @@ import {
   techsById,
   withRenamed,
   withSubcategoryMoved,
+  withTechChanged,
   withTechMoved,
   withTechRemoved,
   type OverviewCategory,
@@ -37,6 +39,8 @@ export function useShelfEditor(
   const [notice, setNotice] = useState<EditNotice | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const edits = useRef(0);
+  // まだ送っていない印。続けて押したら、最後の値だけを送る。
+  const marks = useRef(new Map<string, Partial<TechMarks>>());
 
   const dismiss = useCallback(() => setNotice(null), []);
 
@@ -202,9 +206,35 @@ export function useShelfEditor(
     });
   }
 
+  function mark(tech: OverviewTech, change: Partial<TechMarks>): void {
+    setCategories((current) => (current === null ? null : withTechChanged(current, tech.id, change)));
+    marks.current.set(tech.id, { ...marks.current.get(tech.id), ...change });
+    enqueue(async (isLatest) => {
+      const unsent = marks.current.get(tech.id);
+      if (unsent === undefined) {
+        return;
+      }
+      marks.current.delete(tech.id);
+      const save = (next: Partial<TechMarks>) => send("PATCH", `/api/techs/${tech.id}`, next);
+      const saved = await save(unsent);
+      if (!saved.success) {
+        setNotice({ text: `保存できませんでした。${saved.error.message}`, failed: true, undo: null });
+        reload();
+      } else if (unsent.stars === 0 && isLatest()) {
+        // 押しすぎて 0 に戻ったときのために、前の数へ戻せるようにする。
+        setNotice({
+          text: `${tech.name} のスターを 0 に戻しました`,
+          failed: false,
+          undo: () => save({ stars: tech.stars }),
+        });
+      }
+    });
+  }
+
   return {
     notice,
     dismiss,
+    mark,
     undo,
     drop,
     moveTech,

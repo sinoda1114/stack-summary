@@ -626,7 +626,7 @@ body:has(.sidebar-drawer) {
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 0 4px;
+  gap: 2px 4px;
   margin-left: -10px;
 }
 

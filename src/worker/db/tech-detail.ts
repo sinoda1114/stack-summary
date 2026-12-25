@@ -1,4 +1,5 @@
 import { isTechStatus, type TechStatus } from "../../shared/labels";
+import type { TechMarks } from "../../shared/marks";
 import { settleCategories } from "./subcategory-admin";
 import { upsertTag } from "./tags";
 
@@ -136,7 +137,7 @@ export async function loadTechDetail(
 export async function patchTech(
   db: D1Database,
   id: string,
-  patch: {
+  patch: Partial<TechMarks> & {
     status?: TechStatus;
     reason?: string | null;
     categoryId?: string | null;
@@ -167,10 +168,22 @@ export async function patchTech(
     await assertSubcategories(db, patch.subcategoryIds);
   }
   const assignments: string[] = ["updated_at = ?"];
-  const values: (string | null)[] = [now];
+  const values: (string | number | null)[] = [now];
   if (patch.status !== undefined) {
     assignments.push("status = ?", "status_by = 'user'");
     values.push(patch.status);
+  }
+  if (patch.stars !== undefined) {
+    assignments.push("stars = ?");
+    values.push(patch.stars);
+  }
+  if (patch.following !== undefined) {
+    assignments.push("following = ?");
+    values.push(Number(patch.following));
+  }
+  if (patch.favorite !== undefined) {
+    assignments.push("favorite = ?");
+    values.push(Number(patch.favorite));
   }
   if (patch.reason !== undefined) {
     assignments.push("reason = ?", "reason_by = ?");

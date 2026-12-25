@@ -14,7 +14,7 @@ import { useMemoSearch, type MemoSearch } from "../hooks/useMemoSearch";
 import { useShelfDrag } from "../hooks/useShelfDrag";
 import { useShelfEditor } from "../hooks/useShelfEditor";
 import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
-import { emptyKey, shelfRows, techsById, type OverviewCategory, type OverviewTech } from "../shelf";
+import { emptyKey, shelfRows, techsById, withTechChanged, type OverviewCategory } from "../shelf";
 
 export function OverviewPage() {
   const mobile = useIsMobile();
@@ -116,16 +116,7 @@ export function OverviewPage() {
       // 絞り込みから外れた技術のボタンは消える。キーボードの位置を失わないよう、絞り込みへ移す。
       statusFilter.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
     }
-    const rate = (techs: OverviewTech[]): OverviewTech[] =>
-      techs.map((tech) => (tech.id === id ? { ...tech, status: next } : tech));
-    setCategories(
-      (current) =>
-        current?.map((category) => ({
-          ...category,
-          subcategories: category.subcategories.map((item) => ({ ...item, techs: rate(item.techs) })),
-          ungrouped: rate(category.ungrouped),
-        })) ?? null,
-    );
+    setCategories((current) => (current === null ? null : withTechChanged(current, id, { status: next })));
   }
 
   const filtering = status !== null || tag !== null || searched.length > 0;
