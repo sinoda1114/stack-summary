@@ -4,9 +4,13 @@ ACCESS_TEAM_DOMAIN=https://example.cloudflareaccess.com
 ACCESS_AUD=replace-me
 OWNER_EMAIL=owner@example.com
 APP_ORIGIN=http://localhost:8787
+# 生成の担当。workers-ai か gemini。
+GENERATION_PROVIDER=workers-ai
+# 仮。文脈 131000 のカタログ ID。
+WORKERS_AI_MODEL_LIGHT=@cf/meta/llama-4-scout-17b-16e-instruct
+WORKERS_AI_MODEL_HEAVY=@cf/meta/llama-4-scout-17b-16e-instruct
+# GENERATION_PROVIDER=gemini のときだけ使う。
 GEMINI_API_KEY=replace-me
-# 仮。生成のみ。文脈 131000 のカタログ ID。JSON Mode 対応表には無い。実測前。
-GEMINI_MODEL_LIGHT=@cf/meta/llama-4-scout-17b-16e-instruct
-# 仮。生成のみ。LIGHT と同じ。50000 字の分割入力向け。実測前。
-GEMINI_MODEL_HEAVY=@cf/meta/llama-4-scout-17b-16e-instruct
+GEMINI_MODEL_LIGHT=gemini-flash-lite-latest
+GEMINI_MODEL_HEAVY=gemini-flash-latest
 IMPORT_MAX_CHARS=50000

@@ -20,7 +20,7 @@ import {
 import { extractSystemPrompt, extractTechSchema } from "../../src/worker/ai/prompts/extract.v1";
 import { splitMemoSchema, splitSystemPrompt } from "../../src/worker/ai/prompts/split.v1";
 import { splitMemos } from "../../src/worker/ai/split-memos";
-import { importTextProblem, readGeminiRuntime } from "../../src/worker/env";
+import { importTextProblem } from "../../src/worker/env";
 import { z } from "zod";
 
 const catalog: Pick<ClassifierInput, "categories" | "subcategories"> = {
@@ -371,35 +371,10 @@ describe("Gemini の指示とモック", () => {
 });
 
 describe("仮の取り込み上限", () => {
-  it("空と 50000 超を拒み、軽いモデルか重いモデルが空なら設定を読まない", () => {
+  it("空と 50000 超を拒む", () => {
     expect(importTextProblem("   ", 50000)).toBe("empty");
     expect(importTextProblem("a".repeat(50000), 50000)).toBeNull();
     expect(importTextProblem("a".repeat(50001), 50000)).toBe("too_long");
-    expect(
-      readGeminiRuntime({
-        GEMINI_MODEL_LIGHT: " ",
-        GEMINI_MODEL_HEAVY: "heavy-model",
-        IMPORT_MAX_CHARS: "50000",
-      }),
-    ).toBeNull();
-    expect(
-      readGeminiRuntime({
-        GEMINI_MODEL_LIGHT: "light-model",
-        GEMINI_MODEL_HEAVY: " ",
-        IMPORT_MAX_CHARS: "50000",
-      }),
-    ).toBeNull();
-    expect(
-      readGeminiRuntime({
-        GEMINI_MODEL_LIGHT: "light-model",
-        GEMINI_MODEL_HEAVY: "heavy-model",
-        IMPORT_MAX_CHARS: "50000",
-      }),
-    ).toEqual({
-      modelLight: "light-model",
-      modelHeavy: "heavy-model",
-      importMaxChars: 50000,
-    });
   });
 });
 

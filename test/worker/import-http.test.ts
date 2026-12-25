@@ -5,6 +5,7 @@ import {
 import { env } from "cloudflare:workers";
 import { exportJWK, generateKeyPair, SignJWT, type JWK } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { insertQueuedImport, updateImport } from "../../src/worker/db/imports";
 import worker from "../../src/worker/index";
 import { FORBIDDEN_MESSAGE } from "../../src/worker/http";
 import { originMatches } from "../../src/worker/middleware/origin-check";
@@ -66,11 +67,66 @@ describe("取り込み API の入口", () => {
       error: { code: "empty", message: "本文が空です" },
     });
   });
+
+  it("生成の設定が無い再処理は履歴を変えず、設定後に再処理できる", async () => {
+    const now = "2026-12-25T00:00:00.000Z";
+    await insertQueuedImport(env.DB, {
+      id: "failed-import",
+      rawText: "本文",
+      rawHash: "failed-import-hash",
+      sourceLabel: null,
+      now,
+    });
+    await updateImport(env.DB, "failed-import", {
+      status: "failed",
+      error: "前の失敗",
+      now,
+    });
+    const created: unknown[] = [];
+    const workflow = {
+      async create(options: unknown) {
+        created.push(options);
+      },
+      async get() {
+        throw new Error("not found");
+      },
+    };
+    const request = {
+      origin: "https://stack.example.com",
+      path: "/api/imports/failed-import/reprocess",
+      body: "",
+    };
+
+    const missingKey = await call({
+      ...request,
+      env: { GENERATION_PROVIDER: "gemini", IMPORT_WORKFLOW: workflow },
+    });
+    expect(missingKey.status).toBe(500);
+    expect(await missingKey.json()).toMatchObject({ error: { code: "config" } });
+    expect(created).toEqual([]);
+    const row = await env.DB.prepare(
+      "SELECT status, error FROM imports WHERE id = 'failed-import'",
+    ).first();
+    expect(row).toEqual({ status: "failed", error: "前の失敗" });
+
+    const withKey = await call({
+      ...request,
+      env: {
+        GENERATION_PROVIDER: "gemini",
+        GEMINI_API_KEY: "key",
+        IMPORT_WORKFLOW: workflow,
+      },
+    });
+    expect(withKey.status).toBe(202);
+    expect(created).toHaveLength(1);
+  });
 });
 
 async function call(input: {
   origin: string | null;
   body: string;
+  path?: string;
+  env?: Record<string, unknown>;
 }): Promise<Response> {
   const token = await new SignJWT({ email: OWNER_EMAIL })
     .setProtectedHeader({ alg: "RS256", kid: "test" })
@@ -87,12 +143,12 @@ async function call(input: {
   }
   const ctx = createExecutionContext();
   const response = await worker.fetch(
-    new IncomingRequest("https://stack.example.com/api/imports", {
+    new IncomingRequest(`https://stack.example.com${input.path ?? "/api/imports"}`, {
       method: "POST",
       headers,
       body: input.body,
     }),
-    env,
+    { ...env, ...input.env } as Env,
     ctx,
   );
   await waitOnExecutionContext(ctx);

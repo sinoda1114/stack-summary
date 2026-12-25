@@ -298,7 +298,7 @@ export async function finishImport(
 }
 
 export async function failImport(
-  runner: ImportRunner,
+  runner: Pick<ImportRunner, "db" | "now">,
   importId: string,
   error: unknown,
 ): Promise<void> {

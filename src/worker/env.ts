@@ -13,30 +13,68 @@ export function importTextProblem(
   return null;
 }
 
-export type GeminiRuntime = {
+type GenerationSettings = {
   modelLight: string;
   modelHeavy: string;
   importMaxChars: number;
 };
 
-export function readGeminiRuntime(env: {
+export type GenerationRuntime =
+  | (GenerationSettings & { provider: "workers-ai" })
+  | (GenerationSettings & { provider: "gemini"; apiKey: string });
+
+export function readGenerationRuntime(env: {
+  GENERATION_PROVIDER: string;
+  WORKERS_AI_MODEL_LIGHT: string;
+  WORKERS_AI_MODEL_HEAVY: string;
   GEMINI_MODEL_LIGHT: string;
   GEMINI_MODEL_HEAVY: string;
+  GEMINI_API_KEY?: string;
   IMPORT_MAX_CHARS: string;
-}): GeminiRuntime | null {
-  const modelLight = env.GEMINI_MODEL_LIGHT.trim();
-  const modelHeavy = env.GEMINI_MODEL_HEAVY.trim();
-  const maxCharsText = env.IMPORT_MAX_CHARS.trim();
-  if (
-    modelLight.length === 0 ||
-    modelHeavy.length === 0 ||
-    !/^[1-9][0-9]*$/.test(maxCharsText)
-  ) {
+}): GenerationRuntime | null {
+  const importMaxChars = readPositiveInteger(env.IMPORT_MAX_CHARS);
+  if (importMaxChars === null) {
     return null;
   }
-  const importMaxChars = Number(maxCharsText);
-  if (!Number.isSafeInteger(importMaxChars)) {
+  switch (env.GENERATION_PROVIDER.trim()) {
+    case "workers-ai": {
+      const models = readModels(
+        env.WORKERS_AI_MODEL_LIGHT,
+        env.WORKERS_AI_MODEL_HEAVY,
+      );
+      return models === null
+        ? null
+        : { provider: "workers-ai", ...models, importMaxChars };
+    }
+    case "gemini": {
+      const models = readModels(env.GEMINI_MODEL_LIGHT, env.GEMINI_MODEL_HEAVY);
+      const apiKey = env.GEMINI_API_KEY?.trim() ?? "";
+      return models === null || apiKey.length === 0
+        ? null
+        : { provider: "gemini", apiKey, ...models, importMaxChars };
+    }
+    default:
+      return null;
+  }
+}
+
+function readModels(
+  light: string,
+  heavy: string,
+): { modelLight: string; modelHeavy: string } | null {
+  const modelLight = light.trim();
+  const modelHeavy = heavy.trim();
+  if (modelLight.length === 0 || modelHeavy.length === 0) {
     return null;
   }
-  return { modelLight, modelHeavy, importMaxChars };
+  return { modelLight, modelHeavy };
+}
+
+function readPositiveInteger(value: string): number | null {
+  const text = value.trim();
+  if (!/^[1-9][0-9]*$/.test(text)) {
+    return null;
+  }
+  const parsed = Number(text);
+  return Number.isSafeInteger(parsed) ? parsed : null;
 }
