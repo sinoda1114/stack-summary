@@ -276,6 +276,23 @@ describe("全体図の上での編集", () => {
     expect(calls.map((call) => call.body)).toEqual([{ stars: 0 }, { stars: 5 }]);
   });
 
+  it("保存を待つ間に続けて押して 0 に戻っても、直前に見えていた 5 に戻せる", async () => {
+    shown[0]?.subcategories[0]?.techs.splice(1, 1, { ...item("Bend"), stars: 3 });
+    await renderPage();
+    held = [];
+    await userEvent.click(tech("lang", "Bend ★3"));
+    await waitFor(() => expect(held).toHaveLength(1));
+    await userEvent.click(tech("lang", "Bend ★4"));
+    await userEvent.click(tech("lang", "Bend ★5"));
+    const waiting = held;
+    held = null;
+    waiting[0]?.();
+    await screen.findByText("Bend のスターを 0 に戻しました");
+    await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    await screen.findByText("元に戻しました");
+    expect(calls.map((call) => call.body)).toEqual([{ stars: 4 }, { stars: 0 }, { stars: 5 }]);
+  });
+
   it("「⋯」の窓でスターの数を直接選べる。注目とお気に入りは、付けると名前の横に残る", async () => {
     await renderPage();
     await openPanel("lang", "Bash");

@@ -17,6 +17,9 @@ import type { ShelfDrop } from "./useShelfDrag";
 
 type Request = () => Promise<ApiResult<unknown>>;
 
+/** resetFrom は、スターを 0 に戻す直前に見えていた数。 */
+type UnsentMarks = { change: Partial<TechMarks>; resetFrom: number };
+
 type Undoable = { undo: unknown };
 
 export type EditNotice = { text: string; failed: boolean; undo: Request | null };
@@ -40,7 +43,7 @@ export function useShelfEditor(
   const queue = useRef<Promise<void>>(Promise.resolve());
   const edits = useRef(0);
   // まだ送っていない印。続けて押したら、最後の値だけを送る。
-  const marks = useRef(new Map<string, Partial<TechMarks>>());
+  const marks = useRef(new Map<string, UnsentMarks>());
 
   const dismiss = useCallback(() => setNotice(null), []);
 
@@ -208,25 +211,30 @@ export function useShelfEditor(
 
   function mark(tech: OverviewTech, change: Partial<TechMarks>): void {
     setCategories((current) => (current === null ? null : withTechChanged(current, tech.id, change)));
-    marks.current.set(tech.id, { ...marks.current.get(tech.id), ...change });
-    enqueue(async (isLatest) => {
+    const waiting = marks.current.get(tech.id);
+    marks.current.set(tech.id, {
+      change: { ...waiting?.change, ...change },
+      resetFrom: change.stars === 0 ? tech.stars : (waiting?.resetFrom ?? 0),
+    });
+    enqueue(async () => {
       const unsent = marks.current.get(tech.id);
       if (unsent === undefined) {
         return;
       }
       marks.current.delete(tech.id);
       const save = (next: Partial<TechMarks>) => send("PATCH", `/api/techs/${tech.id}`, next);
-      const saved = await save(unsent);
+      const saved = await save(unsent.change);
       if (!saved.success) {
         setNotice({ text: `保存できませんでした。${saved.error.message}`, failed: true, undo: null });
         reload();
-      } else if (unsent.stars === 0 && isLatest()) {
+      } else if (unsent.change.stars === 0 && marks.current.get(tech.id)?.change.stars === undefined) {
         // 押しすぎて 0 に戻ったときのために、前の数へ戻せるようにする。
-        setNotice({
+        const reset = {
           text: `${tech.name} のスターを 0 に戻しました`,
           failed: false,
-          undo: () => save({ stars: tech.stars }),
-        });
+          undo: () => save({ stars: unsent.resetFrom }),
+        };
+        setNotice((current) => (current?.failed === true ? current : reset));
       }
     });
   }
