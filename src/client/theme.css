@@ -610,7 +610,7 @@ body:has(.sidebar-drawer) {
 }
 
 .shelf-label {
-  flex: 0 0 170px;
+  flex: 0 0 184px;
   padding: 8px 0;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -919,3 +919,186 @@ select,
   }
 }
 
+
+/* 全体図の上での編集。取っ手とメニューは、触れた行だけに出す。 */
+.shelf-head {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.shelf-row {
+  position: relative;
+}
+
+.shelf-menu,
+.shelf-grip {
+  color: var(--stack-dimmed);
+  opacity: 0;
+}
+
+.shelf-head:hover .shelf-menu,
+.shelf-row:hover .shelf-menu,
+.shelf-row:hover .shelf-grip,
+.shelf-menu:focus-visible,
+.shelf-menu[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.shelf-head .shelf-menu {
+  margin-top: -4px;
+}
+
+.shelf-row > .shelf-menu {
+  position: absolute;
+  top: 9px;
+  left: 158px;
+}
+
+.shelf-row:has(> .shelf-menu) > .shelf-label {
+  padding-right: 26px;
+}
+
+.shelf-grip {
+  position: absolute;
+  top: 4px;
+  left: -22px;
+  width: 22px;
+  line-height: 38px;
+  text-align: center;
+  cursor: grab;
+  user-select: none;
+}
+
+.shelf-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding: 4px 0;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.shelf-foot .text-button {
+  min-height: 32px;
+  color: var(--stack-dimmed);
+  font-size: 13px;
+}
+
+.shelf-empty {
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+.tech-item[data-tech] {
+  position: relative;
+  user-select: none;
+}
+
+.tech-place {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+[data-held] {
+  opacity: 0.4;
+}
+
+.shelf-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 300;
+  padding: 6px 14px;
+  border: 1px solid var(--mantine-color-accent-6);
+  border-radius: 8px;
+  background: var(--mantine-color-white);
+  box-shadow: 0 8px 24px rgb(22 24 29 / 18%);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.shelf-row[data-drop="over"] {
+  background: var(--mantine-color-accent-0);
+}
+
+/* 置かれる位置の線。技術は縦、小分類は横に引く。 */
+.tech-item[data-drop]::after,
+.shelf-row[data-drop="before"]::after,
+.shelf-row[data-drop="after"]::after {
+  content: "";
+  position: absolute;
+  border-radius: 2px;
+  background: var(--mantine-color-accent-6);
+}
+
+.tech-item[data-drop]::after {
+  top: 5px;
+  bottom: 5px;
+  width: 3px;
+}
+
+.tech-item[data-drop="before"]::after {
+  left: -3px;
+}
+
+.tech-item[data-drop="after"]::after {
+  right: -4px;
+}
+
+.shelf-row[data-drop="before"]::after,
+.shelf-row[data-drop="after"]::after {
+  left: 0;
+  right: 0;
+  height: 3px;
+}
+
+.shelf-row[data-drop="before"]::after {
+  top: -2px;
+}
+
+.shelf-row[data-drop="after"]::after {
+  bottom: -2px;
+}
+
+.edit-notice {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 200px);
+  padding: 6px 8px 6px 18px;
+  border-radius: 10px;
+  background: var(--mantine-color-text);
+  color: var(--mantine-color-white);
+  font-size: 14px;
+  transform: translateX(-50%);
+}
+
+.edit-notice[hidden] {
+  display: none;
+}
+
+.edit-undo {
+  flex: none;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--mantine-color-accent-2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (hover: none) {
+  .shelf-menu {
+    opacity: 1;
+  }
+}

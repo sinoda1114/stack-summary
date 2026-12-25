@@ -1,5 +1,5 @@
 import { Popover, Text } from "@mantine/core";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { TECH_STATUS_LABELS, TECH_STATUSES, type TechStatus } from "../../shared/labels";
 import { requestJson } from "../api";
@@ -11,6 +11,8 @@ type TechItemProps = {
   status: TechStatus;
   readOnly: boolean;
   onRated: (status: TechStatus) => void;
+  /** 評価の下に足す操作。終わったら close で閉じる。 */
+  actions?: (close: () => void) => ReactNode;
 };
 
 type TechNote = {
@@ -33,7 +35,7 @@ export function TechItem(props: TechItemProps) {
   return (
     <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md" trapFocus returnFocus>
       <Popover.Target>
-        <button type="button" className="tech-item" onClick={() => setOpened(!opened)}>
+        <button type="button" className="tech-item" data-tech={props.id} onClick={() => setOpened(!opened)}>
           <TechName name={props.name} status={props.status} />
         </button>
       </Popover.Target>
@@ -44,7 +46,9 @@ export function TechItem(props: TechItemProps) {
             setOpened(false);
             props.onRated(status);
           }}
-        />
+        >
+          {props.actions?.(() => setOpened(false))}
+        </RatePanel>
       </Popover.Dropdown>
     </Popover>
   );
@@ -64,7 +68,7 @@ function TechName(props: { name: string; status: TechStatus }) {
   );
 }
 
-function RatePanel(props: TechItemProps) {
+function RatePanel(props: TechItemProps & { children: ReactNode }) {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -100,6 +104,7 @@ function RatePanel(props: TechItemProps) {
           </button>
         ))}
       </div>
+      {props.children}
       <Link to={`/techs/${props.id}`}>詳しく見る</Link>
     </div>
   );

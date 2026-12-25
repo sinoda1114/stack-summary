@@ -1,0 +1,95 @@
+import type { TechStatus } from "../shared/labels";
+
+export type OverviewTech = {
+  id: string;
+  name: string;
+  status: TechStatus;
+  memoCount: number;
+};
+
+export type OverviewSubcategory = { id: string; name: string; techs: OverviewTech[] };
+
+// id が null の大分類は、まだ分類していない技術の置き場である。
+export type OverviewCategory = {
+  id: string | null;
+  name: string;
+  subcategoryCount: number;
+  subcategories: OverviewSubcategory[];
+  ungrouped?: OverviewTech[];
+};
+
+export type TechMove = { techId: string; fromId: string | null; toId: string; order: string[] };
+export type SubcategoryMove = { id: string; categoryId: string; order: string[] };
+
+/** id を afterId の直後へ動かした並び。afterId が null なら先頭に置く。 */
+export function insertAfter(ids: readonly string[], id: string, afterId: string | null): string[] {
+  const rest = ids.filter((item) => item !== id);
+  rest.splice(afterId === null ? 0 : rest.indexOf(afterId) + 1, 0, id);
+  return rest;
+}
+
+export function findSubcategory(categories: readonly OverviewCategory[], id: string) {
+  for (const category of categories) {
+    const subcategory = category.subcategories.find((item) => item.id === id);
+    if (subcategory !== undefined) {
+      return { category, subcategory };
+    }
+  }
+  return null;
+}
+
+/** 保存を待たずに画面へ出す、技術の移動の結果。サーバーの placeTech と同じ決まりで動かす。 */
+export function withTechMoved(categories: readonly OverviewCategory[], move: TechMove): OverviewCategory[] {
+  const target = findSubcategory(categories, move.toId)?.category;
+  const techs = new Map(
+    categories
+      .flatMap((category) => [...category.subcategories.flatMap((item) => item.techs), ...(category.ungrouped ?? [])])
+      .map((tech) => [tech.id, tech]),
+  );
+  const without = (list: readonly OverviewTech[]) => list.filter((tech) => tech.id !== move.techId);
+  return categories.map((category) => ({
+    ...category,
+    subcategories: category.subcategories.map((item) => {
+      if (item.id === move.toId) {
+        return { ...item, techs: move.order.flatMap((id) => techs.get(id) ?? []) };
+      }
+      return category !== target || item.id === move.fromId ? { ...item, techs: without(item.techs) } : item;
+    }),
+    ungrouped: without(category.ungrouped ?? []),
+  }));
+}
+
+/** 保存を待たずに画面へ出す、小分類の移動の結果。サーバーの placeSubcategory と同じ決まりで動かす。 */
+export function withSubcategoryMoved(
+  categories: readonly OverviewCategory[],
+  move: SubcategoryMove,
+): OverviewCategory[] {
+  const found = findSubcategory(categories, move.id);
+  if (found === null) {
+    return [...categories];
+  }
+  const moving = found.category.id !== move.categoryId;
+  const followed = new Set(found.subcategory.techs.map((tech) => tech.id));
+  return categories.map((category) => {
+    if (category.id === move.categoryId) {
+      const owned = new Map([...category.subcategories, found.subcategory].map((item) => [item.id, item]));
+      const subcategories = move.order.flatMap((id) => owned.get(id) ?? []);
+      return { ...category, subcategories, subcategoryCount: subcategories.length };
+    }
+    if (!moving || category !== found.category) {
+      return category;
+    }
+    const subcategories = category.subcategories
+      .filter((item) => item.id !== move.id)
+      .map((item) => ({ ...item, techs: item.techs.filter((tech) => !followed.has(tech.id)) }));
+    return { ...category, subcategories, subcategoryCount: subcategories.length };
+  });
+}
+
+export function withRenamed(categories: readonly OverviewCategory[], id: string, name: string): OverviewCategory[] {
+  return categories.map((category) => ({
+    ...category,
+    name: category.id === id ? name : category.name,
+    subcategories: category.subcategories.map((item) => (item.id === id ? { ...item, name } : item)),
+  }));
+}
