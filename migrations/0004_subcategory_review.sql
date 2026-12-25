@@ -12,3 +12,14 @@ UPDATE subcategories SET name = 'MCP・スキルの中継'
 WHERE id = 'ai-app.connect' AND name = '外部サービスとの連携';
 UPDATE subcategories SET sort_order = 6 WHERE id = 'ai-app.connect';
 UPDATE subcategories SET sort_order = 7 WHERE id = 'ai-app.protocol';
+
+-- AI が書くこと、AI の書いたコードを確かめることを重視した言語を分ける。
+INSERT OR IGNORE INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at)
+VALUES
+  ('language.ai-lang', 'language', 'AI 向けプログラミング言語', 2, 'user', 1, '2026-12-25T00:00:00.000Z'),
+  ('devops.analytics', 'devops', 'アクセス解析', 9, 'user', 1, '2026-12-25T00:00:00.000Z');
+UPDATE subcategories SET sort_order = 3 WHERE id = 'language.markup';
+UPDATE subcategories SET sort_order = 4 WHERE id = 'language.runtime';
+UPDATE subcategories SET sort_order = 5 WHERE id = 'language.schema';
+UPDATE subcategories SET sort_order = 6 WHERE id = 'language.http';
+UPDATE subcategories SET sort_order = 7 WHERE id = 'language.library';

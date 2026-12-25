@@ -102,6 +102,7 @@ export const provisionalCategoryGuidance: readonly CategoryGuidance[] = [
 // 小分類ごとの例。利用者が分類した技術がまだ無い小分類でだけ、選ぶ手がかりにする。
 export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = {
   "language.lang": ["TypeScript", "Rust"],
+  "language.ai-lang": ["Rattle", "Bend", "Vera"],
   "language.markup": ["JSX"],
   "language.runtime": ["Node.js", "Bun", "Deno"],
   "language.schema": ["Zod", "Valibot"],
@@ -169,6 +170,7 @@ export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = 
   "devops.monitoring": ["Sentry", "Datadog"],
   "devops.log": ["evlog"],
   "devops.incident": ["PagerDuty", "Statuspage"],
+  "devops.analytics": ["Google Analytics", "Plausible"],
   "security.dependency": ["Socket", "Dependabot", "Snyk"],
   "security.code": ["CodeQL", "Claude Security"],
   "security.pentest": ["Strix", "Burp Suite"],
