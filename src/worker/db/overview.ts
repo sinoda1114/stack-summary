@@ -55,7 +55,7 @@ export async function loadOverview(
          AND (?2 IS NULL OR EXISTS (
            SELECT 1 FROM tech_tags tt
            JOIN tags g ON g.id = tt.tag_id
-           WHERE tt.tech_id = t.id AND (g.name = ?2 OR g.name_key = ?4)
+           WHERE tt.tech_id = t.id AND (g.name = ?2 OR g.name_key = ?4 OR lower(g.name) = ?4)
          ))
          AND (?3 IS NULL OR instr(lower(t.name), lower(?3)) > 0
               OR instr(lower(IFNULL(t.reason, '')), lower(?3)) > 0

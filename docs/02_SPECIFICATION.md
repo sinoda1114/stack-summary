@@ -453,7 +453,7 @@ Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemi
 | メソッド・パス | 内容 |
 | --- | --- |
 | `GET /api/health` | `OWNER_EMAIL` が無いときは JWT 無しで `{ ok: true }`。あるときは認証済みなら `{ ok: true }`、JWT が無ければ 403 |
-| `GET /api/overview?status=&tag=&q=` | 全体図。大分類 → 小分類 → 技術（`id` `name` `status` `memoCount`）。小分類の無い技術は `ungrouped`。未分類の技術があれば、`id` が `null` の「未分類」を最後に足す。`q` は技術名、別名、理由、関連メモの題と本文（大文字と小文字は区別しない）。技術は、採用中・試したい・様子見・未評価・見送り、メモの多い順、名前の順に並べる。大分類は絞る前の小分類数 `subcategoryCount` を返す。一致しない小分類は省く。小分類が 1 つだけで `ungrouped` が空の大分類は、小分類名を返してよいが、画面は出さない（FR-27）。関連メモは `memo_date` の降順、空なら `created_at` の降順 |
+| `GET /api/overview?status=&tag=&q=` | 全体図。大分類 → 小分類 → 技術（`id` `name` `status` `memoCount`）。小分類の無い技術は `ungrouped`。未分類の技術があれば、`id` が `null` の「未分類」を最後に足す。`q` は技術名、別名、理由、関連メモの題と本文（半角の英字は大文字と小文字を区別しない）。技術は、採用中・試したい・様子見・未評価・見送り、メモの多い順、名前の順に並べる。大分類は絞る前の小分類数 `subcategoryCount` を返す。一致しない小分類は省く。小分類が 1 つだけで `ungrouped` が空の大分類は、小分類名を返してよいが、画面は出さない（FR-27）。関連メモは `memo_date` の降順、空なら `created_at` の降順 |
 | `GET /api/tags` | 技術に付いているタグの名前。種類が違っても同じ名前は 1 つにまとめる。全体図の絞り込みに使う |
 | `GET /api/techs` | 技術の一覧（`id` `name` `status`）。統合先の候補はここから取る |
 | `GET /api/techs/:id` | 技術の詳細（別名・タグ・関連メモを新しい順、最終更新日） |

@@ -118,6 +118,31 @@ describe("全体図と技術詳細", () => {
     expect(tags.map((tag) => tag.name.toLowerCase())).toEqual(["edge"]);
   });
 
+  it("検索キーの無い重複タグでも、同じ名前なら絞り込みに含める", async () => {
+    const subcategoryId = await insertSubcategory("backend", "フレームワーク");
+    for (const [name, tagName, key] of [
+      ["Hono", "Security", "security"],
+      ["Motia", "security", null],
+    ] as const) {
+      const id = await insertTech(name, subcategoryId, null);
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO tags (id, name, kind, name_key) VALUES (?, ?, 'topic', ?)").bind(
+          tagName,
+          tagName,
+          key,
+        ),
+        env.DB.prepare("INSERT INTO tech_tags (tech_id, tag_id, source) VALUES (?, ?, 'model')").bind(
+          id,
+          tagName,
+        ),
+      ]);
+    }
+
+    expect(await listTechTags(env.DB)).toEqual([{ name: "Security" }]);
+    const tagged = await loadOverview(env.DB, { status: null, tag: "Security", q: null });
+    expect(tagged[0]?.subcategories[0]?.techs.map((tech) => tech.name)).toEqual(["Hono", "Motia"]);
+  });
+
   it("状態、メモの件数、名前の順に並べる", async () => {
     const importId = await insertImport();
     const subcategoryId = await insertSubcategory("backend", "フレームワーク");
