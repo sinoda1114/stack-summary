@@ -54,6 +54,14 @@ describe("メモ検索と格上げと書き出し", () => {
     expect(plain).not.toBe(percent);
   });
 
+  it("name_key の無い古いタグも、大文字小文字を無視して絞り込む", async () => {
+    const id = await insertMemo({ title: "古い", body: "本文", memoDate: null });
+    await tagMemo(id, "Edge");
+    await env.DB.prepare("UPDATE tags SET name_key = NULL").run();
+    const hits = await searchMemos(env.DB, { q: "", tag: "edge" });
+    expect(hits.memos.map((memo) => memo.id)).toEqual([id]);
+  });
+
   it("検索語が LIKE の 50 バイトを超えても、大文字小文字を無視して見つかる", async () => {
     const japanese = "あ".repeat(20);
     const english = "Ab".repeat(30);
@@ -86,8 +94,12 @@ describe("メモ検索と格上げと書き出し", () => {
       `…${"あ".repeat(30)}Passkey${"い".repeat(83)}…`,
       "短い本文",
     ]);
+    const url = `https://example.com/${"a".repeat(130)}`;
+    await insertMemo({ title: "長い URL", body: `${lead}${url}${tail}`, memoDate: "2026-05-01" });
+    const long = await searchMemos(env.DB, { q: url, tag: "" });
+    expect(long.memos[0]?.excerpt).toContain(url);
     const all = await searchMemos(env.DB, { q: "", tag: "" });
-    expect(all.memos.map((memo) => memo.excerpt)).toEqual([null, null]);
+    expect(all.memos.map((memo) => memo.excerpt)).toEqual([null, null, null]);
   });
 
   it("検索は 50 件を超えて続きを返す", async () => {

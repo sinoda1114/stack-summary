@@ -58,19 +58,21 @@ export async function searchMemos(
   const tag = input.tag.trim();
   const tagKey = tagNameKey(tag);
   const cursor = input.cursor ?? "";
+  // 長い URL などで探しても、当たった言葉が抜き出しの途中で切れないようにする。
+  const excerptLength = Math.max(EXCERPT_LENGTH, EXCERPT_LEAD + q.length + EXCERPT_LEAD);
   const listed = await db
     .prepare(
       `SELECT m.id, m.title, m.memo_date, m.created_at,
-              substr(m.body, max(1, instr(lower(m.body), lower(?)) - ${EXCERPT_LEAD}), ${EXCERPT_LENGTH}) AS excerpt,
+              substr(m.body, max(1, instr(lower(m.body), lower(?)) - ${EXCERPT_LEAD}), ${excerptLength}) AS excerpt,
               instr(lower(m.body), lower(?)) > ${EXCERPT_LEAD} + 1 AS cut_before,
-              length(m.body) >= max(1, instr(lower(m.body), lower(?)) - ${EXCERPT_LEAD}) + ${EXCERPT_LENGTH} AS cut_after
+              length(m.body) >= max(1, instr(lower(m.body), lower(?)) - ${EXCERPT_LEAD}) + ${excerptLength} AS cut_after
        FROM memos m
        WHERE (instr(lower(m.title), lower(?)) > 0 OR instr(lower(m.body), lower(?)) > 0)
          AND (
            ? = '' OR EXISTS (
              SELECT 1 FROM memo_tags mt
              JOIN tags t ON t.id = mt.tag_id
-             WHERE mt.memo_id = m.id AND (t.name = ? OR t.name_key = ?)
+             WHERE mt.memo_id = m.id AND (t.name = ? OR t.name_key = ? OR lower(t.name) = ?)
            )
          )
          AND (? = '' OR (
@@ -86,7 +88,7 @@ export async function searchMemos(
          || '|' || m.id DESC
        LIMIT ?`,
     )
-    .bind(q, q, q, q, q, tag, tag, tagKey, cursor, cursor, PAGE_SIZE + 1)
+    .bind(q, q, q, q, q, tag, tag, tagKey, tagKey, cursor, cursor, PAGE_SIZE + 1)
     .all<{
       id: string;
       title: string;
