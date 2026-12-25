@@ -42,7 +42,7 @@
 | --- | --- | --- |
 | `GENERATION_PROVIDER` | var | 生成の担当。`workers-ai` か `gemini`。それ以外は設定なしとして扱う（§6.8） |
 | `WORKERS_AI_MODEL_LIGHT` | var | Workers AI で生成するときの軽い処理のモデル名。仮値は `@cf/meta/llama-4-scout-17b-16e-instruct`。技術名の抽出と、問い合わせの答えの文。コードに埋め込まない |
-| `WORKERS_AI_MODEL_HEAVY` | var | Workers AI で生成するときの重い処理のモデル名。仮値は `@cf/meta/llama-4-scout-17b-16e-instruct`。メモの題、本文、日付を作る。コードに埋め込まない |
+| `WORKERS_AI_MODEL_HEAVY` | var | Workers AI で生成するときの重い処理のモデル名。仮値は `@cf/deepseek-ai/deepseek-v4.1-flash-1214`。メモの範囲、題、日付を決める。コードに埋め込まない |
 | `GEMINI_API_KEY` | secret | Gemini の API キー。`GENERATION_PROVIDER` が `gemini` のときだけ要る。デプロイの必須 secret にはしない |
 | `GEMINI_MODEL_LIGHT` | var | Gemini で生成するときの軽い処理のモデル名。仮値は `gemini-flash-lite-latest` |
 | `GEMINI_MODEL_HEAVY` | var | Gemini で生成するときの重い処理のモデル名。仮値は `gemini-flash-latest` |
@@ -401,7 +401,8 @@ Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemi
 - 分割で同じ行を分け合うメモは 1 件にまとめる。範囲が原文に合わない、または順が逆の出力と、メモも除いた件数も 0 件の出力は、不正として扱う。題が空なら本文の 1 行目を題にする。
 - 除いた件数は、どのメモにも入らなかった行のかたまりを数える。モデルが数え忘れても、抜けた行が件数に出る。
 - 分割の各回は、その区切りの原文しか見ない。日付の見出しが前の区切りにあるメモは、`memo_date` が NULL になることがある。
-- 実測（2026-12-25、本文も返させていた `split.v1`）: Workers AI は短いメモの取り込みと問い合わせに成功した。約 1 万字の分割は、応答が約 120 秒で時間切れになり失敗した。
+- 実測（2026-12-25、架空のメモ、ローカル D1）: 本文も返させていた `split.v1` は、約 1000 字で 120 秒の時間切れになった。`split.v2` は 1 区切り約 2000 字で、scout が中央値 57 秒（46〜80 秒）、deepseek-v4.1-flash が中央値 15 秒（6〜33 秒、各 5 回）。現実に近いメモ 3 回分で、scout は 5 行を抜かし、deepseek は 0 行だった。約 1 万字の取り込みは、分割を deepseek、抽出を scout にして約 4 分で終わった。そのため重いモデルを deepseek にする。
+- 抽出も deepseek にすると、4 件の比較では言及の誤りが減ったが、使用量が約 13 倍になった。軽いモデルは scout のままにする。
 
 | 処理 | 担当 | 一言 |
 | --- | --- | --- |

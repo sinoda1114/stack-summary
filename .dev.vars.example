@@ -8,7 +8,7 @@ APP_ORIGIN=http://localhost:8787
 GENERATION_PROVIDER=workers-ai
 # 仮。文脈 131000 のカタログ ID。
 WORKERS_AI_MODEL_LIGHT=@cf/meta/llama-4-scout-17b-16e-instruct
-WORKERS_AI_MODEL_HEAVY=@cf/meta/llama-4-scout-17b-16e-instruct
+WORKERS_AI_MODEL_HEAVY=@cf/deepseek-ai/deepseek-v4.1-flash-1214
 # GENERATION_PROVIDER=gemini のときだけ使う。
 GEMINI_API_KEY=replace-me
 GEMINI_MODEL_LIGHT=gemini-flash-lite-latest
