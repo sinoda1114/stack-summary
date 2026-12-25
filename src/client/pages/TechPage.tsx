@@ -1,12 +1,16 @@
 import { Button, Group, Select, Stack, Text, Textarea, Title } from "@mantine/core";
 import { useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { isTechStatus, TECH_STATUS_LABELS, type TechStatus } from "../../shared/labels";
 import { requestJson } from "../api";
 import { TechStatusMark } from "../components/StatusMark";
+import {
+  TechClassification,
+  type TechClassificationFields,
+} from "../components/TechClassification";
 import { useIsMobile } from "../hooks/useIsMobile";
 
-type TechDetail = {
+type TechDetail = TechClassificationFields & {
   name: string;
   status: TechStatus;
   reason: string | null;
@@ -112,11 +116,16 @@ export function TechPage() {
           </Stack>
         </div>
       )}
+      <div className="section-card">
+        <TechClassification key={detail.id} tech={detail} readOnly={mobile} onSaved={setDetail} />
+      </div>
       {detail.memos.length === 0 ? null : (
         <Stack gap={0} className="record-list">
           {detail.memos.map((memo) => (
             <Text key={memo.id} className="record-row">
-              {memo.memoDate ?? "日付なし"} {RELATION_LABELS[memo.relation]} {memo.title}
+              <Link to={`/memos/${memo.id}`}>
+                {memo.memoDate ?? "日付なし"} {RELATION_LABELS[memo.relation]} {memo.title}
+              </Link>
             </Text>
           ))}
         </Stack>

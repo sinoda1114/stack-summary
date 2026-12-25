@@ -122,6 +122,12 @@ export const theme = createTheme({
       defaultProps: { radius: 999 },
       styles: field,
     },
+    MultiSelect: {
+      styles: field,
+    },
+    TagsInput: {
+      styles: field,
+    },
     Table: {
       defaultProps: {
         withTableBorder: true,

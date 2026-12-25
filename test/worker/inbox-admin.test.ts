@@ -13,6 +13,7 @@ import {
   mergeSubcategory,
   patchSubcategory,
 } from "../../src/worker/db/subcategory-admin";
+import { patchTech } from "../../src/worker/db/tech-detail";
 import { aliasKey } from "../../src/worker/ingest/normalize";
 
 const NOW = "2026-10-10T00:00:00.000Z";
@@ -139,6 +140,23 @@ describe("受け箱と分類の管理", () => {
       .bind(intoId, tagId)
       .first<{ source: string }>();
     expect(tag).toEqual({ source: "user" });
+  });
+
+  it("モデルのタグと同じ名前を利用者が付けたら、出所は利用者になる", async () => {
+    const techId = await insertTech("Hono", null, "unrated", null, null);
+    const tagId = await insertTag("Edge");
+    await env.DB.prepare(
+      "INSERT INTO tech_tags (tech_id, tag_id, source) VALUES (?, ?, 'model')",
+    )
+      .bind(techId, tagId)
+      .run();
+
+    await patchTech(env.DB, techId, { tags: [{ name: "edge", kind: "topic" }] }, NOW);
+
+    const tags = await env.DB.prepare("SELECT tag_id, source FROM tech_tags WHERE tech_id = ?")
+      .bind(techId)
+      .all();
+    expect(tags.results).toEqual([{ tag_id: tagId, source: "user" }]);
   });
 
   it("受け箱は未評価と未分類を分け、確認一覧は未確認のモデル小分類だけ", async () => {

@@ -231,7 +231,7 @@ export async function patchTech(
           .prepare(
             `INSERT INTO tech_tags (tech_id, tag_id, source)
              VALUES (?, ?, 'user')
-             ON CONFLICT(tech_id, tag_id) DO NOTHING`,
+             ON CONFLICT(tech_id, tag_id) DO UPDATE SET source = 'user'`,
           )
           .bind(id, tagId),
       );
