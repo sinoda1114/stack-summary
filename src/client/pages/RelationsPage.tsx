@@ -10,7 +10,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigationType, useSearchParams } from "react-router";
 import { TECH_STATUS_LABELS } from "../../shared/labels";
 import type { RelationGraph, RelationNode } from "../../shared/relations";
 import { requestJson } from "../api";
@@ -74,7 +74,17 @@ function RelationExplorer(props: { graph: RelationGraph }) {
 
   const view = params.get("view") === "3d" ? "3d" : "2d";
   const category = params.get("category");
-  const q = params.get("q") ?? "";
+  // URL の反映は遅れて届く。入力欄に使うと、カーソルや変換中の文字が崩れるので別に持つ。
+  const urlQ = params.get("q") ?? "";
+  const [q, setQ] = useState(urlQ);
+  const location = useLocation();
+  const navigation = useNavigationType();
+  useEffect(() => {
+    // この画面が書く URL は REPLACE だけ。それ以外は、メニューや戻る操作で変わったとき。
+    if (navigation !== "REPLACE") {
+      setQ(urlQ);
+    }
+  }, [location.key, navigation, urlQ]);
   const selected = nodes.find((node) => node.id === params.get("tech")) ?? null;
   const selectedId = selected?.id ?? null;
 
@@ -143,7 +153,10 @@ function RelationExplorer(props: { graph: RelationGraph }) {
           placeholder="技術を探す"
           radius={8}
           value={q}
-          onChange={(event) => update({ q: event.currentTarget.value, tech: null })}
+          onChange={(event) => {
+            setQ(event.currentTarget.value);
+            update({ q: event.currentTarget.value, tech: null });
+          }}
         />
       </div>
       <div className="relation-filters" role="group" aria-label="大分類">

@@ -2,7 +2,7 @@ import { MantineProvider } from "@mantine/core";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter, useLocation } from "react-router";
+import { Link, MemoryRouter, useLocation } from "react-router";
 import { RelationsPage } from "../../src/client/pages/RelationsPage";
 import type { RelationCanvasProps } from "../../src/client/relation-graph";
 import type { RelationGraph } from "../../src/shared/relations";
@@ -110,6 +110,20 @@ describe("関係", () => {
     expect(screen.getByTestId("url").textContent).toBe("?tech=hono&view=3d");
   });
 
+  it("検索語は URL に残り、メニューから開き直すと消える", async () => {
+    const user = userEvent.setup();
+    respond(graph);
+    renderPage("/relations?q=zo");
+
+    const search = await screen.findByRole("textbox", { name: "技術を探す" });
+    expect(search).toHaveProperty("value", "zo");
+    await user.type(search, "d");
+    expect(screen.getByTestId("url").textContent).toBe("?q=zod");
+    await user.click(screen.getByRole("link", { name: "メニューの関係" }));
+    expect(search).toHaveProperty("value", "");
+    expect(screen.getByTestId("2d").textContent).toBe("Cloudflare Workers,Hono,Zod,Mystery");
+  });
+
   it("3D を描けない端末では、一覧を残して 2D へ戻れる", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     drawn.fail3D = true;
@@ -161,6 +175,7 @@ function renderPage(path = "/relations"): void {
       <MemoryRouter initialEntries={[path]}>
         <RelationsPage />
         <Url />
+        <Link to="/relations">メニューの関係</Link>
       </MemoryRouter>
     </MantineProvider>,
   );
