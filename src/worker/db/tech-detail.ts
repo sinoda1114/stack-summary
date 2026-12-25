@@ -207,18 +207,19 @@ export async function patchTech(
     }
     statements.push(settleCategories(db, now));
   } else if (patch.categoryId !== undefined) {
+    // 選んだ大分類に置き場所が無ければ、小分類なしにする。
     statements.push(
-      nextCategory === null
-        ? db.prepare("DELETE FROM tech_subcategories WHERE tech_id = ?").bind(id)
-        : db
-            .prepare(
-              `DELETE FROM tech_subcategories
-               WHERE tech_id = ?
-                 AND subcategory_id IN (
-                   SELECT id FROM subcategories WHERE category_id <> ?
-                 )`,
-            )
-            .bind(id, nextCategory),
+      db
+        .prepare(
+          `DELETE FROM tech_subcategories
+           WHERE tech_id = ?1
+             AND NOT EXISTS (
+               SELECT 1 FROM tech_subcategories ts
+               JOIN subcategories s ON s.id = ts.subcategory_id
+               WHERE ts.tech_id = ?1 AND s.category_id = ?2
+             )`,
+        )
+        .bind(id, nextCategory),
     );
   }
   if (patch.tags !== undefined) {

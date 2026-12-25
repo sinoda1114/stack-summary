@@ -117,7 +117,10 @@ export function TechClassification<T extends TechClassificationFields>(props: {
         value={draft.categoryId}
         onChange={(categoryId) => {
           if (categoryId !== draft.categoryId) {
-            setDraft({ ...draft, categoryId, subcategoryIds: [] });
+            const placed = subcategories.some(
+              (item) => item.categoryId === categoryId && draft.subcategoryIds.includes(item.id),
+            );
+            setDraft({ ...draft, categoryId, subcategoryIds: placed ? draft.subcategoryIds : [] });
           }
         }}
       />

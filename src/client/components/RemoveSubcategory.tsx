@@ -29,7 +29,11 @@ export function RemoveSubcategory(props: {
         </Text>
         <Radio.Group aria-label="技術の置き場所" value={choice} onChange={setChoice}>
           <Stack gap="xs">
-            <Radio value="keep" label={`「${props.categoryName}」に、小分類なしで残す`} />
+            <Radio
+              value="keep"
+              label={`「${props.categoryName}」に、小分類なしで残す`}
+              description="別の小分類にもある技術は、そちらにだけ残ります。"
+            />
             <Radio value="move" label="別の小分類へまとめて移す" />
           </Stack>
         </Radio.Group>

@@ -243,6 +243,27 @@ describe("全体図の並べ替えと移動", () => {
     expect((await shelves())["backend.api"]).toEqual(["beta", "gamma"]);
   });
 
+  it("もうある小分類に並べ足しても、並べた順は変わらない", async () => {
+    await send("POST", "/api/techs/gamma/place", {
+      fromId: "backend.api",
+      toId: "backend.api",
+      order: ["gamma", "beta", "alpha"],
+    });
+    await send("POST", "/api/techs/gamma/place", { fromId: null, toId: "backend.api" });
+    expect((await shelves())["backend.api"]).toEqual(["gamma", "beta", "alpha"]);
+  });
+
+  it("大分類だけを変えると、そこに置き場所があればほかも残し、無ければ小分類なしにする", async () => {
+    await patchTech(env.DB, "alpha", { subcategoryIds: ["backend.api", "frontend.ui"] }, NOW);
+    await patchTech(env.DB, "alpha", { categoryId: "frontend" }, NOW);
+    expect(await loadTechDetail(env.DB, "alpha")).toMatchObject({
+      categoryId: "frontend",
+      subcategoryIds: ["frontend.ui", "backend.api"],
+    });
+    await patchTech(env.DB, "alpha", { categoryId: "infra" }, NOW);
+    expect(await loadTechDetail(env.DB, "alpha")).toMatchObject({ categoryId: "infra", subcategoryIds: [] });
+  });
+
   it("小分類なしの技術は、置いた小分類の大分類へ移る", async () => {
     await insertTech("loose", "backend", []);
     await send("POST", "/api/techs/loose/place", { fromId: null, toId: "frontend.ui" });

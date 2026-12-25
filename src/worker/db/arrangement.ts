@@ -78,10 +78,11 @@ export async function placeTech(
         .bind(input.techId, input.fromId),
       db
         .prepare(
-          `INSERT INTO tech_subcategories (tech_id, subcategory_id) VALUES (?, ?)
-           ON CONFLICT(tech_id, subcategory_id) DO UPDATE SET sort_order = NULL`,
+          // 移してきたときは後ろに置く。並べ足す先にもうあれば、並べた順を保つ。
+          `INSERT INTO tech_subcategories (tech_id, subcategory_id) VALUES (?1, ?2)
+           ON CONFLICT(tech_id, subcategory_id) DO UPDATE SET sort_order = iif(?3 IS NULL, sort_order, NULL)`,
         )
-        .bind(input.techId, input.toId),
+        .bind(input.techId, input.toId, input.fromId),
       settleCategories(db, input.now),
     );
   }

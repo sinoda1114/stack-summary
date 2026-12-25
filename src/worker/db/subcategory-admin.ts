@@ -162,7 +162,7 @@ export function mergeStatements(
   ];
 }
 
-/** 小分類の中の技術を、利用者が分類したものにする。小分類か、技術の行を変える前に呼ぶ。 */
+/** 小分類の中の技術を、利用者が分類したものにする。小分類を消す前に呼ぶ。 */
 export function markUserClassified(db: D1Database, subcategoryId: string, now: string): D1PreparedStatement {
   return db
     .prepare(
