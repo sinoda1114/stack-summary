@@ -7,7 +7,7 @@ import {
   inquireSchema,
   inquireSystemPrompt,
   type InquireOutput,
-} from "./prompts/inquire.v1";
+} from "./prompts/inquire.v2";
 
 export const EMPTY_INQUIRY_ANSWER = "取り込んだメモと技術がまだありません";
 

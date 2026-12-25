@@ -29,7 +29,7 @@ export function registerInquiryRoutes(app: Hono<{ Bindings: Env }>): void {
       if (runtime === null) {
         return c.json(fail("config", "生成の設定がありません"), 500);
       }
-      const context = await loadInquiryContext(c.env.DB);
+      const context = await loadInquiryContext(c.env.DB, question.text);
       const generator = generatorFor(runtime, workersAiBinding(c.env.AI));
       const result = await inquireStack(generator, {
         // 渡した一覧から答えの文を書くので、軽いモデルを使う。
