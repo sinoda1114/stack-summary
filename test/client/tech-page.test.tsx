@@ -182,6 +182,57 @@ describe("技術詳細", () => {
     expect(link.getAttribute("href")).toBe("/memos/memo-1");
   });
 
+  it("理由、メモ、代わりに選べる技術の順に並べ、評価したものを先に出す", async () => {
+    stubBrowser();
+    const memos = Array.from({ length: 7 }, (_, index) => ({
+      id: `m${index}`,
+      title: `メモ${index}`,
+      body: `メモ${index}\n\n本文${index}`,
+      memoDate: null,
+      relation: "subject",
+    }));
+    const peer = (id: string, name: string, status: string, reason: string | null, memoCount: number) => ({
+      id, name, status, reason, memoCount,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        const data = url.endsWith("/api/subcategories/sub-web")
+          ? {
+              name: "Web フレームワーク",
+              techs: [
+                peer("a", "Express", "unrated", null, 1),
+                peer("tech-1", "Hono", "adopted", "速い", 9),
+                peer("b", "Elysia", "unrated", null, 4),
+                peer("c", "Fastify", "rejected", "重い", 0),
+              ],
+            }
+          : (listFor(url) ?? { ...detail("adopted", "速い"), memos, categoryId: "backend", subcategoryIds: ["sub-web"] });
+        return Response.json({ success: true, data, error: null });
+      }),
+    );
+    renderPage();
+    // 本文が題名で始まるメモは、題名を繰り返さない。
+    expect((await screen.findByRole("link", { name: /メモ0/ })).querySelector("small")?.textContent).toBe("本文0");
+
+    await screen.findByRole("heading", { name: /代わりに選べる技術/ });
+    expect(screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent)).toEqual([
+      "メモ 7 件",
+      "代わりに選べる技術 Web フレームワーク",
+      "分類とタグ",
+      "同じ技術をまとめる",
+    ]);
+    const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(hrefs.filter((href) => href?.startsWith("/techs/"))).toEqual(["/techs/c", "/techs/b", "/techs/a"]);
+    expect(hrefs).toContain("/subcategories/sub-web");
+    expect(screen.getByText("重い")).toBeTruthy();
+
+    expect(screen.queryByText("メモ6")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "ほか 2 件" }));
+    expect(screen.getByText("メモ6")).toBeTruthy();
+  });
+
   it("狭い幅では分類を読むだけにする", async () => {
     stubBrowser(true);
     stubApi();
@@ -261,11 +312,11 @@ function detail(status: string, reason: string) {
       { name: "Yusuke", kind: "vendor", source: "model" },
     ],
     aliases: [],
-    memos: [{ id: "memo-1", title: "Hono を試す", memoDate: "2026-10-01", relation: "subject" }],
+    memos: [{ id: "memo-1", title: "Hono を試す", body: "Workers で動かした", memoDate: "2026-10-01", relation: "subject" }],
   };
 }
 
-function listFor(url: string): unknown[] | null {
+function listFor(url: string): object | null {
   if (url.endsWith("/api/techs")) {
     return [];
   }
@@ -280,6 +331,9 @@ function listFor(url: string): unknown[] | null {
       { id: "sub-web", name: "Web フレームワーク", categoryId: "backend" },
       { id: "sub-edge", name: "エッジ", categoryId: "infra" },
     ];
+  }
+  if (url.includes("/api/subcategories/")) {
+    return { name: "Web フレームワーク", techs: [] };
   }
   return null;
 }
