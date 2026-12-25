@@ -19,7 +19,7 @@ import { aliasKey } from "../../src/worker/ingest/normalize";
 
 const NOW = "2026-10-10T00:00:00.000Z";
 
-describe("受け箱と分類の管理", () => {
+describe("未整理と分類の管理", () => {
   beforeEach(async () => {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM memo_techs"),
@@ -160,7 +160,7 @@ describe("受け箱と分類の管理", () => {
     expect(tags.results).toEqual([{ tag_id: tagId, source: "user" }]);
   });
 
-  it("受け箱は未評価と未分類を分け、確認一覧は未確認のモデル小分類だけ", async () => {
+  it("未整理は未評価と未分類を分け、確認一覧は未確認のモデル小分類だけ", async () => {
     await insertSubcategory("sub-rated", "backend", "評価済み", "user", 1);
     const open = await insertTech("未分類", null, "adopted", null, null);
     const rated = await insertTech("未評価", "sub-rated", "unrated", null, "model");

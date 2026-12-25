@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("受け箱", () => {
+describe("未整理", () => {
   it("狭い幅では保存操作を出さない", async () => {
     stubMatch(true);
     vi.stubGlobal(

@@ -285,7 +285,7 @@ describe("全体図", () => {
     renderPage();
 
     expect(await screen.findByText("まだ分類していない技術が 1 件あります")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "受け箱で整理する" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "未整理の一覧を開く" }).getAttribute("href")).toBe(
       "/inbox?tab=unclassified",
     );
     expect(screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent)).toEqual([

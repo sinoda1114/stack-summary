@@ -178,7 +178,7 @@ export function OverviewPage() {
       {filtering || unclassified === 0 ? null : (
         <div className="overview-note">
           <span>まだ分類していない技術が {unclassified} 件あります</span>
-          <Link to="/inbox?tab=unclassified">受け箱で整理する</Link>
+          <Link to="/inbox?tab=unclassified">未整理の一覧を開く</Link>
         </div>
       )}
       {categories === null && loadError === null ? <Text className="meta">読み込み中</Text> : null}

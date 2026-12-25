@@ -10,7 +10,7 @@ type NavIconName = "grid" | "relations" | "import" | "memo" | "inbox" | "taxonom
 type NavScreen = { label: string; to: string; icon: NavIconName };
 
 const IMPORT_SCREEN: NavScreen = { label: "取り込む", to: "/imports", icon: "import" };
-const INBOX_SCREEN: NavScreen = { label: "受け箱", to: "/inbox", icon: "inbox" };
+const INBOX_SCREEN: NavScreen = { label: "未整理", to: "/inbox", icon: "inbox" };
 
 const VIEW_SCREENS: NavScreen[] = [
   { label: "全体図", to: "/", icon: "grid" },
