@@ -94,7 +94,7 @@ export const provisionalCategoryGuidance: readonly CategoryGuidance[] = [
   {
     id: "reference",
     name: "用語・資料",
-    include: ["The Twelve-Factor App", "Zenn", "VoidZero"],
+    include: ["The Twelve-Factor App", "Zenn"],
     exclude: ["RAG", "OIDC"],
   },
 ];
@@ -214,7 +214,7 @@ export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = 
   "ai-app.eval": ["Langfuse", "Braintrust"],
   "ai-app.gateway": ["OpenRouter", "LiteLLM"],
   "ai-app.protocol": ["Model Context Protocol", "A2UI"],
-  "ai-app.connect": ["Composio", "WorkOS Pipes"],
+  "ai-app.connect": ["Executor", "Composio", "WorkOS Pipes"],
   "ai-app.support": ["Kapa.ai", "Inkeep"],
   "ai-app.personal": ["OpenClaw", "goose"],
   "devtools.build": ["Vite", "esbuild"],
@@ -230,7 +230,7 @@ export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = 
   "dev-tools.terminal": ["Ghostty", "Warp"],
   "dev-tools.cloud-dev": ["Gitpod", "GitHub Codespaces"],
   "dev-tools.db-client": ["TablePlus", "Gridex"],
-  "dev-tools.git-host": ["GitHub", "GitLab"],
+  "dev-tools.git-host": ["GitHub", "GitLab", "Entire"],
   "dev-tools.history": ["Git", "Jujutsu"],
   "dev-tools.docs": ["Mintlify", "Starlight"],
   "app.note": ["Notion", "Obsidian", "Google ドキュメント"],
@@ -250,5 +250,4 @@ export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = 
   "reference.term": ["CLI", "コンソール"],
   "reference.principle": ["The Twelve-Factor App"],
   "reference.article": ["Zenn"],
-  "reference.vendor": ["VoidZero", "TanStack"],
 };

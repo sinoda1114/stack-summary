@@ -240,7 +240,7 @@ CREATE TABLE tech_relations (
 );
 ```
 
-- 大分類は `migrations/0001_init.sql` で 9 個を入れ、`migrations/0003_category_system.sql` で 15 個と小分類 150 個にする（FR-21）。0003 は 0001 の 9 個の ID を残し、技術の行には触れない。
+- 大分類は `migrations/0001_init.sql` で 9 個を入れ、`migrations/0003_category_system.sql` で 15 個と小分類 150 個にする（FR-21）。`migrations/0004_subcategory_review.sql` で「会社・団体・製品群」をなくし、小分類は 149 個になる。会社や団体の名前も、何をするものかで置く。0003 は 0001 の 9 個の ID を残し、技術の行には触れない。
 - `memos.body` は表示用である。リンクを除いた文字列のハッシュ列は置かない（FR-04）。
 - 未分類は `techs.category_id` が NULL のときである。小分類は `tech_subcategories` に複数置ける。小分類は、その技術の `category_id` に属するものだけである（FR-20）。
 - 技術同士の関係は `tech_relations` の 1 行である。同じ 2 技術の組は 1 つで、逆向きの行は置かない。自分から自分は置かない。
