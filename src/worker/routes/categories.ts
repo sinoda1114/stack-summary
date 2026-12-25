@@ -44,7 +44,7 @@ export function registerCategoryRoutes(app: Hono<{ Bindings: Env }>): void {
     const updated = await patchCategory(c.env.DB, c.req.param("id"), patch);
     if (!updated.ok) {
       const status = updated.code === "name_taken" ? 409 : updated.code === "not_found" ? 404 : 400;
-      return c.json(fail(updated.code, "大分類を更新できません"), status);
+      return c.json(fail(updated.code, updated.code === "name_taken" ? "同じ名前の大分類があります" : "大分類を更新できません"), status);
     }
     return c.json(ok({ id: c.req.param("id") }));
   });

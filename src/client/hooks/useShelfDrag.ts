@@ -171,9 +171,10 @@ function locate(shelves: HTMLElement, held: Held, x: number, y: number): ShelfDr
     if (row === null || !toId) {
       return null;
     }
-    const techs = [...row.querySelectorAll<HTMLElement>("[data-tech]")].filter((item) => item !== held.element);
+    // 同じ技術が 2 つの小分類にあることがある。行の中の自分は、どちらも数えない。
+    const techs = [...row.querySelectorAll<HTMLElement>("[data-tech]")].filter((item) => item.dataset.tech !== held.id);
     const after = lastBefore(techs, (box) => y > box.bottom || (y >= box.top && x > box.left + box.width / 2));
-    mark(after, techs[0] ?? row.querySelector<HTMLElement>(".shelf-techs"));
+    mark(after, techs[0]);
     row.setAttribute("data-drop", "over");
     return { kind: "tech", techId: held.id, fromId: held.fromId, toId, afterId: after?.dataset.tech ?? null };
   }
@@ -195,7 +196,7 @@ function lastBefore(items: readonly HTMLElement[], isBefore: (box: DOMRect) => b
   return next === -1 ? items.at(-1) : items[next - 1];
 }
 
-function mark(after: HTMLElement | undefined, first: HTMLElement | null | undefined): void {
+function mark(after: HTMLElement | undefined, first: HTMLElement | undefined): void {
   if (after === undefined) {
     first?.setAttribute("data-drop", "before");
   } else {

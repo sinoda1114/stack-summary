@@ -10,10 +10,17 @@ type Call = { method: string; url: string; body: unknown };
 
 let calls: Call[];
 let refuse: { code: string; message: string } | null;
+let offline: boolean;
+let shown: OverviewCategory[];
+/** 保存を止めておくときに、止めた保存を順に再開する関数をためる。 */
+let held: (() => void)[] | null;
 
 beforeEach(() => {
   calls = [];
   refuse = null;
+  offline = false;
+  shown = overview();
+  held = null;
   vi.stubGlobal("scrollTo", () => undefined);
   vi.stubGlobal("scrollBy", () => undefined);
   vi.stubGlobal("ResizeObserver", class {
@@ -30,10 +37,17 @@ beforeEach(() => {
     const url = String(input);
     const method = init?.method ?? "GET";
     if (method === "GET") {
-      const data = url.startsWith("/api/overview") ? overview() : url === "/api/subcategories" ? choices() : url === "/api/tags" ? [] : { reason: "軽い", memos: [] };
+      if (offline) {
+        throw new TypeError("offline");
+      }
+      const data = url.startsWith("/api/overview") ? shown : url === "/api/subcategories" ? choices() : url === "/api/tags" ? [] : { reason: "軽い", memos: [] };
       return Response.json({ success: true, data, error: null });
     }
     calls.push({ method, url, body: init?.body === undefined ? null : JSON.parse(String(init.body)) });
+    if (held !== null) {
+      const waiting = held;
+      await new Promise<void>((resume) => waiting.push(resume));
+    }
     return refuse === null
       ? Response.json({ success: true, data: { id: "made", undo: { saved: "before" } }, error: null })
       : Response.json({ success: false, data: null, error: refuse }, { status: 409 });
@@ -93,6 +107,75 @@ describe("全体図の上での編集", () => {
     await waitFor(() => expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]));
   });
 
+  it("続けて 2 つ動かしたら、後の操作だけを元に戻せる", async () => {
+    await renderPage();
+    held = [];
+    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
+    drag(tech("lang", "Rust"), tech("lang", "Bend"), "left");
+    await waitFor(() => expect(held).toHaveLength(1));
+    held[0]?.();
+    await waitFor(() => expect(held).toHaveLength(2));
+    expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
+    held[1]?.();
+    expect(await screen.findByText("Rust を左端にしました")).toBeTruthy();
+    expect(names("lang")).toEqual(["Rust", "Bend", "Bash"]);
+  });
+
+  it("読み込み直しを待つ間に動かしたものも、保存した後の内容で出す", async () => {
+    await renderPage();
+    held = [];
+    await userEvent.click(screen.getByRole("button", { name: "基礎 の空の小分類 1 個を出す" }));
+    await choose("検証 を編集", "消す");
+    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
+    await waitFor(() => expect(held).toHaveLength(1));
+    held[0]?.();
+    await waitFor(() => expect(held).toHaveLength(2));
+    drag(tech("lang", "Rust"), tech("lang", "Bend"), "left");
+    held[1]?.();
+    await waitFor(() => expect(held).toHaveLength(3));
+    shown = overview().map((category) => ({
+      ...category,
+      subcategories: category.subcategories.map((item) => ({ ...item, techs: [...item.techs].reverse() })),
+    }));
+    held[2]?.();
+    await waitFor(() => expect(names("lang")).toEqual(["Rust", "Bend", "Bash"]));
+  });
+
+  it("元に戻せなかったときは、もう一度戻せる", async () => {
+    await renderPage();
+    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
+    await screen.findByText("Bend を左端にしました");
+    refuse = { code: "failed", message: "通信に失敗しました" };
+    await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("元に戻せませんでした");
+    refuse = null;
+    await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    expect(await screen.findByText("元に戻しました")).toBeTruthy();
+  });
+
+  it("絞り込みを外しても、全部を読み込み直せるまでは並べ替えられない", async () => {
+    await renderPage("?q=b");
+    offline = true;
+    await userEvent.clear(screen.getByLabelText("探す"));
+    await screen.findByText(/前に読み込んだ内容を表示しています/);
+    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
+    expect(calls).toEqual([]);
+    expect(screen.queryByRole("button", { name: /を編集/ })).toBeNull();
+
+    offline = false;
+    await userEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
+    expect(await screen.findByRole("button", { name: "言語 を編集" })).toBeTruthy();
+  });
+
+  it("2 つの小分類にある技術を、もう片方の自分の右で放すと、その位置に入る", async () => {
+    shown[0]?.subcategories[1]?.techs.push({ id: "bash", name: "Bash", status: "unrated", memoCount: 0 });
+    await renderPage();
+    drag(tech("lang", "Bash"), tech("runtime", "Bash"), "right");
+    expect(names("runtime")).toEqual(["Bun", "Bash"]);
+    expect(names("lang")).toEqual(["Bend", "Rust"]);
+    await waitFor(() => expect(calls).toHaveLength(1));
+  });
+
   it("技術を押した窓から、別の小分類を探して移せる。絞り込み中もできる", async () => {
     await renderPage("?status=unrated");
     expect(screen.queryByRole("button", { name: /を編集/ })).toBeNull();
@@ -118,10 +201,10 @@ describe("全体図の上での編集", () => {
       { method: "PATCH", url: "/api/subcategories/lang", body: { name: "言語" } },
     ]);
 
-    refuse = { code: "name_taken", message: "小分類を更新できません" };
+    refuse = { code: "name_taken", message: "その大分類には、同じ名前の小分類があります" };
     await choose("言語 を編集", "名前を変える");
     await retype("実行環境");
-    expect((await screen.findByRole("alert")).textContent).toContain("「実行環境」はもうあります");
+    expect((await screen.findByRole("alert")).textContent).toContain("同じ名前の小分類があります");
   });
 
   it("小分類を下へ動かし、追加できる。空の小分類は「空の小分類」で出す", async () => {
@@ -203,7 +286,7 @@ async function renderPage(search = ""): Promise<void> {
       </MemoryRouter>
     </MantineProvider>,
   );
-  await screen.findByRole("button", { name: "Bash" });
+  await screen.findAllByRole("button", { name: "Bash" });
 }
 
 async function choose(menu: string, item: string): Promise<void> {

@@ -132,6 +132,39 @@ describe("全体図の並べ替えと移動", () => {
     expect((await shelves())["backend.auth"]).toEqual(["gamma", "late"]);
   });
 
+  it("小分類の移動を取り消すと、後から入った技術も付いていき、全体図から消えない", async () => {
+    const undo = await send("POST", "/api/subcategories/backend.auth/place", {
+      categoryId: "frontend",
+      order: ["frontend.ui", "backend.auth"],
+    });
+    await insertTech("late", "frontend", ["backend.auth", "frontend.ui"]);
+    await send("POST", "/api/arrangement/restore", undo);
+    expect(await shelves()).toEqual({
+      "backend.api": ["alpha", "beta", "gamma"],
+      "backend.auth": ["gamma", "late"],
+      "frontend.ui": ["react"],
+    });
+  });
+
+  it("並べ替えとその取り消しは、技術の最終更新日を変えない", async () => {
+    const undo = await send("POST", "/api/techs/beta/place", {
+      fromId: "backend.api",
+      toId: "backend.api",
+      order: ["beta", "alpha", "gamma"],
+    });
+    await send("POST", "/api/arrangement/restore", undo);
+    const changed = await env.DB.prepare("SELECT id FROM techs WHERE updated_at <> ?").bind(NOW).all();
+    expect(changed.results).toEqual([]);
+  });
+
+  it("送られた並びに無い技術は、並べた順を保って後ろに残す", async () => {
+    const place = (techId: string, order: string[]) =>
+      send("POST", `/api/techs/${techId}/place`, { fromId: "backend.api", toId: "backend.api", order });
+    await place("gamma", ["gamma", "beta", "alpha"]);
+    await place("alpha", ["alpha"]);
+    expect((await shelves())["backend.api"]).toEqual(["alpha", "gamma", "beta"]);
+  });
+
   it("無い置き場所、同じ名前、形の違う本文は断り、何も変えない", async () => {
     await env.DB.prepare("UPDATE subcategories SET name = '同じ名前' WHERE id IN ('backend.auth', 'frontend.ui')").run();
     const before = await rows();
@@ -140,6 +173,9 @@ describe("全体図の並べ替えと移動", () => {
 
     expect(await refused("POST", "/api/techs/alpha/place", { fromId: null, toId: "none" })).toBe(404);
     expect(await refused("POST", "/api/techs/alpha/place", { toId: "backend.auth" })).toBe(400);
+    expect(
+      await refused("POST", "/api/techs/alpha/place", { fromId: null, toId: "backend.auth", order: ["gamma"] }),
+    ).toBe(400);
     expect(await refused("DELETE", "/api/subcategories/none")).toBe(404);
     expect(await refused("DELETE", "/api/subcategories/backend.api?moveTo=backend.api")).toBe(400);
     expect(await refused("POST", "/api/arrangement/restore", { techs: [] })).toBe(400);

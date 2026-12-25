@@ -7,14 +7,14 @@ import { isAbortError, requestJson } from "../api";
 import { MemoResults } from "../components/MemoResults";
 import { SEARCH_FIELD_ID, SEARCH_SHORTCUT } from "../components/SearchShortcut";
 import { EditNoticeBar } from "../components/EditNoticeBar";
-import { emptyKey, Shelf, shelfRows, uniqueTechs } from "../components/Shelf";
+import { Shelf } from "../components/Shelf";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useKeptView } from "../hooks/useKeptView";
 import { useMemoSearch, type MemoSearch } from "../hooks/useMemoSearch";
 import { useShelfDrag } from "../hooks/useShelfDrag";
 import { useShelfEditor } from "../hooks/useShelfEditor";
 import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
-import type { OverviewCategory, OverviewTech } from "../shelf";
+import { emptyKey, shelfRows, techsById, type OverviewCategory, type OverviewTech } from "../shelf";
 
 export function OverviewPage() {
   const mobile = useIsMobile();
@@ -26,6 +26,8 @@ export function OverviewPage() {
   const [searched] = useDebouncedValue(q.trim(), TYPING_PAUSE_MS);
   const [tags, setTags] = useState<string[]>([]);
   const [categories, setCategories] = useState<OverviewCategory[] | null>(null);
+  // 読み込んである内容が、言葉かタグで絞ったものか。絞り込みを外した直後は、まだ前の内容が残っている。
+  const [partial, setPartial] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const editor = useShelfEditor(categories, setCategories, () => setAttempt((count) => count + 1));
@@ -73,12 +75,9 @@ export function OverviewPage() {
     const query = search.size === 0 ? "" : `?${search.toString()}`;
     const controller = new AbortController();
     let current = true;
-    let editsBefore = 0;
+    const editsBefore = editCount();
     void settled()
-      .then(() => {
-        editsBefore = editCount();
-        return requestJson<OverviewCategory[]>(`/api/overview${query}`, { signal: controller.signal });
-      })
+      .then(() => requestJson<OverviewCategory[]>(`/api/overview${query}`, { signal: controller.signal }))
       .then((result) => {
         if (!current) {
           return;
@@ -94,6 +93,7 @@ export function OverviewPage() {
         }
         setLoadError(null);
         setCategories(result.data);
+        setPartial(query.length > 0);
       })
       .catch((error: unknown) => {
         if (!current || isAbortError(error)) {
@@ -123,19 +123,19 @@ export function OverviewPage() {
         current?.map((category) => ({
           ...category,
           subcategories: category.subcategories.map((item) => ({ ...item, techs: rate(item.techs) })),
-          ungrouped: rate(category.ungrouped ?? []),
+          ungrouped: rate(category.ungrouped),
         })) ?? null,
     );
   }
 
   const filtering = status !== null || tag !== null || searched.length > 0;
   const counts = countByStatus(categories ?? []);
-  const unclassified = categories?.find((category) => category.id === null)?.ungrouped?.length ?? 0;
+  const unclassified = categories?.find((category) => category.id === null)?.ungrouped.length ?? 0;
   // 絞り込み中は一部の技術しか見えず、並び順を決められない。
-  const editable = !mobile && !filtering;
+  const arrangeable = !mobile && !filtering && !partial;
   const shelves = (categories ?? [])
     .filter((category) => category.id !== null || filtering)
-    .map((category) => ({ category, rows: shelfRows(category, status, editable && openRows.includes(emptyKey(category.id))) }))
+    .map((category) => ({ category, rows: shelfRows(category, status, arrangeable && openRows.includes(emptyKey(category.id))) }))
     .filter((shelf) => shelf.rows.length > 0);
 
   return (
@@ -218,7 +218,7 @@ export function OverviewPage() {
       {categories !== null && loadError === null && shelves.length === 0 && (filtering || unclassified === 0) ? (
         <Text>当てはまる技術はありません</Text>
       ) : null}
-      <div className="shelves" onPointerDown={editable ? startDrag : undefined}>
+      <div className="shelves" onPointerDown={arrangeable ? startDrag : undefined}>
         {shelves.map(({ category, rows }) => (
           <Shelf
             key={category.id ?? "unclassified"}
@@ -229,6 +229,7 @@ export function OverviewPage() {
             onToggleRow={toggleRow}
             onRated={applyRating}
             editor={mobile ? null : editor}
+            arrangeable={arrangeable}
           />
         ))}
       </div>
@@ -250,9 +251,7 @@ function memoCount(search: MemoSearch): string {
 }
 
 function countByStatus(categories: readonly OverviewCategory[]): Record<TechStatus | "all", number> {
-  const techs = uniqueTechs(
-    categories.flatMap((category) => [...category.subcategories, { techs: category.ungrouped ?? [] }]),
-  );
+  const techs = techsById(categories);
   const counts = { all: techs.size, adopted: 0, want_to_try: 0, watching: 0, rejected: 0, unrated: 0 };
   for (const tech of techs.values()) {
     counts[tech.status] += 1;

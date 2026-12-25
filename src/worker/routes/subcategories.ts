@@ -8,6 +8,8 @@ import {
 import { loadSubcategoryComparison } from "../db/tech-detail";
 import { fail, ok, readRecord } from "../http";
 
+const NAME_TAKEN = "その大分類には、同じ名前の小分類があります";
+
 export function registerSubcategoryRoutes(app: Hono<{ Bindings: Env }>): void {
   app.get("/api/subcategories", async (c) => {
     return c.json(ok(await listSubcategoryChoices(c.env.DB)));
@@ -25,7 +27,7 @@ export function registerSubcategoryRoutes(app: Hono<{ Bindings: Env }>): void {
     });
     if (!created.ok) {
       const status = created.code === "name_taken" ? 409 : created.code === "not_found" ? 404 : 400;
-      return c.json(fail(created.code, "小分類を作れません"), status);
+      return c.json(fail(created.code, created.code === "name_taken" ? NAME_TAKEN : "小分類を作れません"), status);
     }
     return c.json(ok({ id: created.id }), 201);
   });
@@ -60,7 +62,7 @@ export function registerSubcategoryRoutes(app: Hono<{ Bindings: Env }>): void {
     });
     if (!updated.ok) {
       const status = updated.code === "name_taken" ? 409 : updated.code === "not_found" ? 404 : 400;
-      return c.json(fail(updated.code, "小分類を更新できません"), status);
+      return c.json(fail(updated.code, updated.code === "name_taken" ? NAME_TAKEN : "小分類を更新できません"), status);
     }
     return c.json(ok({ id: c.req.param("id") }));
   });

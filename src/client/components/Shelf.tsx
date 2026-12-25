@@ -3,13 +3,17 @@ import { useState } from "react";
 import { Link } from "react-router";
 import type { TechStatus } from "../../shared/labels";
 import type { ShelfEditor } from "../hooks/useShelfEditor";
-import type { OverviewCategory, OverviewSubcategory, OverviewTech } from "../shelf";
+import {
+  emptyKey,
+  uniqueTechs,
+  type OverviewCategory,
+  type OverviewSubcategory,
+  type ShelfRow as Row,
+} from "../shelf";
 import { NameField } from "./NameField";
 import { RemoveSubcategory } from "./RemoveSubcategory";
 import { SubcategorySelect } from "./SubcategorySelect";
 import { TechItem } from "./TechItem";
-
-type Row = { key: string; label: string | null; subcategory: OverviewSubcategory | null; techs: OverviewTech[] };
 
 const ROW_LIMIT = 5;
 
@@ -22,6 +26,8 @@ type ShelfProps = {
   onRated: (id: string, status: TechStatus) => void;
   /** 閲覧だけの幅では null。 */
   editor: ShelfEditor | null;
+  /** 全部の技術が見えていて、並び順を決められるとき。 */
+  arrangeable: boolean;
 };
 
 /** 全体図の大分類 1 つ。小分類 1 つを 1 行にする。 */
@@ -29,7 +35,7 @@ export function Shelf(props: ShelfProps) {
   const { category, rows, editor } = props;
   const [renaming, setRenaming] = useState(false);
   const categoryId = category.id;
-  const arranging = editor !== null && !props.filtering && categoryId !== null ? editor : null;
+  const arranging = editor !== null && props.arrangeable && categoryId !== null ? editor : null;
   const owned = rows.flatMap((row) => (row.subcategory === null ? [] : [row.subcategory.id]));
   return (
     <section className="shelf" data-category={categoryId ?? ""}>
@@ -290,34 +296,4 @@ function EditMenu(props: { label: string; children: React.ReactNode }) {
       <Menu.Dropdown>{props.children}</Menu.Dropdown>
     </Menu>
   );
-}
-
-/** 技術の無い小分類を出しているかどうかを、開いた行と一緒に覚えるときの名前。 */
-export function emptyKey(categoryId: string | null): string {
-  return `${categoryId}/empty-rows`;
-}
-
-export function shelfRows(category: OverviewCategory, status: TechStatus | null, showsEmpty: boolean): Row[] {
-  const loose = category.ungrouped ?? [];
-  // 中身が 1 種類の大分類では、小分類名を出さない(FR-27)。
-  const named = category.subcategoryCount !== 1 || loose.length > 0;
-  const matching = (techs: OverviewTech[]) => techs.filter((tech) => status === null || tech.status === status);
-  const rows = category.subcategories
-    .map((item) => ({
-      key: item.id,
-      label: named ? item.name : null,
-      subcategory: item,
-      techs: matching(item.techs),
-    }))
-    .filter((row) => row.techs.length > 0 || showsEmpty);
-  const ungrouped = matching(loose);
-  if (ungrouped.length === 0) {
-    return rows;
-  }
-  const label = category.subcategories.some((item) => item.techs.length > 0) ? "小分類なし" : null;
-  return [...rows, { key: "ungrouped", label, subcategory: null, techs: ungrouped }];
-}
-
-export function uniqueTechs(groups: readonly { techs: readonly OverviewTech[] }[]): Map<string, OverviewTech> {
-  return new Map(groups.flatMap((group) => group.techs).map((tech) => [tech.id, tech]));
 }

@@ -107,18 +107,7 @@ export async function patchSubcategory(
     if (patch.now === undefined) {
       throw new Error("移動の時刻がありません");
     }
-    statements.push(
-      db
-        .prepare(
-          `UPDATE techs
-           SET category_id = ?, classified_by = 'user', updated_at = ?
-           WHERE id IN (
-             SELECT tech_id FROM tech_subcategories WHERE subcategory_id = ?
-           )`,
-        )
-        .bind(categoryId, patch.now, id),
-      foreignSubcategoryLinks(db, id, categoryId),
-    );
+    statements.push(...followSubcategory(db, id, categoryId, patch.now));
   }
   try {
     await db.batch(statements);
@@ -149,55 +138,54 @@ export async function mergeSubcategory(
   if (into === null || source === null) {
     return { ok: false, code: "not_found" };
   }
-  await db.batch([
-    db
-      .prepare(
-        `UPDATE techs
-         SET category_id = ?, classified_by = 'user', updated_at = ?
-         WHERE id IN (
-           SELECT tech_id FROM tech_subcategories WHERE subcategory_id = ?
-         )`,
-      )
-      .bind(into.category_id, input.now, input.sourceId),
-    foreignSubcategoryLinks(db, input.sourceId, into.category_id),
-    db
-      .prepare(
-        `DELETE FROM tech_subcategories
-         WHERE subcategory_id = ?1
-           AND tech_id IN (
-             SELECT tech_id FROM tech_subcategories WHERE subcategory_id = ?2
-           )`,
-      )
-      .bind(input.sourceId, input.intoId),
-    db
-      .prepare(
-        "UPDATE tech_subcategories SET subcategory_id = ?, sort_order = NULL WHERE subcategory_id = ?",
-      )
-      .bind(input.intoId, input.sourceId),
-    db.prepare("DELETE FROM subcategories WHERE id = ?").bind(input.sourceId),
-  ]);
+  await db.batch(mergeStatements(db, input.sourceId, { id: input.intoId, categoryId: into.category_id }, input.now));
   return { ok: true };
 }
 
-function foreignSubcategoryLinks(
+/** 小分類の中の技術を別の小分類へ移し、空いた小分類を消す。移した技術は、並べた技術の後ろに置く。 */
+export function mergeStatements(
+  db: D1Database,
+  sourceId: string,
+  into: { id: string; categoryId: string },
+  now: string,
+): D1PreparedStatement[] {
+  return [
+    ...followSubcategory(db, sourceId, into.categoryId, now),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO tech_subcategories (tech_id, subcategory_id)
+         SELECT tech_id, ? FROM tech_subcategories WHERE subcategory_id = ?`,
+      )
+      .bind(into.id, sourceId),
+    db.prepare("DELETE FROM subcategories WHERE id = ?").bind(sourceId),
+  ];
+}
+
+/** 小分類の中の技術を、その大分類へ連れていく。別の大分類の小分類からは外す（FR-20）。 */
+export function followSubcategory(
   db: D1Database,
   subcategoryId: string,
   categoryId: string,
-): D1PreparedStatement {
-  return db
-    .prepare(
-      `DELETE FROM tech_subcategories
-       WHERE tech_id IN (
-         SELECT tech_id FROM tech_subcategories WHERE subcategory_id = ?1
-       )
-         AND subcategory_id IN (
-           SELECT id FROM subcategories
-           WHERE category_id <> ?2 AND id <> ?1
-         )`,
-    )
-    .bind(subcategoryId, categoryId);
+  now: string,
+): D1PreparedStatement[] {
+  return [
+    db
+      .prepare(
+        `UPDATE techs SET category_id = ?, classified_by = 'user', updated_at = ?
+         WHERE id IN (SELECT tech_id FROM tech_subcategories WHERE subcategory_id = ?)`,
+      )
+      .bind(categoryId, now, subcategoryId),
+    db
+      .prepare(
+        `DELETE FROM tech_subcategories
+         WHERE subcategory_id <> ?1
+           AND tech_id IN (SELECT tech_id FROM tech_subcategories WHERE subcategory_id = ?1)
+           AND subcategory_id IN (SELECT id FROM subcategories WHERE category_id <> ?2)`,
+      )
+      .bind(subcategoryId, categoryId),
+  ];
 }
 
-function isUnique(error: unknown): boolean {
+export function isUnique(error: unknown): boolean {
   return error instanceof Error && error.message.toLowerCase().includes("unique");
 }

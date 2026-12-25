@@ -15,8 +15,11 @@ export type OverviewCategory = {
   name: string;
   subcategoryCount: number;
   subcategories: OverviewSubcategory[];
-  ungrouped?: OverviewTech[];
+  ungrouped: OverviewTech[];
 };
+
+/** 全体図の 1 行。subcategory が null の行は、小分類の無い技術。 */
+export type ShelfRow = { key: string; label: string | null; subcategory: OverviewSubcategory | null; techs: OverviewTech[] };
 
 export type TechMove = { techId: string; fromId: string | null; toId: string; order: string[] };
 export type SubcategoryMove = { id: string; categoryId: string; order: string[] };
@@ -41,11 +44,7 @@ export function findSubcategory(categories: readonly OverviewCategory[], id: str
 /** 保存を待たずに画面へ出す、技術の移動の結果。サーバーの placeTech と同じ決まりで動かす。 */
 export function withTechMoved(categories: readonly OverviewCategory[], move: TechMove): OverviewCategory[] {
   const target = findSubcategory(categories, move.toId)?.category;
-  const techs = new Map(
-    categories
-      .flatMap((category) => [...category.subcategories.flatMap((item) => item.techs), ...(category.ungrouped ?? [])])
-      .map((tech) => [tech.id, tech]),
-  );
+  const techs = techsById(categories);
   const without = (list: readonly OverviewTech[]) => list.filter((tech) => tech.id !== move.techId);
   return categories.map((category) => ({
     ...category,
@@ -55,7 +54,7 @@ export function withTechMoved(categories: readonly OverviewCategory[], move: Tec
       }
       return category !== target || item.id === move.fromId ? { ...item, techs: without(item.techs) } : item;
     }),
-    ungrouped: without(category.ungrouped ?? []),
+    ungrouped: without(category.ungrouped),
   }));
 }
 
@@ -92,4 +91,38 @@ export function withRenamed(categories: readonly OverviewCategory[], id: string,
     name: category.id === id ? name : category.name,
     subcategories: category.subcategories.map((item) => (item.id === id ? { ...item, name } : item)),
   }));
+}
+
+/** 技術の無い小分類を出しているかどうかを、開いた行と一緒に覚えるときの名前。 */
+export function emptyKey(categoryId: string | null): string {
+  return `${categoryId}/empty-rows`;
+}
+
+export function shelfRows(category: OverviewCategory, status: TechStatus | null, showsEmpty: boolean): ShelfRow[] {
+  const loose = category.ungrouped;
+  // 中身が 1 種類の大分類では、小分類名を出さない(FR-27)。
+  const named = category.subcategoryCount !== 1 || loose.length > 0;
+  const matching = (techs: OverviewTech[]) => techs.filter((tech) => status === null || tech.status === status);
+  const rows = category.subcategories
+    .map((item) => ({
+      key: item.id,
+      label: named ? item.name : null,
+      subcategory: item,
+      techs: matching(item.techs),
+    }))
+    .filter((row) => row.techs.length > 0 || showsEmpty);
+  const ungrouped = matching(loose);
+  if (ungrouped.length === 0) {
+    return rows;
+  }
+  const label = category.subcategories.some((item) => item.techs.length > 0) ? "小分類なし" : null;
+  return [...rows, { key: "ungrouped", label, subcategory: null, techs: ungrouped }];
+}
+
+export function uniqueTechs(groups: readonly { techs: readonly OverviewTech[] }[]): Map<string, OverviewTech> {
+  return new Map(groups.flatMap((group) => group.techs).map((tech) => [tech.id, tech]));
+}
+
+export function techsById(categories: readonly OverviewCategory[]): Map<string, OverviewTech> {
+  return uniqueTechs(categories.flatMap((category) => [...category.subcategories, { techs: category.ungrouped }]));
 }

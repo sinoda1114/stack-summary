@@ -3,6 +3,7 @@ import { requestJson, type ApiResult } from "../api";
 import {
   findSubcategory,
   insertAfter,
+  techsById,
   withRenamed,
   withSubcategoryMoved,
   withTechMoved,
@@ -13,13 +14,15 @@ import type { ShelfDrop } from "./useShelfDrag";
 
 type Request = () => Promise<ApiResult<unknown>>;
 
+type Undoable = { undo: unknown };
+
 export type EditNotice = { text: string; failed: boolean; undo: Request | null };
 
-type Edit = {
+type Edit<T> = {
   text: string;
-  request: Request;
+  request: () => Promise<ApiResult<T>>;
   /** 保存した結果から、元に戻す要求を作る。 */
-  undo: (data: unknown) => Request;
+  undo: (data: T) => Request;
   /** 保存を待たずに画面へ出す形。無ければ、保存の後に読み込み直す。 */
   preview?: (categories: OverviewCategory[]) => OverviewCategory[];
 };
@@ -36,22 +39,27 @@ export function useShelfEditor(
 
   const dismiss = useCallback(() => setNotice(null), []);
 
-  function enqueue(work: () => Promise<void>): void {
+  function enqueue(work: (isLatest: () => boolean) => Promise<void>): void {
     edits.current += 1;
-    queue.current = queue.current.then(work);
+    const edit = edits.current;
+    queue.current = queue.current.then(() => work(() => edits.current === edit));
   }
 
-  function run(edit: Edit): void {
+  function run<T>(edit: Edit<T>): void {
     const { preview } = edit;
     // 前の操作だけを後から戻すと、この操作とぶつかる。
     setNotice(null);
     if (preview !== undefined) {
       setCategories((current) => (current === null ? null : preview(current)));
     }
-    enqueue(async () => {
+    enqueue(async (isLatest) => {
       const saved = await edit.request();
       if (saved.success) {
-        setNotice({ text: edit.text, failed: false, undo: edit.undo(saved.data) });
+        // 続けて次の操作をしたときは、その結果だけを出す。先の操作の失敗は消さない。
+        if (isLatest()) {
+          const done = { text: edit.text, failed: false, undo: edit.undo(saved.data) };
+          setNotice((current) => (current?.failed === true ? current : done));
+        }
       } else {
         setNotice({ text: `保存できませんでした。${saved.error.message}`, failed: true, undo: null });
       }
@@ -72,7 +80,7 @@ export function useShelfEditor(
       setNotice(
         restored.success
           ? { text: "元に戻しました", failed: false, undo: null }
-          : { text: `元に戻せませんでした。${restored.error.message}`, failed: true, undo: null },
+          : { text: `元に戻せませんでした。${restored.error.message}`, failed: true, undo: request },
       );
       reload();
     });
@@ -81,7 +89,7 @@ export function useShelfEditor(
   function moveTech(tech: OverviewTech, fromId: string | null, to: { id: string; name: string }): void {
     run({
       text: `${tech.name} を「${to.name}」へ移しました`,
-      request: () => post(`/api/techs/${tech.id}/place`, { fromId, toId: to.id }),
+      request: () => send<Undoable>("POST", `/api/techs/${tech.id}/place`, { fromId, toId: to.id }),
       undo: restore,
     });
   }
@@ -96,9 +104,7 @@ export function useShelfEditor(
     }
     const { techId, fromId, toId, afterId } = target;
     const to = findSubcategory(categories, toId)?.subcategory;
-    const name = categories
-      .flatMap((category) => [...category.subcategories.flatMap((item) => item.techs), ...(category.ungrouped ?? [])])
-      .find((tech) => tech.id === techId)?.name;
+    const name = techsById(categories).get(techId)?.name;
     if (to === undefined || name === undefined) {
       return;
     }
@@ -115,7 +121,7 @@ export function useShelfEditor(
           : `「${to.name}」の順番を変えました`;
     run({
       text,
-      request: () => post(`/api/techs/${techId}/place`, { fromId, toId, order }),
+      request: () => send<Undoable>("POST", `/api/techs/${techId}/place`, { fromId, toId, order }),
       undo: restore,
       preview: (current) => withTechMoved(current, { techId, fromId, toId, order }),
     });
@@ -137,17 +143,14 @@ export function useShelfEditor(
         found.category.id === categoryId
           ? `「${found.subcategory.name}」の順番を変えました`
           : `「${found.subcategory.name}」を ${category.name} へ移しました`,
-      request: () => post(`/api/subcategories/${id}/place`, { categoryId, order }),
+      request: () => send<Undoable>("POST", `/api/subcategories/${id}/place`, { categoryId, order }),
       undo: restore,
       preview: (current) => withSubcategoryMoved(current, { id, categoryId, order }),
     });
   }
 
   function rename(kind: "categories" | "subcategories", item: { id: string; name: string }, name: string): void {
-    const save = (next: string) => async () => {
-      const saved = await send("PATCH", `/api/${kind}/${item.id}`, { name: next });
-      return saved.success || saved.error.code !== "name_taken" ? saved : nameTaken(saved, next);
-    };
+    const save = (next: string) => () => send("PATCH", `/api/${kind}/${item.id}`, { name: next });
     run({
       text: `名前を「${name}」に変えました`,
       request: save(name),
@@ -159,11 +162,8 @@ export function useShelfEditor(
   function addSubcategory(categoryId: string, name: string): void {
     run({
       text: `「${name}」を追加しました`,
-      request: async () => {
-        const saved = await post("/api/subcategories", { categoryId, name });
-        return saved.success || saved.error.code !== "name_taken" ? saved : nameTaken(saved, name);
-      },
-      undo: (data) => () => send("DELETE", `/api/subcategories/${(data as { id: string }).id}`),
+      request: () => send<{ id: string }>("POST", "/api/subcategories", { categoryId, name }),
+      undo: ({ id }) => () => send("DELETE", `/api/subcategories/${id}`),
     });
   }
 
@@ -171,7 +171,7 @@ export function useShelfEditor(
     const query = moveTo === null ? "" : `?moveTo=${encodeURIComponent(moveTo.id)}`;
     run({
       text: moveTo === null ? `「${item.name}」を消しました` : `「${item.name}」を消し、技術を「${moveTo.name}」へ移しました`,
-      request: () => send("DELETE", `/api/subcategories/${item.id}${query}`),
+      request: () => send<Undoable>("DELETE", `/api/subcategories/${item.id}${query}`),
       undo: restore,
     });
   }
@@ -194,20 +194,12 @@ export function useShelfEditor(
 
 export type ShelfEditor = ReturnType<typeof useShelfEditor>;
 
-function restore(data: unknown): Request {
-  return () => post("/api/arrangement/restore", (data as { undo: unknown }).undo);
+function restore(data: Undoable): Request {
+  return () => send("POST", "/api/arrangement/restore", data.undo);
 }
 
-function nameTaken(result: ApiResult<unknown>, name: string): ApiResult<unknown> {
-  return result.success ? result : { ...result, error: { ...result.error, message: `「${name}」はもうあります` } };
-}
-
-function post(url: string, body: unknown): Promise<ApiResult<unknown>> {
-  return send("POST", url, body);
-}
-
-function send(method: string, url: string, body?: unknown): Promise<ApiResult<unknown>> {
-  return requestJson<unknown>(url, {
+function send<T>(method: string, url: string, body?: unknown): Promise<ApiResult<T>> {
+  return requestJson<T>(url, {
     method,
     ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   });
