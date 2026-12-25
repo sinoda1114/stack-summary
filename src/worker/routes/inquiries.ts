@@ -1,6 +1,4 @@
 import type { Hono } from "hono";
-import { clefChatRouter, routedChatAnswer } from "../ai/chat-router";
-import { clefBinding, clefDecider } from "../ai/clef";
 import { generatorFor } from "../ai/generators";
 import { inquireStack } from "../ai/inquire";
 import { InvalidModelOutput } from "../ai/model-output";
@@ -18,13 +16,6 @@ export function registerInquiryRoutes(app: Hono<{ Bindings: Env }>): void {
       return c.json(fail(question.code, question.message), 400);
     }
     try {
-      const fixed = await routedChatAnswer(
-        question.text,
-        clefChatRouter(clefDecider(clefBinding(c.env.AI))),
-      );
-      if (fixed !== null) {
-        return c.json(ok({ answer: fixed }));
-      }
       const runtime = readGenerationRuntime(c.env);
       if (runtime === null) {
         return c.json(fail("config", "生成の設定がありません"), 500);

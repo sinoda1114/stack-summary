@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { chatRouteFromChoice, routeChatQuestion } from "../../src/worker/ai/chat-route";
-import { clefChatRouter, routedChatAnswer } from "../../src/worker/ai/chat-router";
 import {
   CLEF_MODEL,
   clefDecider,
@@ -153,7 +151,7 @@ describe("Clef の分類", () => {
   });
 });
 
-describe("Clef の名寄せと質問の振り分け", () => {
+describe("Clef の名寄せ", () => {
   it("空白を除いただけの別キーは近く、同じキーと短すぎるキーは近くない", () => {
     expect(isNearAliasKey("workers", "cloudflareworkers")).toBe(true);
     expect(isNearAliasKey("node.js", "nodejs")).toBe(true);
@@ -187,29 +185,13 @@ describe("Clef の名寄せと質問の振り分け", () => {
       }),
     ).resolves.toEqual({ kind: "new" });
     await expect(
-      decideNearTech(scriptedRoute({ tech: "missing" }), {
+      decideNearTech(scriptedDecider({ tech: "missing" }), {
         name: "Workers",
         aliases: ["Workers"],
         context: "実行環境",
         candidates: [{ id: "tech-1", name: "Cloudflare Workers", aliases: [] }],
       }),
     ).resolves.toEqual({ kind: "new" });
-  });
-
-  it("質問はメモと技術、使い方、対象外に分かれる", async () => {
-    await expect(routeChatQuestion(scriptedRoute({ route: "stack" }), "Hono は？")).resolves.toBe(
-      "stack",
-    );
-    await expect(routeChatQuestion(scriptedRoute({ route: "usage" }), "どう使う？")).resolves.toBe(
-      "usage",
-    );
-    expect(chatRouteFromChoice("unknown")).toBe("out_of_scope");
-    const usage = clefChatRouter(scriptedRoute({ route: "usage" }));
-    const outside = clefChatRouter(scriptedRoute({ route: "out_of_scope" }));
-    const stack = clefChatRouter(scriptedRoute({ route: "stack" }));
-    await expect(routedChatAnswer("どう使う？", usage)).resolves.toContain("全体図");
-    await expect(routedChatAnswer("天気は？", outside)).resolves.toContain("使い方");
-    await expect(routedChatAnswer("Hono は？", stack)).resolves.toBeNull();
   });
 });
 
@@ -241,7 +223,7 @@ function pickingDecider(picked: string): ClefDecider {
   };
 }
 
-function scriptedRoute(choices: Record<string, string>): ClefDecider {
+function scriptedDecider(choices: Record<string, string>): ClefDecider {
   return {
     async decide() {
       return {
