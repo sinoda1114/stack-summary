@@ -111,6 +111,7 @@ export function TechClassification<T extends TechClassificationFields>(props: {
         label="大分類"
         placeholder="未分類"
         clearable
+        allowDeselect={false}
         disabled={saving || !loaded}
         data={categories.map((category) => ({ value: category.id, label: category.name }))}
         value={draft.categoryId}
@@ -135,6 +136,7 @@ export function TechClassification<T extends TechClassificationFields>(props: {
           key={kind}
           label={`${TAG_KIND_LABELS[kind]}のタグ`}
           disabled={saving}
+          splitChars={[]}
           value={draft.tags[kind]}
           onChange={(names) => setDraft({ ...draft, tags: { ...draft.tags, [kind]: names } })}
         />

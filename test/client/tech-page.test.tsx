@@ -89,6 +89,60 @@ describe("技術詳細", () => {
     expect(screen.getByText(/AI が付けたタグ Yusuke/)).toBeTruthy();
   });
 
+  it("選択中の大分類を選び直しても分類は外れず、クリアでだけ外れる", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const answer = stubApi();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/techs/tech-1" && init?.method !== "PATCH") {
+        const data = {
+          ...detail("unrated", ""),
+          categoryId: "backend",
+          subcategoryIds: ["sub-web"],
+        };
+        return Response.json({ success: true, data, error: null });
+      }
+      return answer(input, init);
+    });
+    renderPage();
+
+    const category = await screen.findByRole("combobox", { name: "大分類" });
+    await waitFor(() => expect(category).toHaveProperty("value", "バックエンド"));
+    await user.click(category);
+    await user.click(await screen.findByRole("option", { name: "バックエンド" }));
+    expect(category).toHaveProperty("value", "バックエンド");
+    const save = screen.getByRole("button", { name: "分類とタグを保存" });
+    expect(save).toHaveProperty("disabled", true);
+
+    const clear = document.querySelector<HTMLElement>(".mantine-Select-section button");
+    expect(clear).not.toBeNull();
+    await user.click(clear as HTMLElement);
+    expect(category).toHaveProperty("value", "");
+    expect(save).toHaveProperty("disabled", false);
+  });
+
+  it("カンマを含むタグは 1 つのまま送る", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const fetchMock = stubApi();
+    renderPage();
+
+    await user.type(await screen.findByRole("combobox", { name: "ベンダーのタグ" }), "Acme, Inc.{Enter}");
+    await user.click(screen.getByRole("combobox", { name: "プロジェクトのタグ" }));
+    await user.paste("a, b");
+    await user.keyboard("{Enter}");
+    await user.click(screen.getByRole("button", { name: "分類とタグを保存" }));
+
+    await screen.findByText("分類とタグを保存しました");
+    expect(patchBody(fetchMock)).toEqual({
+      tags: [
+        { name: "Edge", kind: "topic" },
+        { name: "Acme, Inc.", kind: "vendor" },
+        { name: "a, b", kind: "project" },
+      ],
+    });
+  });
+
   it("保存中は分類とタグを変えられない", async () => {
     stubBrowser();
     const user = userEvent.setup();
@@ -231,6 +285,8 @@ function listFor(url: string): unknown[] | null {
 }
 
 function stubBrowser(narrow = false): void {
+  // jsdom には無い。Mantine の候補一覧が、選択中の項目を開くときに呼ぶ。
+  Element.prototype.scrollIntoView = () => undefined;
   vi.stubGlobal(
     "ResizeObserver",
     class {
