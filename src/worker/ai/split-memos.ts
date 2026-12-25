@@ -48,7 +48,10 @@ export async function splitNextMemos(
         .map((unit, index) => `${index + 1}: ${input.text.slice(unit.start, unit.end)}`)
         .join("\n"),
     },
-    splitRangeSchema.refine((value) => rangesAreOrdered(value, units.length)),
+    splitRangeSchema
+      .refine((value) => rangesAreOrdered(value, units.length))
+      // 何も数えない出力を通すと、原文が黙って抜け落ちる。
+      .refine((value) => value.memos.length + value.skippedCount > 0),
   );
   const memos = output.memos.map((memo) => {
     const start = unitAt(units, memo.from).start;

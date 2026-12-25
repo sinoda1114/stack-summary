@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   InvalidModelOutput,
   type StructuredGenerateRequest,
@@ -8,6 +9,21 @@ import {
 export const WORKERS_AI_MAX_TOKENS = 8192;
 
 const JSON_MODE_FAILED = "JSON Mode couldn't be met";
+
+// 戻りの形はモデルで違う。llama 系は response、gemma・qwen・deepseek は OpenAI 形式の choices に入る。
+const workersAiOutputSchema = z.union([
+  z
+    .object({ response: z.union([z.string(), z.record(z.string(), z.unknown())]) })
+    .transform((value) => value.response),
+  z
+    .object({
+      choices: z.tuple(
+        [z.object({ message: z.object({ content: z.string() }) })],
+        z.unknown(),
+      ),
+    })
+    .transform((value) => value.choices[0].message.content),
+]);
 
 export type WorkersAiBinding = {
   run(model: string, input: Record<string, unknown>): Promise<unknown>;
@@ -65,17 +81,13 @@ export function jsonTextFromWorkersAi(raw: unknown): string {
 }
 
 function extractJsonText(raw: unknown): string | null {
-  if (typeof raw !== "object" || raw === null || !("response" in raw)) {
+  const parsed = workersAiOutputSchema.safeParse(raw);
+  if (!parsed.success) {
     return null;
   }
-  const response = raw.response;
-  if (typeof response === "string") {
-    return response;
-  }
-  if (typeof response === "object" && response !== null) {
-    return JSON.stringify(response);
-  }
-  return null;
+  return typeof parsed.data === "string"
+    ? parsed.data
+    : JSON.stringify(parsed.data);
 }
 
 function isJsonModeFailure(value: unknown): boolean {

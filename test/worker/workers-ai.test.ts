@@ -49,6 +49,23 @@ describe("Workers AI 生成器", () => {
     await expect(generator.generate(request)).resolves.toBe('{"answer":"Hono"}');
   });
 
+  it("choices に入った応答も読む", async () => {
+    const generator = workersAiGenerator(
+      fakeBinding([
+        { choices: [{ message: { role: "assistant", content: '{"answer":"Hono"}' } }] },
+      ]),
+    );
+    await expect(generator.generate(request)).resolves.toBe('{"answer":"Hono"}');
+  });
+
+  it("choices が空、または本文が無い戻りは InvalidModelOutput にする", async () => {
+    for (const raw of [{ choices: [] }, { choices: [{ message: { content: null } }] }]) {
+      await expect(
+        workersAiGenerator(fakeBinding([raw])).generate(request),
+      ).rejects.toBeInstanceOf(InvalidModelOutput);
+    }
+  });
+
   it("response 欄が無い戻りは InvalidModelOutput にする", async () => {
     const generator = workersAiGenerator(fakeBinding([{ answer: "Hono" }]));
     await expect(generator.generate(request)).rejects.toBeInstanceOf(

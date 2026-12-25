@@ -40,6 +40,7 @@ describe("メモの分割", () => {
   it.each([
     ["範囲が原文を超える", [{ title: "a", from: 1, to: 3 }]],
     ["範囲が重なる", [{ title: "a", from: 1, to: 2 }, { title: "b", from: 2, to: 2 }]],
+    ["メモも除いた件数も 0 件の", []],
     ["終わりが始まりより前", [{ title: "a", from: 2, to: 1 }]],
   ])("%s 出力は不正として 1 回だけ再試行する", async (_name, ranges) => {
     const { generator, contents } = scripted([answer(ranges), answer(ranges)]);
