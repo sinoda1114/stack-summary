@@ -121,14 +121,38 @@ describe("メモと技術への問い合わせ", () => {
         updatedAt: day(index),
       });
     }
-    const memos = await loadInquiryContext(env.DB, "みかん便のデータはどこに保存？");
-    expect(memos.memos[0]?.title).toBe("みかん便");
-    expect(memos.memos[1]?.title).toBe("題85");
-    const byWord = await loadInquiryContext(env.DB, "D1 は何に使った？");
-    expect(byWord.memos[0]?.title).toBe("みかん便");
+    const titles = async (question: string) =>
+      (await loadInquiryContext(env.DB, question)).memos.map((memo) => memo.title);
+    await expect(titles("みかん便のデータはどこに保存？")).resolves.toContain("みかん便");
+    await expect(titles("D1 で画面のデータを保存した理由は？")).resolves.toContain("みかん便");
+    // 新しい順は崩さず、新しい 10 件は必ず残す。
+    const found = await titles("みかん便のデータはどこに保存？");
+    expect(found.slice(0, 10)).toEqual(
+      Array.from({ length: 10 }, (_, index) => `題${85 - index}`),
+    );
+    expect(found.at(-1)).toBe("みかん便");
     const techs = await loadInquiryContext(env.DB, "ポスグレはどうしている？");
-    expect(techs.techs[0]?.name).toBe("PostgreSQL");
+    expect(techs.techs.at(-1)?.name).toBe("PostgreSQL");
     expect(techs.techTotal).toBe(86);
+  });
+
+  it("よくある言い回しだけが同じメモで、質問の話題のメモを押し出さない", async () => {
+    await insertMemo({
+      title: "配送の方針",
+      body: "配送は翌日にまとめる",
+      memoDate: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    for (let index = 0; index < 60; index += 1) {
+      await insertMemo({
+        title: `相談${index}`,
+        body: "これについて教えてください",
+        memoDate: null,
+        createdAt: new Date(Date.UTC(2026, 1, 1, 0, index)).toISOString(),
+      });
+    }
+    const context = await loadInquiryContext(env.DB, "配送について教えてください");
+    expect(context.memos.at(-1)?.title).toBe("配送の方針");
   });
 
   it("同じ日時のメモは id の昇順で 40 件に切る", async () => {
