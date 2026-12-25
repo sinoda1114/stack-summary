@@ -66,8 +66,15 @@ export async function splitNextMemos(
 function nextUnits(text: string, start: number): { units: Unit[]; next: number | null } {
   const units: Unit[] = [];
   for (const unit of unitsFrom(text, start)) {
-    // 空行や区切り線だけの行は、番号を付けない。
-    if (!/[\p{L}\p{N}]/u.test(text.slice(unit.start, unit.end))) {
+    const line = text.slice(unit.start, unit.end);
+    // 空行と区切り線には番号を付けない。
+    if (/^[\s\-=_*~―─━]*$/u.test(line)) {
+      continue;
+    }
+    // 閉じ括弧などの記号だけの行は、コードの続きなので前の行に含める。
+    const previous = units.at(-1);
+    if (previous !== undefined && !/[\p{L}\p{N}]/u.test(line)) {
+      previous.end = unit.end;
       continue;
     }
     if (units.length > 0 && unit.end - start > SPLIT_CHUNK_CHARS) {

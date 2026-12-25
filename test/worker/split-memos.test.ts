@@ -57,6 +57,13 @@ describe("メモの分割", () => {
     expect(contents).toEqual([]);
   });
 
+  it("コードの閉じ括弧だけの行も本文に残す", async () => {
+    const { generator } = scripted([answer([{ title: "設定", from: 1, to: 2 }])]);
+    const text = "const config = {\n  enabled: true\n};";
+    const part = await split(generator, text);
+    expect(part.memos[0]?.body).toBe(text);
+  });
+
   it("区切りの端に残った見出しは、次の回で続きと一緒に読む", async () => {
     const line = "あ".repeat(249);
     const text = `${`${line}\n`.repeat(7)}■ Hono を採用\n${line}`;
