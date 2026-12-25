@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { isTechStatus, TECH_STATUS_LABELS, type TechStatus } from "../../shared/labels";
 import { requestJson } from "../api";
-import { formatDate } from "../format";
+import { formatDate, shorten } from "../format";
+import { SubcategoryPeers } from "../components/SubcategoryPeers";
 import { TechStatusMark } from "../components/StatusMark";
 import {
   TechClassification,
@@ -20,6 +21,7 @@ type TechDetail = TechClassificationFields & {
   memos: {
     id: string;
     title: string;
+    body: string;
     memoDate: string | null;
     relation: "subject" | "comparison";
   }[];
@@ -27,7 +29,15 @@ type TechDetail = TechClassificationFields & {
 
 const RELATION_LABELS = { subject: "主題", comparison: "比較" } as const;
 
+const MEMO_LIMIT = 5;
+
 export function TechPage() {
+  const params = useParams();
+  // 別の技術へ移ったら、前の技術の入力を残さない。
+  return <TechView key={params.id} />;
+}
+
+function TechView() {
   const params = useParams();
   const mobile = useIsMobile();
   const [detail, setDetail] = useState<TechDetail | null>(null);
@@ -68,6 +78,7 @@ export function TechPage() {
   }
 
   const selectedStatus = status;
+  const aliases = detail.aliases.map((alias) => alias.label).filter((label) => label !== detail.name);
 
   async function save(): Promise<void> {
     if (params.id === undefined) {
@@ -90,8 +101,10 @@ export function TechPage() {
     <Stack gap="lg">
       <Title order={1}>{detail.name}</Title>
       {notice === null ? null : <Text className="note">{notice}</Text>}
-      <Text className="meta">最終更新 {formatDate(detail.updatedAt)}</Text>
-      <Text className="meta">別名 {detail.aliases.map((alias) => alias.label).join("、")}</Text>
+      <Text className="meta">
+        最終更新 {formatDate(detail.updatedAt)}
+        {aliases.length === 0 ? null : `、別名 ${aliases.join("、")}`}
+      </Text>
       {mobile ? (
         <Group gap="sm">
           <TechStatusMark status={detail.status} />
@@ -113,26 +126,67 @@ export function TechPage() {
             />
             <Textarea label="理由" value={reason} onChange={(event) => setReason(event.currentTarget.value)} />
             <Button variant="filled" onClick={() => void save()}>保存</Button>
-            <MergeBox sourceId={params.id} />
           </Stack>
         </div>
       )}
-      <div className="section-card">
-        <TechClassification key={detail.id} tech={detail} readOnly={mobile} onSaved={setDetail} />
-      </div>
-      {detail.memos.length === 0 ? null : (
-        <Stack gap={0} className="record-list">
-          {detail.memos.map((memo) => (
-            <Text key={memo.id} className="record-row">
-              <Link to={`/memos/${memo.id}`}>
-                <span className="record-date">{memo.memoDate ?? "日付なし"}</span>{" "}
-                <span className="record-kind">{RELATION_LABELS[memo.relation]}</span> {memo.title}
-              </Link>
-            </Text>
-          ))}
-        </Stack>
+      {detail.memos.length === 0 ? null : <TechMemos memos={detail.memos} />}
+      {detail.subcategoryIds.map((id) => (
+        <SubcategoryPeers key={id} subcategoryId={id} techId={detail.id} />
+      ))}
+      <section>
+        <Title order={2} mb="sm">
+          分類とタグ
+        </Title>
+        <div className="section-card">
+          <TechClassification key={detail.id} tech={detail} readOnly={mobile} onSaved={setDetail} />
+        </div>
+      </section>
+      {mobile ? null : (
+        <section>
+          <Title order={2} mb="sm">
+            同じ技術をまとめる
+          </Title>
+          <div className="section-card">
+            <div className="form">
+              <MergeBox sourceId={params.id} />
+            </div>
+          </div>
+        </section>
       )}
     </Stack>
+  );
+}
+
+function TechMemos(props: { memos: TechDetail["memos"] }) {
+  const [open, setOpen] = useState(false);
+  const rest = props.memos.length - MEMO_LIMIT;
+  return (
+    <section>
+      <Title order={2} mb="sm">
+        メモ <small className="meta">{props.memos.length} 件</small>
+      </Title>
+      <Stack gap="xs" align="flex-start">
+        <Stack gap={0} className="record-list" w="100%">
+          {(open ? props.memos : props.memos.slice(0, MEMO_LIMIT)).map((memo) => (
+            <div key={memo.id} className="record-row">
+              <Link to={`/memos/${memo.id}`}>
+                <span className="record-date">{memo.memoDate ?? "日付なし"}</span>{" "}
+                <span className="record-kind">{RELATION_LABELS[memo.relation]}</span>{" "}
+                <span className="record-text">
+                  {memo.title}
+                  <small>{shorten(memo.body)}</small>
+                </span>
+              </Link>
+            </div>
+          ))}
+        </Stack>
+        {rest <= 0 ? null : (
+          <button type="button" className="text-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? "閉じる" : `ほか ${rest} 件`}
+          </button>
+        )}
+      </Stack>
+    </section>
   );
 }
 

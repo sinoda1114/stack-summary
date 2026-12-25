@@ -8,3 +8,13 @@ export function formatDate(iso: string): string {
   const day = String(date.getDate()).padStart(2, "0");
   return `${date.getFullYear()}-${month}-${day}`;
 }
+
+const EXCERPT_LENGTH = 90;
+
+/** 改行と空白を詰め、出だしだけを返す。 */
+export function shorten(text: string): string {
+  const characters = [...text.replace(/\s+/g, " ").trim()];
+  return characters.length <= EXCERPT_LENGTH
+    ? characters.join("")
+    : `${characters.slice(0, EXCERPT_LENGTH).join("")}…`;
+}
