@@ -187,7 +187,7 @@ describe("技術詳細", () => {
     const memos = Array.from({ length: 7 }, (_, index) => ({
       id: `m${index}`,
       title: `メモ${index}`,
-      body: `本文${index}`,
+      body: `メモ${index}\n\n本文${index}`,
       memoDate: null,
       relation: "subject",
     }));
@@ -213,6 +213,8 @@ describe("技術詳細", () => {
       }),
     );
     renderPage();
+    // 本文が題名で始まるメモは、題名を繰り返さない。
+    expect((await screen.findByRole("link", { name: /メモ0/ })).querySelector("small")?.textContent).toBe("本文0");
 
     await screen.findByRole("heading", { name: /代わりに選べる技術/ });
     expect(screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent)).toEqual([

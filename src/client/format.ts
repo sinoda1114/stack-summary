@@ -18,3 +18,10 @@ export function shorten(text: string): string {
     ? characters.join("")
     : `${characters.slice(0, EXCERPT_LENGTH).join("")}…`;
 }
+
+/** メモの出だしを返す。本文が題名で始まるときは、同じ文を 2 度読ませないよう題名の続きから返す。 */
+export function shortenAfterTitle(title: string, body: string): string {
+  const flatTitle = title.replace(/\s+/g, " ").trim();
+  const flatBody = body.replace(/\s+/g, " ").trim();
+  return shorten(flatBody.startsWith(flatTitle) ? flatBody.slice(flatTitle.length).replace(/^[\s、。]+/, "") : flatBody);
+}

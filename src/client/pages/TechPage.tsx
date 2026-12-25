@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { isTechStatus, TECH_STATUS_LABELS, type TechStatus } from "../../shared/labels";
 import { requestJson } from "../api";
-import { formatDate, shorten } from "../format";
+import { formatDate, shortenAfterTitle } from "../format";
 import { SubcategoryPeers } from "../components/SubcategoryPeers";
 import { TechStatusMark } from "../components/StatusMark";
 import {
@@ -174,7 +174,7 @@ function TechMemos(props: { memos: TechDetail["memos"] }) {
                 <span className="record-kind">{RELATION_LABELS[memo.relation]}</span>{" "}
                 <span className="record-text">
                   {memo.title}
-                  <small>{shorten(memo.body)}</small>
+                  <small>{shortenAfterTitle(memo.title, memo.body)}</small>
                 </span>
               </Link>
             </div>
