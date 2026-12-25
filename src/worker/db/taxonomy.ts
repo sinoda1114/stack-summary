@@ -31,7 +31,7 @@ export async function listSubcategories(
         `SELECT t.name
          FROM tech_subcategories ts
          JOIN techs t ON t.id = ts.tech_id
-         WHERE ts.subcategory_id = ?
+         WHERE ts.subcategory_id = ? AND t.classified_by = 'user'
          ORDER BY t.name
          LIMIT 5`,
       )
