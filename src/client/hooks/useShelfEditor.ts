@@ -182,7 +182,6 @@ export function useShelfEditor(
       text: `${tech.name} を「${from.name}」から外しました`,
       request: () => send<Undoable>("DELETE", `/api/techs/${tech.id}/subcategories/${encodeURIComponent(from.id)}`),
       undo: restore,
-      preview: (current) => withTechRemoved(current, tech.id, from.id),
     });
   }
 
@@ -191,7 +190,7 @@ export function useShelfEditor(
       text: `${tech.name} を消しました`,
       request: () => send<Undoable>("DELETE", `/api/techs/${tech.id}`),
       undo: (data) => () => send("POST", "/api/techs/restore", data.undo),
-      preview: (current) => withTechRemoved(current, tech.id, null),
+      preview: (current) => withTechRemoved(current, tech.id),
     });
   }
 

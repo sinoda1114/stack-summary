@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TECH_STATUSES } from "../../shared/labels";
 import { isUnique } from "./subcategory-admin";
 
 const undoSchema = z.object({
@@ -7,7 +8,7 @@ const undoSchema = z.object({
     name: z.string(),
     name_key: z.string(),
     category_id: z.string().nullable(),
-    status: z.enum(["adopted", "want_to_try", "watching", "rejected", "unrated"]),
+    status: z.enum(TECH_STATUSES),
     status_by: z.enum(["user", "model"]),
     reason: z.string().nullable(),
     reason_by: z.enum(["user", "model"]).nullable(),
@@ -85,72 +86,52 @@ export async function restoreTech(
   db: D1Database,
   removed: RemovedTech,
 ): Promise<{ ok: true } | { ok: false; code: "name_taken" }> {
-  const { tech } = removed;
+  const payload = JSON.stringify(removed);
+  const write = (sql: string) => db.prepare(sql).bind(payload);
   try {
     await db.batch([
-      db
-        .prepare(
-          `INSERT INTO techs (id, name, name_key, category_id, status, status_by, reason, reason_by,
-                              classified_by, prompt_version, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(
-          tech.id,
-          tech.name,
-          tech.name_key,
-          tech.category_id,
-          tech.status,
-          tech.status_by,
-          tech.reason,
-          tech.reason_by,
-          tech.classified_by,
-          tech.prompt_version,
-          tech.created_at,
-          tech.updated_at,
-        ),
-      db
-        .prepare(
-          `INSERT INTO tech_aliases (alias_key, alias, tech_id, source)
-           SELECT value ->> 'alias_key', value ->> 'alias', ?2, value ->> 'source' FROM json_each(?1)`,
-        )
-        .bind(JSON.stringify(removed.aliases), tech.id),
-      db
-        .prepare(
-          `INSERT INTO memo_techs (memo_id, tech_id, relation)
-           SELECT m.id, ?2, old.value ->> 'relation'
-           FROM json_each(?1) AS old JOIN memos m ON m.id = old.value ->> 'memo_id'`,
-        )
-        .bind(JSON.stringify(removed.memos), tech.id),
-      db
-        .prepare(
-          `INSERT INTO tech_tags (tech_id, tag_id, source)
-           SELECT ?2, g.id, old.value ->> 'source'
-           FROM json_each(?1) AS old JOIN tags g ON g.id = old.value ->> 'tag_id'`,
-        )
-        .bind(JSON.stringify(removed.tags), tech.id),
-      db
-        .prepare(
-          `INSERT INTO tech_subcategories (tech_id, subcategory_id, sort_order)
-           SELECT ?2, s.id, old.value ->> 'sort_order'
-           FROM json_each(?1) AS old
-           JOIN subcategories s ON s.id = old.value ->> 'subcategory_id' AND s.category_id = ?3`,
-        )
-        .bind(JSON.stringify(removed.subcategories), tech.id, tech.category_id),
-      db
-        .prepare(
-          `INSERT INTO tech_relations (from_tech_id, to_tech_id, kind)
-           SELECT f.id, t.id, old.value ->> 'kind'
-           FROM json_each(?) AS old
-           JOIN techs f ON f.id = old.value ->> 'from_tech_id'
-           JOIN techs t ON t.id = old.value ->> 'to_tech_id'`,
-        )
-        .bind(JSON.stringify(removed.relations)),
-      db
-        .prepare(
-          `DELETE FROM memo_mentions
-           WHERE name = ?2 AND memo_id IN (SELECT value ->> 'memo_id' FROM json_each(?1))`,
-        )
-        .bind(JSON.stringify(removed.mentions), tech.name),
+      write(
+        `INSERT INTO techs (id, name, name_key, category_id, status, status_by, reason, reason_by,
+                            classified_by, prompt_version, created_at, updated_at)
+         SELECT tech ->> 'id', tech ->> 'name', tech ->> 'name_key', tech ->> 'category_id',
+                tech ->> 'status', tech ->> 'status_by', tech ->> 'reason', tech ->> 'reason_by',
+                tech ->> 'classified_by', tech ->> 'prompt_version', tech ->> 'created_at', tech ->> 'updated_at'
+         FROM (SELECT ?1 -> '$.tech' AS tech)`,
+      ),
+      write(
+        `INSERT INTO tech_aliases (alias_key, alias, tech_id, source)
+         SELECT value ->> 'alias_key', value ->> 'alias', ?1 ->> '$.tech.id', value ->> 'source'
+         FROM json_each(?1, '$.aliases')`,
+      ),
+      write(
+        `INSERT INTO memo_techs (memo_id, tech_id, relation)
+         SELECT m.id, ?1 ->> '$.tech.id', old.value ->> 'relation'
+         FROM json_each(?1, '$.memos') AS old JOIN memos m ON m.id = old.value ->> 'memo_id'`,
+      ),
+      write(
+        `INSERT INTO tech_tags (tech_id, tag_id, source)
+         SELECT ?1 ->> '$.tech.id', g.id, old.value ->> 'source'
+         FROM json_each(?1, '$.tags') AS old JOIN tags g ON g.id = old.value ->> 'tag_id'`,
+      ),
+      write(
+        `INSERT INTO tech_subcategories (tech_id, subcategory_id, sort_order)
+         SELECT t.id, s.id, old.value ->> 'sort_order'
+         FROM json_each(?1, '$.subcategories') AS old
+         JOIN techs t ON t.id = ?1 ->> '$.tech.id'
+         JOIN subcategories s ON s.id = old.value ->> 'subcategory_id' AND s.category_id = t.category_id`,
+      ),
+      write(
+        `INSERT INTO tech_relations (from_tech_id, to_tech_id, kind)
+         SELECT f.id, t.id, old.value ->> 'kind'
+         FROM json_each(?1, '$.relations') AS old
+         JOIN techs f ON f.id = old.value ->> 'from_tech_id'
+         JOIN techs t ON t.id = old.value ->> 'to_tech_id'`,
+      ),
+      write(
+        `DELETE FROM memo_mentions
+         WHERE name = ?1 ->> '$.tech.name'
+           AND memo_id IN (SELECT value ->> 'memo_id' FROM json_each(?1, '$.mentions'))`,
+      ),
     ]);
   } catch (error) {
     if (isUnique(error)) {

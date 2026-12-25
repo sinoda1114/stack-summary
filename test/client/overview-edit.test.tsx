@@ -193,8 +193,7 @@ describe("全体図の上での編集", () => {
   it("技術ごと消すときは、残るメモの数を見せてから消し、元に戻せる", async () => {
     await renderPage();
     await userEvent.click(tech("lang", "Bash"));
-    expect(screen.queryByRole("button", { name: /から外す/ })).toBeNull();
-    await userEvent.click(await screen.findByRole("button", { name: "この技術を消す" }));
+    await userEvent.click(await screen.findByRole("button", { name: "技術ごと消す" }));
     expect(calls).toEqual([]);
     const confirm = within(screen.getByRole("group", { name: "Bash を消す" }));
     await userEvent.click(confirm.getByRole("button", { name: "消す" }));
@@ -209,15 +208,12 @@ describe("全体図の上での編集", () => {
     );
   });
 
-  it("2 つの小分類にある技術は、押した方だけから外せる", async () => {
-    shown[0]?.subcategories[1]?.techs.push({ id: "bash", name: "Bash", status: "unrated", memoCount: 0 });
-    await renderPage();
-    await userEvent.click(tech("runtime", "Bash"));
+  it("言葉で絞って 1 つの小分類しか見えていなくても、その小分類から外すだけにできる", async () => {
+    await renderPage("?q=b");
+    await userEvent.click(tech("runtime", "Bun"));
     await userEvent.click(await screen.findByRole("button", { name: /から外す/ }));
-    expect(names("runtime")).toEqual(["Bun"]);
-    expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]);
     await waitFor(() =>
-      expect(calls).toEqual([{ method: "DELETE", url: "/api/techs/bash/subcategories/runtime", body: null }]),
+      expect(calls).toEqual([{ method: "DELETE", url: "/api/techs/bun/subcategories/runtime", body: null }]),
     );
   });
 

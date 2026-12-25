@@ -155,7 +155,6 @@ function ShelfRow(
                       <RemoveTech
                         tech={tech}
                         from={subcategory}
-                        places={category.subcategories.filter((item) => item.techs.some((other) => other.id === tech.id))}
                         onUnplace={(from) => {
                           close();
                           editor.unplaceTech(tech, from);
