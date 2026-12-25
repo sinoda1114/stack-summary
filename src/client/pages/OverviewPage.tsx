@@ -6,35 +6,15 @@ import { isTechStatus, TECH_STATUS_LABELS, TECH_STATUSES, type TechStatus } from
 import { isAbortError, requestJson } from "../api";
 import { MemoResults } from "../components/MemoResults";
 import { SEARCH_FIELD_ID, SEARCH_SHORTCUT } from "../components/SearchShortcut";
-import { TechItem } from "../components/TechItem";
+import { EditNoticeBar } from "../components/EditNoticeBar";
+import { Shelf } from "../components/Shelf";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useKeptView } from "../hooks/useKeptView";
 import { useMemoSearch, type MemoSearch } from "../hooks/useMemoSearch";
+import { useShelfDrag } from "../hooks/useShelfDrag";
+import { useShelfEditor } from "../hooks/useShelfEditor";
 import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
-
-type OverviewTech = {
-  id: string;
-  name: string;
-  status: TechStatus;
-  memoCount: number;
-};
-
-// id が null の大分類は、まだ分類していない技術の置き場である。
-type OverviewCategory = {
-  id: string | null;
-  name: string;
-  subcategoryCount: number;
-  subcategories: {
-    id: string;
-    name: string;
-    techs: OverviewTech[];
-  }[];
-  ungrouped?: OverviewTech[];
-};
-
-type Row = { key: string; label: string | null; subcategoryId: string | null; techs: OverviewTech[] };
-
-const ROW_LIMIT = 5;
+import { emptyKey, shelfRows, techsById, type OverviewCategory, type OverviewTech } from "../shelf";
 
 export function OverviewPage() {
   const mobile = useIsMobile();
@@ -46,8 +26,13 @@ export function OverviewPage() {
   const [searched] = useDebouncedValue(q.trim(), TYPING_PAUSE_MS);
   const [tags, setTags] = useState<string[]>([]);
   const [categories, setCategories] = useState<OverviewCategory[] | null>(null);
+  // 読み込んである内容が、言葉かタグで絞ったものか。絞り込みを外した直後は、まだ前の内容が残っている。
+  const [partial, setPartial] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const editor = useShelfEditor(categories, setCategories, () => setAttempt((count) => count + 1));
+  const { settled, editCount } = editor;
+  const startDrag = useShelfDrag(editor.drop);
   const statusFilter = useRef<HTMLDivElement>(null);
   const memoHeading = useRef<HTMLHeadingElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
@@ -90,9 +75,16 @@ export function OverviewPage() {
     const query = search.size === 0 ? "" : `?${search.toString()}`;
     const controller = new AbortController();
     let current = true;
-    void requestJson<OverviewCategory[]>(`/api/overview${query}`, { signal: controller.signal })
+    const editsBefore = editCount();
+    void settled()
+      .then(() => requestJson<OverviewCategory[]>(`/api/overview${query}`, { signal: controller.signal }))
       .then((result) => {
         if (!current) {
+          return;
+        }
+        if (editCount() !== editsBefore) {
+          // 読んでいる間に編集があった。古い内容で上書きせず、保存の後に読み直す。
+          setAttempt((count) => count + 1);
           return;
         }
         if (!result.success) {
@@ -101,6 +93,7 @@ export function OverviewPage() {
         }
         setLoadError(null);
         setCategories(result.data);
+        setPartial(query.length > 0);
       })
       .catch((error: unknown) => {
         if (!current || isAbortError(error)) {
@@ -130,17 +123,19 @@ export function OverviewPage() {
         current?.map((category) => ({
           ...category,
           subcategories: category.subcategories.map((item) => ({ ...item, techs: rate(item.techs) })),
-          ungrouped: rate(category.ungrouped ?? []),
+          ungrouped: rate(category.ungrouped),
         })) ?? null,
     );
   }
 
   const filtering = status !== null || tag !== null || searched.length > 0;
   const counts = countByStatus(categories ?? []);
-  const unclassified = categories?.find((category) => category.id === null)?.ungrouped?.length ?? 0;
+  const unclassified = categories?.find((category) => category.id === null)?.ungrouped.length ?? 0;
+  // 絞り込み中は一部の技術しか見えず、並び順を決められない。
+  const arrangeable = !mobile && !filtering && !partial;
   const shelves = (categories ?? [])
     .filter((category) => category.id !== null || filtering)
-    .map((category) => ({ category, rows: shelfRows(category, status) }))
+    .map((category) => ({ category, rows: shelfRows(category, status, arrangeable && openRows.includes(emptyKey(category.id))) }))
     .filter((shelf) => shelf.rows.length > 0);
 
   return (
@@ -223,55 +218,19 @@ export function OverviewPage() {
       {categories !== null && loadError === null && shelves.length === 0 && (filtering || unclassified === 0) ? (
         <Text>当てはまる技術はありません</Text>
       ) : null}
-      <div className="shelves">
+      <div className="shelves" onPointerDown={arrangeable ? startDrag : undefined}>
         {shelves.map(({ category, rows }) => (
-          <section key={category.id ?? "unclassified"} className="shelf">
-            <Title order={2}>
-              {category.name} <small>{uniqueTechs(rows).size}</small>
-            </Title>
-            {rows.map((row) => {
-              const rowKey = `${category.id}/${row.key}`;
-              const open = openRows.includes(rowKey);
-              const foldable = !filtering && row.techs.length > ROW_LIMIT;
-              const visible = foldable && !open ? row.techs.slice(0, ROW_LIMIT) : row.techs;
-              return (
-                <div key={row.key} className="shelf-row">
-                  {row.label === null ? null : (
-                    <Text className="shelf-label">
-                      {row.subcategoryId === null ? (
-                        row.label
-                      ) : (
-                        <Link to={`/subcategories/${row.subcategoryId}`}>{row.label}</Link>
-                      )}
-                    </Text>
-                  )}
-                  <div className="shelf-techs">
-                    {visible.map((tech) => (
-                      <TechItem
-                        key={tech.id}
-                        id={tech.id}
-                        name={tech.name}
-                        status={tech.status}
-                        readOnly={mobile}
-                        onRated={(next) => applyRating(tech.id, next)}
-                      />
-                    ))}
-                    {foldable ? (
-                      <button
-                        type="button"
-                        className="text-button shelf-more"
-                        aria-expanded={open}
-                        aria-label={`${row.label ?? category.name} ${open ? "を閉じる" : `の ほか ${row.techs.length - ROW_LIMIT} 件`}`}
-                        onClick={() => toggleRow(rowKey)}
-                      >
-                        {open ? "閉じる" : `ほか ${row.techs.length - ROW_LIMIT}`}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })}
-          </section>
+          <Shelf
+            key={category.id ?? "unclassified"}
+            category={category}
+            rows={rows}
+            filtering={filtering}
+            openRows={openRows}
+            onToggleRow={toggleRow}
+            onRated={applyRating}
+            editor={mobile ? null : editor}
+            arrangeable={arrangeable}
+          />
         ))}
       </div>
       {!searchesMemos || (loadError !== null && memoSearch.memos === null) ? null : (
@@ -282,6 +241,7 @@ export function OverviewPage() {
           <MemoResults search={memoSearch} />
         </section>
       )}
+      <EditNoticeBar notice={editor.notice} onUndo={editor.undo} onDismiss={editor.dismiss} />
     </Stack>
   );
 }
@@ -290,38 +250,8 @@ function memoCount(search: MemoSearch): string {
   return `${search.memos?.length ?? 0}${search.hasMore ? " 件以上" : " 件"}`;
 }
 
-function shelfRows(category: OverviewCategory, status: TechStatus | null): Row[] {
-  const loose = category.ungrouped ?? [];
-  // 中身が 1 種類の大分類では、小分類名を出さない(FR-27)。
-  const named = category.subcategoryCount !== 1 || loose.length > 0;
-  const rows: Row[] = category.subcategories.map((item) => ({
-    key: item.id,
-    label: named ? item.name : null,
-    subcategoryId: item.id,
-    techs: item.techs,
-  }));
-  rows.push({
-    key: "ungrouped",
-    label: rows.some((row) => row.techs.length > 0) ? "小分類なし" : null,
-    subcategoryId: null,
-    techs: loose,
-  });
-  return rows
-    .map((row) => ({
-      ...row,
-      techs: row.techs.filter((tech) => status === null || tech.status === status),
-    }))
-    .filter((row) => row.techs.length > 0);
-}
-
-function uniqueTechs(groups: readonly { techs: readonly OverviewTech[] }[]): Map<string, OverviewTech> {
-  return new Map(groups.flatMap((group) => group.techs).map((tech) => [tech.id, tech]));
-}
-
 function countByStatus(categories: readonly OverviewCategory[]): Record<TechStatus | "all", number> {
-  const techs = uniqueTechs(
-    categories.flatMap((category) => [...category.subcategories, { techs: category.ungrouped ?? [] }]),
-  );
+  const techs = techsById(categories);
   const counts = { all: techs.size, adopted: 0, want_to_try: 0, watching: 0, rejected: 0, unrated: 0 };
   for (const tech of techs.values()) {
     counts[tech.status] += 1;

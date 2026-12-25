@@ -610,7 +610,7 @@ body:has(.sidebar-drawer) {
 }
 
 .shelf-label {
-  flex: 0 0 170px;
+  flex: 0 0 184px;
   padding: 8px 0;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -918,4 +918,3 @@ select,
     max-height: none;
   }
 }
-

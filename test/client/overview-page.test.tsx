@@ -25,6 +25,7 @@ describe("全体図", () => {
               id: "backend",
               name: "バックエンド",
               subcategoryCount: 1,
+              ungrouped: [],
               subcategories: [
                 {
                   id: "sub",
@@ -66,6 +67,7 @@ describe("全体図", () => {
               id: "backend",
               name: "バックエンド",
               subcategoryCount: 2,
+              ungrouped: [],
               subcategories: [
                 {
                   id: "frameworks",
@@ -111,6 +113,7 @@ describe("全体図", () => {
               id: "backend",
               name: "バックエンド",
               subcategoryCount: 2,
+              ungrouped: [],
               subcategories: [
                 {
                   id: "frameworks",
@@ -164,6 +167,7 @@ describe("全体図", () => {
                 id: "backend",
                 name: "バックエンド",
                 subcategoryCount: 1,
+                ungrouped: [],
                 subcategories: [
                   {
                     id: "sub",
@@ -198,6 +202,7 @@ describe("全体図", () => {
               id: "backend",
               name: "バックエンド",
               subcategoryCount: 1,
+              ungrouped: [],
               subcategories: [
                 {
                   id: "sub",

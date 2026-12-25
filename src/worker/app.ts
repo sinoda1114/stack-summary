@@ -3,6 +3,7 @@ import { clientDocumentResponse, isClientDocumentPath } from "./client-document"
 import { fail, ok } from "./http";
 import { accessAuth } from "./middleware/access-auth";
 import { originCheck } from "./middleware/origin-check";
+import { registerArrangementRoutes } from "./routes/arrangement";
 import { registerCategoryRoutes } from "./routes/categories";
 import { registerExportRoutes } from "./routes/export";
 import { registerImportRoutes } from "./routes/imports";
@@ -31,6 +32,7 @@ app.get("/api/health", (c) => {
   return c.json(ok({ ok: true }));
 });
 
+registerArrangementRoutes(app);
 registerCategoryRoutes(app);
 registerExportRoutes(app);
 registerImportRoutes(app);

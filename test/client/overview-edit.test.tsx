@@ -1,0 +1,349 @@
+import { MantineProvider } from "@mantine/core";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OverviewPage } from "../../src/client/pages/OverviewPage";
+import type { OverviewCategory } from "../../src/client/shelf";
+
+type Call = { method: string; url: string; body: unknown };
+
+let calls: Call[];
+let refuse: { code: string; message: string } | null;
+let offline: boolean;
+let shown: OverviewCategory[];
+/** 保存を止めておくときに、止めた保存を順に再開する関数をためる。 */
+let held: (() => void)[] | null;
+
+beforeEach(() => {
+  calls = [];
+  refuse = null;
+  offline = false;
+  shown = overview();
+  held = null;
+  vi.stubGlobal("scrollTo", () => undefined);
+  vi.stubGlobal("scrollBy", () => undefined);
+  vi.stubGlobal("ResizeObserver", class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  });
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (method === "GET") {
+      if (offline) {
+        throw new TypeError("offline");
+      }
+      const data = url.startsWith("/api/overview") ? shown : url === "/api/subcategories" ? choices() : url === "/api/tags" ? [] : { reason: "軽い", memos: [] };
+      return Response.json({ success: true, data, error: null });
+    }
+    calls.push({ method, url, body: init?.body === undefined ? null : JSON.parse(String(init.body)) });
+    if (held !== null) {
+      const waiting = held;
+      await new Promise<void>((resume) => waiting.push(resume));
+    }
+    return refuse === null
+      ? Response.json({ success: true, data: { id: "made", undo: { saved: "before" } }, error: null })
+      : Response.json({ success: false, data: null, error: refuse }, { status: 409 });
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, "elementFromPoint");
+});
+
+describe("全体図の上での編集", () => {
+  it("技術をつかんで左端へ動かすと、すぐに並びが変わり、順番を保存する。評価の窓は開かない", async () => {
+    await renderPage();
+    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
+
+    expect(names("lang")).toEqual(["Bend", "Bash", "Rust"]);
+    expect(await screen.findByText("Bend を左端にしました")).toBeTruthy();
+    expect(calls).toEqual([
+      { method: "POST", url: "/api/techs/bend/place", body: { fromId: "lang", toId: "lang", order: ["bend", "bash", "rust"] } },
+    ]);
+    expect(screen.queryByRole("link", { name: "詳しく見る" })).toBeNull();
+  });
+
+  it("別の小分類の技術の右へ動かすと、そこへ移る。元に戻すと、前の行を送り返す", async () => {
+    await renderPage();
+    drag(tech("lang", "Rust"), tech("cms", "WordPress"), "right");
+    expect(names("lang")).toEqual(["Bash", "Bend"]);
+    expect(names("cms")).toEqual(["WordPress", "Rust"]);
+
+    await userEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
+    expect(await screen.findByText("元に戻しました")).toBeTruthy();
+    expect(calls.at(-1)).toEqual({ method: "POST", url: "/api/arrangement/restore", body: { saved: "before" } });
+    await waitFor(() => expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]));
+  });
+
+  it("元の場所で放したときと Esc を押したときは、何も保存しない", async () => {
+    await renderPage();
+    drag(tech("lang", "Bend"), tech("lang", "Bash"), "right");
+    const held = tech("lang", "Bend");
+    stubPoint(tech("lang", "Bash"), "left");
+    fireEvent.pointerDown(held, { button: 0, clientX: 300, clientY: 300 });
+    fireEvent.pointerMove(window, { clientX: 1, clientY: 5 });
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(window);
+    expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]);
+    expect(calls).toEqual([]);
+  });
+
+  it("保存できなければ理由を出し、読み込み直した内容に戻す", async () => {
+    await renderPage();
+    refuse = { code: "not_found", message: "分類か技術が見つかりません" };
+    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
+    expect((await screen.findByRole("alert")).textContent).toContain("保存できませんでした。分類か技術が見つかりません");
+    expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
+    await waitFor(() => expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]));
+  });
+
+  it("続けて 2 つ動かしたら、後の操作だけを元に戻せる", async () => {
+    await renderPage();
+    held = [];
+    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
+    drag(tech("lang", "Rust"), tech("lang", "Bend"), "left");
+    await waitFor(() => expect(held).toHaveLength(1));
+    held[0]?.();
+    await waitFor(() => expect(held).toHaveLength(2));
+    expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
+    held[1]?.();
+    expect(await screen.findByText("Rust を左端にしました")).toBeTruthy();
+    expect(names("lang")).toEqual(["Rust", "Bend", "Bash"]);
+  });
+
+  it("読み込み直しを待つ間に動かしたものも、保存した後の内容で出す", async () => {
+    await renderPage();
+    held = [];
+    await userEvent.click(screen.getByRole("button", { name: "基礎 の空の小分類 1 個を出す" }));
+    await choose("検証 を編集", "消す");
+    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
+    await waitFor(() => expect(held).toHaveLength(1));
+    held[0]?.();
+    await waitFor(() => expect(held).toHaveLength(2));
+    drag(tech("lang", "Rust"), tech("lang", "Bend"), "left");
+    held[1]?.();
+    await waitFor(() => expect(held).toHaveLength(3));
+    shown = overview().map((category) => ({
+      ...category,
+      subcategories: category.subcategories.map((item) => ({ ...item, techs: [...item.techs].reverse() })),
+    }));
+    held[2]?.();
+    await waitFor(() => expect(names("lang")).toEqual(["Rust", "Bend", "Bash"]));
+  });
+
+  it("元に戻せなかったときは、もう一度戻せる", async () => {
+    await renderPage();
+    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
+    await screen.findByText("Bend を左端にしました");
+    refuse = { code: "failed", message: "通信に失敗しました" };
+    await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("元に戻せませんでした");
+    refuse = null;
+    await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    expect(await screen.findByText("元に戻しました")).toBeTruthy();
+  });
+
+  it("絞り込みを外しても、全部を読み込み直せるまでは並べ替えられない", async () => {
+    await renderPage("?q=b");
+    offline = true;
+    await userEvent.clear(screen.getByLabelText("探す"));
+    await screen.findByText(/前に読み込んだ内容を表示しています/);
+    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
+    expect(calls).toEqual([]);
+    expect(screen.queryByRole("button", { name: /を編集/ })).toBeNull();
+
+    offline = false;
+    await userEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
+    expect(await screen.findByRole("button", { name: "言語 を編集" })).toBeTruthy();
+  });
+
+  it("2 つの小分類にある技術を、もう片方の自分の右で放すと、その位置に入る", async () => {
+    shown[0]?.subcategories[1]?.techs.push({ id: "bash", name: "Bash", status: "unrated", memoCount: 0 });
+    await renderPage();
+    drag(tech("lang", "Bash"), tech("runtime", "Bash"), "right");
+    expect(names("runtime")).toEqual(["Bun", "Bash"]);
+    expect(names("lang")).toEqual(["Bend", "Rust"]);
+    await waitFor(() => expect(calls).toHaveLength(1));
+  });
+
+  it("名前を出さない、1 つだけの小分類も、名前を変えられる", async () => {
+    shown = shown.slice(0, 1).map((category) => ({
+      ...category,
+      subcategoryCount: 1,
+      ungrouped: [],
+      subcategories: category.subcategories.slice(0, 1),
+    }));
+    await renderPage();
+    expect(screen.queryByRole("link", { name: "言語" })).toBeNull();
+    await choose("言語 を編集", "名前を変える");
+    await retype("書く言葉");
+    await waitFor(() => expect(calls).toEqual([{ method: "PATCH", url: "/api/subcategories/lang", body: { name: "書く言葉" } }]));
+  });
+
+  it("技術を押した窓から、別の小分類を探して移せる。絞り込み中もできる", async () => {
+    await renderPage("?status=unrated");
+    expect(screen.queryByRole("button", { name: /を編集/ })).toBeNull();
+    await userEvent.click(tech("lang", "Bash"));
+    expect(screen.queryByRole("button", { name: "左端にする" })).toBeNull();
+    const field = await screen.findByRole("combobox", { name: "別の小分類へ移す" });
+    await waitFor(() => expect(field).toHaveProperty("disabled", false));
+    await userEvent.type(field, "CMS");
+    await userEvent.click(await screen.findByRole("option", { name: "CMS" }));
+    expect(await screen.findByText("Bash を「CMS」へ移しました")).toBeTruthy();
+    expect(calls).toEqual([{ method: "POST", url: "/api/techs/bash/place", body: { fromId: "lang", toId: "cms" } }]);
+  });
+
+  it("小分類の名前をその場で変え、元に戻せる。同じ名前があれば知らせる", async () => {
+    await renderPage();
+    await choose("言語 を編集", "名前を変える");
+    await retype("プログラミング言語");
+    expect(await screen.findByRole("link", { name: "プログラミング言語" })).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
+    await screen.findByText("元に戻しました");
+    expect(calls).toEqual([
+      { method: "PATCH", url: "/api/subcategories/lang", body: { name: "プログラミング言語" } },
+      { method: "PATCH", url: "/api/subcategories/lang", body: { name: "言語" } },
+    ]);
+
+    refuse = { code: "name_taken", message: "その大分類には、同じ名前の小分類があります" };
+    await choose("言語 を編集", "名前を変える");
+    await retype("実行環境");
+    expect((await screen.findByRole("alert")).textContent).toContain("同じ名前の小分類があります");
+  });
+
+  it("小分類を下へ動かし、追加できる。空の小分類は「空の小分類」で出す", async () => {
+    await renderPage();
+    expect(screen.queryByRole("link", { name: "検証" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "基礎 の空の小分類 1 個を出す" }));
+    expect(screen.getByRole("link", { name: "検証" })).toBeTruthy();
+
+    await choose("言語 を編集", "下へ");
+    await screen.findByText("「言語」の順番を変えました");
+    await userEvent.click(screen.getByRole("button", { name: "基礎 に小分類を追加" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "新しい小分類の名前" }), "日付{Enter}");
+    await screen.findByText("「日付」を追加しました");
+    expect(calls).toEqual([
+      { method: "POST", url: "/api/subcategories/lang/place", body: { categoryId: "base", order: ["runtime", "lang", "empty"] } },
+      { method: "POST", url: "/api/subcategories", body: { categoryId: "base", name: "日付" } },
+    ]);
+  });
+
+  it("技術の入った小分類は、置き場所を確かめてから消す。空ならすぐ消す", async () => {
+    await renderPage();
+    await choose("言語 を編集", "消す");
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("中の技術 3 件（Bash、Bend、Rust）とメモは消えません");
+    expect(calls).toEqual([]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "消す" }));
+    await screen.findByText("「言語」を消しました");
+
+    await userEvent.click(screen.getByRole("button", { name: "基礎 の空の小分類 1 個を出す" }));
+    await choose("検証 を編集", "消す");
+    await screen.findByText("「検証」を消しました");
+    expect(calls.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      "DELETE /api/subcategories/lang",
+      "DELETE /api/subcategories/empty",
+    ]);
+  });
+});
+
+function overview(): OverviewCategory[] {
+  const item = (name: string) => ({ id: name.toLowerCase(), name, status: "unrated" as const, memoCount: 0 });
+  return [
+    {
+      id: "base",
+      name: "基礎",
+      subcategoryCount: 3,
+      subcategories: [
+        { id: "lang", name: "言語", techs: ["Bash", "Bend", "Rust"].map(item) },
+        { id: "runtime", name: "実行環境", techs: [item("Bun")] },
+        { id: "empty", name: "検証", techs: [] },
+      ],
+      ungrouped: [],
+    },
+    {
+      id: "api",
+      name: "外部",
+      subcategoryCount: 2,
+      subcategories: [
+        { id: "cms", name: "CMS", techs: [item("WordPress")] },
+        { id: "pay", name: "決済", techs: [item("Stripe")] },
+      ],
+      ungrouped: [],
+    },
+  ];
+}
+
+function choices() {
+  return overview().flatMap((category) =>
+    category.subcategories.map(({ id, name }) => ({ id, name, categoryId: category.id, categoryName: category.name })),
+  );
+}
+
+async function renderPage(search = ""): Promise<void> {
+  // 開いた行は履歴の key ごとに覚えるので、テストごとに変える。
+  const entry = { pathname: "/", search, key: crypto.randomUUID() };
+  render(
+    <MantineProvider env="test">
+      <MemoryRouter initialEntries={[entry]}>
+        <OverviewPage />
+      </MemoryRouter>
+    </MantineProvider>,
+  );
+  await screen.findAllByRole("button", { name: "Bash" });
+}
+
+async function choose(menu: string, item: string): Promise<void> {
+  await userEvent.click(screen.getByRole("button", { name: menu }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: item }));
+}
+
+async function retype(name: string): Promise<void> {
+  const field = screen.getByRole("textbox", { name: "小分類の名前" });
+  await userEvent.clear(field);
+  await userEvent.type(field, `${name}{Enter}`);
+}
+
+function row(id: string): HTMLElement {
+  const found = document.querySelector<HTMLElement>(`[data-row="${id}"]`);
+  if (found === null) {
+    throw new Error(`${id} の行がありません`);
+  }
+  return found;
+}
+
+function names(rowId: string): (string | null)[] {
+  return [...row(rowId).querySelectorAll("[data-tech]")].map((item) => item.textContent);
+}
+
+function tech(rowId: string, name: string): HTMLElement {
+  return within(row(rowId)).getByRole("button", { name });
+}
+
+/** jsdom は配置を計算しない。技術を画面の順に横一列へ置いたことにし、target の左右どちらかを指す。 */
+function stubPoint(target: HTMLElement, side: "left" | "right"): { clientX: number; clientY: number } {
+  const all = [...document.querySelectorAll<HTMLElement>("[data-tech]")];
+  all.forEach((item, index) => {
+    item.getBoundingClientRect = () => new DOMRect(index * 100, 0, 100, 40);
+  });
+  document.elementFromPoint = () => target;
+  return { clientX: all.indexOf(target) * 100 + (side === "left" ? 10 : 90), clientY: 20 };
+}
+
+function drag(held: HTMLElement, target: HTMLElement, side: "left" | "right"): void {
+  const point = stubPoint(target, side);
+  fireEvent.pointerDown(held, { button: 0, clientX: 900, clientY: 300 });
+  fireEvent.pointerMove(window, point);
+  fireEvent.pointerUp(window, point);
+  fireEvent.click(held);
+}

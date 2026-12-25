@@ -70,7 +70,8 @@ export async function loadOverview(
                 WHERE mt.tech_id = t.id
                   AND (instr(lower(m.title), lower(?3)) > 0 OR instr(lower(m.body), lower(?3)) > 0)
               ))
-       ORDER BY CASE t.status
+       ORDER BY ts.sort_order IS NULL, ts.sort_order,
+                CASE t.status
                   WHEN 'adopted' THEN 0
                   WHEN 'want_to_try' THEN 1
                   WHEN 'watching' THEN 2
