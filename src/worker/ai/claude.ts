@@ -53,10 +53,31 @@ export function claudeGenerator(
   };
 }
 
-export function claudeGeneratorFromApiKey(
-  apiKey: string,
+// federated_credentials の束ね。認証は Cloudflare が付けるので、Worker は鍵もトークンも持たない。
+export type ClaudeApi = {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+};
+
+export function claudeGeneratorFromBinding(
+  api: ClaudeApi,
   effort: ClaudeEffort,
 ): StructuredGenerator {
-  const client = new Anthropic({ apiKey, timeout: CLAUDE_TIMEOUT_MS });
-  return claudeGenerator((params) => client.messages.create(params), effort);
+  const client = new Anthropic({
+    // SDK が値を求めるだけの置き字。束ねが取り除き、短期のトークンに置き換える。
+    apiKey: "federated",
+    baseURL: "https://api.anthropic.com",
+    timeout: CLAUDE_TIMEOUT_MS,
+    fetch: (input, init) => api.fetch(input, init),
+  });
+  return claudeGenerator(async (params) => {
+    try {
+      return await client.messages.create(params);
+    } catch (error) {
+      // 束ねの失敗の理由（anthropic_exchange_denied など）は cause にしか入らない。
+      if (error instanceof Anthropic.APIConnectionError && error.cause instanceof Error) {
+        throw error.cause;
+      }
+      throw error;
+    }
+  }, effort);
 }

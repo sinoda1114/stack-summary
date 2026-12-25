@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { claudeGenerator } from "../../src/worker/ai/claude";
+import { claudeGenerator, claudeGeneratorFromBinding } from "../../src/worker/ai/claude";
 import { geminiGenerator, geminiJsonSchema } from "../../src/worker/ai/gemini";
 import { generatorFor } from "../../src/worker/ai/generators";
 import { InvalidModelOutput } from "../../src/worker/ai/model-output";
 import { classifySchema } from "../../src/worker/ai/prompts/classify.v1";
 import { splitRangeSchema } from "../../src/worker/ai/prompts/split.v2";
 import { readGenerationRuntime } from "../../src/worker/env";
+
+const claudeApi = {
+  async fetch(): Promise<Response> {
+    throw new Error("呼ばない");
+  },
+};
 
 const settings = {
   GENERATION_PROVIDER: "workers-ai",
@@ -14,7 +20,7 @@ const settings = {
   CLAUDE_MODEL_LIGHT: "claude-light",
   CLAUDE_MODEL_HEAVY: "claude-heavy",
   CLAUDE_EFFORT: "low",
-  ANTHROPIC_API_KEY: "claude-key",
+  CLAUDE: claudeApi,
   GEMINI_MODEL_LIGHT: "gemini-light",
   GEMINI_MODEL_HEAVY: "gemini-heavy",
   GEMINI_API_KEY: "key",
@@ -52,12 +58,12 @@ describe("生成の担当の切り替え", () => {
     });
   });
 
-  it("claude は担当の値を変えるだけで Claude のモデルとキーを読む", () => {
+  it("claude は担当の値を変えるだけで Claude のモデルと束ねを読む", () => {
     expect(
       readGenerationRuntime({ ...settings, GENERATION_PROVIDER: "claude" }),
     ).toEqual({
       provider: "claude",
-      apiKey: "claude-key",
+      api: claudeApi,
       effort: "low",
       modelLight: "claude-light",
       modelHeavy: "claude-heavy",
@@ -66,7 +72,7 @@ describe("生成の担当の切り替え", () => {
   });
 
   it.each([
-    ["claude でキーが無い", { GENERATION_PROVIDER: "claude", ANTHROPIC_API_KEY: undefined }],
+    ["claude で束ねが無い", { GENERATION_PROVIDER: "claude", CLAUDE: undefined }],
     ["claude でモデルが空", { GENERATION_PROVIDER: "claude", CLAUDE_MODEL_LIGHT: "" }],
     ["claude で考える量が知らない値", { GENERATION_PROVIDER: "claude", CLAUDE_EFFORT: "x" }],
     ["知らない担当", { GENERATION_PROVIDER: "other" }],
@@ -151,6 +157,39 @@ describe("Claude 生成器", () => {
     await expect(generator.generate(splitRequest)).rejects.toBeInstanceOf(
       InvalidModelOutput,
     );
+  });
+});
+
+describe("Claude の束ね", () => {
+  it("束ねの fetch で Messages API を呼ぶ", async () => {
+    const urls: string[] = [];
+    const generator = claudeGeneratorFromBinding(
+      {
+        async fetch(input) {
+          urls.push(new Request(input).url);
+          return Response.json({
+            type: "message",
+            stop_reason: "end_turn",
+            content: [{ type: "text", text: "{}", citations: null }],
+          });
+        },
+      },
+      "low",
+    );
+    await expect(generator.generate(request)).resolves.toBe("{}");
+    expect(urls).toEqual(["https://api.anthropic.com/v1/messages"]);
+  });
+
+  it("束ねが断ったら、その理由をエラーに残す", async () => {
+    const generator = claudeGeneratorFromBinding(
+      {
+        async fetch() {
+          throw new Error("anthropic_exchange_denied");
+        },
+      },
+      "low",
+    );
+    await expect(generator.generate(request)).rejects.toThrow("anthropic_exchange_denied");
   });
 });
 

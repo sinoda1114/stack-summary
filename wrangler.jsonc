@@ -15,7 +15,7 @@
   "vars": {
     "APP_ORIGIN": "https://stack-summary.sinoda.workers.dev",
     // 生成（分割・抽出・関係候補・問い合わせ）の担当。"workers-ai"、"claude"、"gemini" のどれか。
-    // 替えるときは値を変えて deploy する。"claude" は secret の ANTHROPIC_API_KEY、"gemini" は GEMINI_API_KEY が要る。
+    // 替えるときは値を変えて deploy する。"claude" は CLAUDE の束ね（docs/02_SPECIFICATION.md §6.8）、"gemini" は secret の GEMINI_API_KEY が要る。
     "GENERATION_PROVIDER": "workers-ai",
     // 仮。問い合わせ一覧と長いメモが 24000 トークンに入らないので、文脈 131000 のカタログ ID。
     "WORKERS_AI_MODEL_LIGHT": "@cf/meta/llama-4-scout-17b-16e-instruct",
@@ -30,7 +30,7 @@
     "GEMINI_MODEL_HEAVY": "gemini-flash-latest",
     "IMPORT_MAX_CHARS": "50000"
   },
-  // ANTHROPIC_API_KEY と GEMINI_API_KEY は、その担当を選んだときだけ要る secret なので、必須にしない。
+  // GEMINI_API_KEY は、その担当を選んだときだけ要る secret なので、必須にしない。
   "secrets": {
     "required": ["OWNER_EMAIL"]
   },

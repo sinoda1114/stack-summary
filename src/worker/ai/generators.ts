@@ -1,5 +1,5 @@
 import type { GenerationRuntime } from "../env";
-import { claudeGeneratorFromApiKey } from "./claude";
+import { claudeGeneratorFromBinding } from "./claude";
 import { geminiGeneratorFromApiKey } from "./gemini";
 import type { StructuredGenerator } from "./model-output";
 import { workersAiGenerator, type WorkersAiBinding } from "./workers-ai";
@@ -12,7 +12,7 @@ export function generatorFor(
     case "workers-ai":
       return workersAiGenerator(binding);
     case "claude":
-      return claudeGeneratorFromApiKey(runtime.apiKey, runtime.effort);
+      return claudeGeneratorFromBinding(runtime.api, runtime.effort);
     case "gemini":
       return geminiGeneratorFromApiKey(runtime.apiKey);
     default: {

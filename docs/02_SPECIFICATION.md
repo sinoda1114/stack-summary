@@ -43,7 +43,7 @@
 | `GENERATION_PROVIDER` | var | 生成の担当。`workers-ai`、`claude`、`gemini` のどれか。それ以外は設定なしとして扱う（§6.8） |
 | `WORKERS_AI_MODEL_LIGHT` | var | Workers AI で生成するときの軽い処理のモデル名。仮値は `@cf/meta/llama-4-scout-17b-16e-instruct`。技術名の抽出と、問い合わせの答えの文。コードに埋め込まない |
 | `WORKERS_AI_MODEL_HEAVY` | var | Workers AI で生成するときの重い処理のモデル名。仮値は `@cf/deepseek-ai/deepseek-v4.1-flash-1214`。メモの範囲、題、日付を決める。コードに埋め込まない |
-| `ANTHROPIC_API_KEY` | secret | Claude の API キー。`GENERATION_PROVIDER` が `claude` のときだけ要る。デプロイの必須 secret にはしない |
+| `CLAUDE` | binding | Claude API を呼ぶ `federated_credentials` の束ね。Cloudflare が短期のトークンを付けるので、API キーは発行しない。`GENERATION_PROVIDER` が `claude` のときだけ要る。識別子は手元の `.env.local` に書く（§6.8） |
 | `CLAUDE_MODEL_LIGHT` | var | Claude で生成するときの軽い処理のモデル名。仮値は `claude-haiku-5-5` |
 | `CLAUDE_MODEL_HEAVY` | var | Claude で生成するときの重い処理のモデル名。仮値は `claude-sonnet-5-6` |
 | `CLAUDE_EFFORT` | var | Claude に考えさせる量。`low`、`medium`、`high` のどれか。仮値は `low` |
@@ -395,7 +395,13 @@ ON CONFLICT (category_id, name) DO NOTHING;
 
 生成の担当は `GENERATION_PROVIDER` で選ぶ。いまは `workers-ai` である。この文書で Gemini が行うと書いた生成は、選ばれている担当が行う。
 
-Claude に替える手順は、secret の `ANTHROPIC_API_KEY` を登録し、`GENERATION_PROVIDER` を `claude` にして `npm run deploy` することである。モデル名は `CLAUDE_MODEL_LIGHT` と `CLAUDE_MODEL_HEAVY` を使う。
+Claude の認証は OIDC フェデレーションで行い、API キーは発行しない。Worker が `env.CLAUDE.fetch()` で呼ぶと、Cloudflare が Worker の身元を示すトークンに署名し、Claude の短期のトークンと交換して付ける。Worker はどちらのトークンも持たない。Claude に替える手順は次のとおり。
+
+1. Claude Console の Workload identity で、発行元を `https://oidc.cloudflare.com/accounts/<Cloudflare のアカウント ID>/federated`（OIDC discovery）、subject を `worker:<Worker ID>` の完全一致、条件を `claims.execution == "deployed"`、scope を `workspace:inference` だけにした規則を作る。
+2. デプロイする機械の `.env.local` に、`CLAUDE_ORGANIZATION_ID` と `CLAUDE_FEDERATION_RULE_ID` を書く。規則が複数のワークスペースを含むときは `CLAUDE_WORKSPACE_ID` も書く。どれも秘密ではないが、公開リポジトリには書かない。
+3. `GENERATION_PROVIDER` を `claude` にして `npm run deploy` する。識別子が無いと、CI 以外の `npm run build` は失敗する。
+
+モデル名は `CLAUDE_MODEL_LIGHT` と `CLAUDE_MODEL_HEAVY` を使う。手元の `npm run dev` で呼ぶときの subject は `worker:<Worker ID>:dev` で、本番の規則では通らない。
 
 Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemini` にし、`npm run deploy` することである。モデル名は `GEMINI_MODEL_LIGHT` と `GEMINI_MODEL_HEAVY` を使う。secret の `GEMINI_API_KEY` が無いと、取り込みと問い合わせは設定なしのエラーになる。
 
