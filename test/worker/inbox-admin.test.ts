@@ -174,7 +174,7 @@ describe("受け箱と分類の管理", () => {
         id: "sub-fresh",
         name: "新しい",
         categoryId: "backend",
-        categoryName: "アプリの骨組み",
+        categoryName: "バックエンド",
       },
     ]);
 

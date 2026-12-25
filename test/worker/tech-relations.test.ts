@@ -72,7 +72,7 @@ describe("技術の関係とタグの名寄せ", () => {
         id: hono,
         name: "Hono",
         status: "adopted",
-        category: { id: "backend", name: "アプリの骨組み" },
+        category: { id: "backend", name: "バックエンド" },
       },
     ]);
   });

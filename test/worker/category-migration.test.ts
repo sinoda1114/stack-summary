@@ -9,7 +9,7 @@ const { UPGRADE_DB: db, TEST_MIGRATIONS: migrations } = env as Env & {
   TEST_MIGRATIONS: D1Migration[];
 };
 
-describe("13 個の大分類への移行", () => {
+describe("15 個の大分類への移行", () => {
   it("既存の技術と小分類を残したまま、名前と並びを変える", async () => {
     await applyD1Migrations(db, migrations.filter((item) => item.name < "0003"));
     await db.batch([
@@ -30,17 +30,17 @@ describe("13 個の大分類への移行", () => {
 
     expect(await rows()).toEqual(before);
     const overview = await loadOverview(db, { status: null, tag: null, q: null });
-    expect(overview.filter((category) => category.id !== null)).toHaveLength(13);
+    expect(overview.filter((category) => category.id !== null)).toHaveLength(15);
     const placed = overview.flatMap((category) =>
       category.subcategories.flatMap((item) =>
         item.techs.map((found) => `${category.name} / ${item.name} / ${found.name}`),
       ),
     );
-    expect(placed).toEqual(["画面 / UI 部品 / react", "データ / データベース / sqlite"]);
+    expect(placed).toEqual(["フロントエンド / UI 部品集 / react", "データベース・データ / リレーショナル DB / sqlite"]);
     const infra = overview.find((category) => category.id === "infra");
     expect(infra?.subcategories.filter((item) => item.name === "ホスティング")).toMatchObject([{ id: "mine" }]);
     const count = await db.prepare("SELECT COUNT(*) AS n FROM subcategories").first<{ n: number }>();
-    expect(count?.n).toBe(63);
+    expect(count?.n).toBe(150);
   });
 });
 
