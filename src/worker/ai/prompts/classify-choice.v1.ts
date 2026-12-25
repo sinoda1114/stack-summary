@@ -52,6 +52,6 @@ export function excerptAround(context: string, name: string): string {
   const text = picked.length > 0 ? picked.join("\n") : context;
   // 長い行の後ろに名前があるときは、名前が切れないように始まりをずらす。
   const at = text.toLowerCase().indexOf(wanted);
-  const start = at + wanted.length > EXCERPT_CHARS ? at - EXCERPT_LEAD : 0;
+  const start = at + wanted.length > EXCERPT_CHARS ? Math.max(0, at - EXCERPT_LEAD) : 0;
   return text.slice(start, start + EXCERPT_CHARS);
 }
