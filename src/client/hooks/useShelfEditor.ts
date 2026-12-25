@@ -95,6 +95,14 @@ export function useShelfEditor(
     });
   }
 
+  function addPlace(tech: OverviewTech, to: { id: string; name: string }): void {
+    run({
+      text: `${tech.name} を「${to.name}」にも並べました`,
+      request: () => send<Undoable>("POST", `/api/techs/${tech.id}/place`, { fromId: null, toId: to.id }),
+      undo: restore,
+    });
+  }
+
   function drop(target: ShelfDrop): void {
     if (categories === null) {
       return;
@@ -200,6 +208,7 @@ export function useShelfEditor(
     undo,
     drop,
     moveTech,
+    addPlace,
     unplaceTech,
     removeTech,
     placeSubcategory,

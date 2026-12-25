@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { loadOverview } from "../../src/worker/db/overview";
 import { mergeSubcategory } from "../../src/worker/db/subcategory-admin";
 import { classifyTechRow } from "../../src/worker/db/taxonomy";
-import { patchTech } from "../../src/worker/db/tech-detail";
+import { loadTechDetail, patchTech } from "../../src/worker/db/tech-detail";
 import { registerArrangementRoutes } from "../../src/worker/routes/arrangement";
 
 const NOW = "2026-10-10T00:00:00.000Z";
@@ -56,7 +56,7 @@ describe("全体図の並べ替えと移動", () => {
     expect(await classifiedBy("gamma")).toBe("user");
   });
 
-  it("別の大分類への移動は元の大分類から外し、取り消すと置き場所も順番も戻る", async () => {
+  it("別の大分類への移動は、つかんだ所だけから外し、取り消すと置き場所も順番も戻る", async () => {
     await send("POST", "/api/techs/alpha/place", {
       fromId: "backend.api",
       toId: "backend.api",
@@ -70,7 +70,7 @@ describe("全体図の並べ替えと移動", () => {
     });
     expect(await shelves()).toEqual({
       "backend.api": ["beta", "alpha"],
-      "backend.auth": [],
+      "backend.auth": ["gamma"],
       "frontend.ui": ["gamma", "react"],
     });
 
@@ -93,8 +93,9 @@ describe("全体図の並べ替えと移動", () => {
     expect(await shelves()).toEqual({
       "backend.auth": ["gamma"],
       "frontend.ui": ["react"],
-      "backend.api": ["alpha", "beta"],
+      "backend.api": ["alpha", "beta", "gamma"],
     });
+    expect(await categoryOf("gamma")).toBe("backend");
     await send("POST", "/api/arrangement/restore", undo);
     expect(await rows()).toEqual(before);
   });
@@ -116,7 +117,7 @@ describe("全体図の並べ替えと移動", () => {
     const before = await rows();
     const undo = await send("DELETE", "/api/subcategories/backend.api?moveTo=frontend.ui");
     expect(await shelves()).toEqual({
-      "backend.auth": [],
+      "backend.auth": ["gamma"],
       "frontend.ui": ["alpha", "beta", "gamma", "react"],
     });
     await send("POST", "/api/arrangement/restore", undo);
@@ -142,7 +143,7 @@ describe("全体図の並べ替えと移動", () => {
     expect(await shelves()).toEqual({
       "backend.api": ["alpha", "beta", "gamma"],
       "backend.auth": ["gamma", "late"],
-      "frontend.ui": ["react"],
+      "frontend.ui": ["late", "react"],
     });
   });
 
@@ -213,6 +214,66 @@ describe("全体図の並べ替えと移動", () => {
     expect(await classifiedBy("gamma")).toBe("user");
     await send("POST", "/api/arrangement/restore", undo);
     expect(await rows()).toEqual(before);
+  });
+
+  it("別の大分類の小分類にも並べられる。片方から外すと、残った方の大分類になり、取り消すと戻る", async () => {
+    const undoAdd = await send("POST", "/api/techs/alpha/place", { fromId: null, toId: "frontend.ui" });
+    expect(await shelves()).toEqual({
+      "backend.api": ["alpha", "beta", "gamma"],
+      "backend.auth": ["gamma"],
+      "frontend.ui": ["alpha", "react"],
+    });
+    expect(await categoryOf("alpha")).toBe("backend");
+    expect((await loadTechDetail(env.DB, "alpha"))?.subcategoryIds).toEqual(["backend.api", "frontend.ui"]);
+
+    const before = await rows();
+    const undoRemove = await send("DELETE", "/api/techs/alpha/subcategories/backend.api");
+    expect(await categoryOf("alpha")).toBe("frontend");
+    await send("POST", "/api/arrangement/restore", undoRemove);
+    expect(await rows()).toEqual(before);
+    await send("POST", "/api/arrangement/restore", undoAdd);
+    expect((await shelves())["frontend.ui"]).toEqual(["react"]);
+  });
+
+  it("技術の画面から別の大分類の小分類を選べる。主な大分類の小分類が無くなれば、大分類を合わせる", async () => {
+    await patchTech(env.DB, "alpha", { subcategoryIds: ["backend.api", "frontend.ui"] }, NOW);
+    expect(await categoryOf("alpha")).toBe("backend");
+    await patchTech(env.DB, "alpha", { subcategoryIds: ["frontend.ui"] }, NOW);
+    expect(await categoryOf("alpha")).toBe("frontend");
+    expect((await shelves())["backend.api"]).toEqual(["beta", "gamma"]);
+
+    await patchTech(env.DB, "beta", { categoryId: null }, NOW);
+    await patchTech(env.DB, "beta", { subcategoryIds: ["backend.auth"] }, NOW);
+    expect(await categoryOf("beta")).toBe("backend");
+  });
+
+  it("もうある小分類に並べ足しても、並べた順は変わらない", async () => {
+    await send("POST", "/api/techs/gamma/place", {
+      fromId: "backend.api",
+      toId: "backend.api",
+      order: ["gamma", "beta", "alpha"],
+    });
+    await send("POST", "/api/techs/gamma/place", { fromId: null, toId: "backend.api" });
+    expect((await shelves())["backend.api"]).toEqual(["gamma", "beta", "alpha"]);
+  });
+
+  it("大分類だけを変えると、そこに置き場所があればほかも残し、無ければ小分類なしにする", async () => {
+    await patchTech(env.DB, "alpha", { subcategoryIds: ["backend.api", "frontend.ui"] }, NOW);
+    await patchTech(env.DB, "alpha", { categoryId: "frontend" }, NOW);
+    expect(await loadTechDetail(env.DB, "alpha")).toMatchObject({
+      categoryId: "frontend",
+      subcategoryIds: ["frontend.ui", "backend.api"],
+    });
+    await patchTech(env.DB, "alpha", { categoryId: "infra" }, NOW);
+    expect(await loadTechDetail(env.DB, "alpha")).toMatchObject({ categoryId: "infra", subcategoryIds: [] });
+  });
+
+  it("小分類なしの技術は、置いた小分類の大分類へ移る", async () => {
+    await insertTech("loose", "backend", []);
+    await send("POST", "/api/techs/loose/place", { fromId: null, toId: "frontend.ui" });
+    const overview = await loadOverview(env.DB, { status: null, tag: null, q: null });
+    expect(overview.flatMap((category) => category.ungrouped)).toEqual([]);
+    expect(await categoryOf("loose")).toBe("frontend");
   });
 
   it("無い置き場所、同じ名前、形の違う本文は断り、何も変えない", async () => {
@@ -294,6 +355,13 @@ async function classifiedBy(id: string): Promise<string | null | undefined> {
     .bind(id)
     .first<{ classified_by: string | null }>();
   return row?.classified_by;
+}
+
+async function categoryOf(id: string): Promise<string | null | undefined> {
+  const row = await env.DB.prepare("SELECT category_id FROM techs WHERE id = ?")
+    .bind(id)
+    .first<{ category_id: string | null }>();
+  return row?.category_id;
 }
 
 async function insertTech(id: string, categoryId: string, subcategoryIds: string[]): Promise<void> {

@@ -216,7 +216,7 @@ describe("未整理と分類の管理", () => {
     ).toBeNull();
   });
 
-  it("別の大分類へ小分類を統合しても、統合先の行は残る", async () => {
+  it("別の大分類へ小分類を統合すると統合先に移り、ほかの置き場所は残る", async () => {
     await insertSubcategory("sub-edge", "infra", "エッジ", "ai", 0);
     await insertSubcategory("sub-api", "backend", "API", "user", 1);
     await insertSubcategory("sub-old", "infra", "古い", "ai", 0);
@@ -242,7 +242,10 @@ describe("未整理と分類の管理", () => {
     )
       .bind(techId)
       .all<{ category_id: string; subcategory_id: string }>();
-    expect(rows.results).toEqual([{ category_id: "backend", subcategory_id: "sub-api" }]);
+    expect(rows.results).toEqual([
+      { category_id: "infra", subcategory_id: "sub-api" },
+      { category_id: "infra", subcategory_id: "sub-old" },
+    ]);
   });
 
   it("小分類の大分類を変えると、付いている技術の大分類も変わる", async () => {

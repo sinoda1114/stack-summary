@@ -1,4 +1,5 @@
 import { isTechStatus, type TechStatus } from "../../shared/labels";
+import { settleCategories } from "./subcategory-admin";
 import { upsertTag } from "./tags";
 
 export { isTechStatus };
@@ -63,8 +64,9 @@ export async function loadTechDetail(
       `SELECT ts.subcategory_id
        FROM tech_subcategories ts
        JOIN subcategories s ON s.id = ts.subcategory_id
-       WHERE ts.tech_id = ? AND s.category_id = ?
-       ORDER BY s.sort_order, s.name`,
+       JOIN categories c ON c.id = s.category_id
+       WHERE ts.tech_id = ?
+       ORDER BY s.category_id IS NOT ?, c.sort_order, s.sort_order, s.name`,
     )
     .bind(id, tech.category_id)
     .all<{ subcategory_id: string }>();
@@ -162,7 +164,7 @@ export async function patchTech(
     }
   }
   if (patch.subcategoryIds !== undefined) {
-    await assertSubcategoriesInCategory(db, nextCategory, patch.subcategoryIds);
+    await assertSubcategories(db, patch.subcategoryIds);
   }
   const assignments: string[] = ["updated_at = ?"];
   const values: (string | null)[] = [now];
@@ -203,19 +205,21 @@ export async function patchTech(
           .bind(id, subcategoryId),
       );
     }
+    statements.push(settleCategories(db, now));
   } else if (patch.categoryId !== undefined) {
+    // 選んだ大分類に置き場所が無ければ、小分類なしにする。
     statements.push(
-      nextCategory === null
-        ? db.prepare("DELETE FROM tech_subcategories WHERE tech_id = ?").bind(id)
-        : db
-            .prepare(
-              `DELETE FROM tech_subcategories
-               WHERE tech_id = ?
-                 AND subcategory_id IN (
-                   SELECT id FROM subcategories WHERE category_id <> ?
-                 )`,
-            )
-            .bind(id, nextCategory),
+      db
+        .prepare(
+          `DELETE FROM tech_subcategories
+           WHERE tech_id = ?1
+             AND NOT EXISTS (
+               SELECT 1 FROM tech_subcategories ts
+               JOIN subcategories s ON s.id = ts.subcategory_id
+               WHERE ts.tech_id = ?1 AND s.category_id = ?2
+             )`,
+        )
+        .bind(id, nextCategory),
     );
   }
   if (patch.tags !== undefined) {
@@ -247,29 +251,19 @@ export async function patchTech(
   return true;
 }
 
-async function assertSubcategoriesInCategory(
-  db: D1Database,
-  categoryId: string | null,
-  subcategoryIds: readonly string[],
-): Promise<void> {
+async function assertSubcategories(db: D1Database, subcategoryIds: readonly string[]): Promise<void> {
   if (subcategoryIds.length === 0) {
     return;
-  }
-  if (categoryId === null) {
-    throw new Error("小分類を付ける大分類がありません");
   }
   const marks = subcategoryIds.map(() => "?").join(", ");
   const found = await db
     .prepare(
-      `SELECT id, category_id FROM subcategories WHERE id IN (${marks})`,
+      `SELECT id FROM subcategories WHERE id IN (${marks})`,
     )
     .bind(...subcategoryIds)
-    .all<{ id: string; category_id: string }>();
+    .all<{ id: string }>();
   if (found.results.length !== new Set(subcategoryIds).size) {
     throw new Error("小分類が見つかりません");
-  }
-  if (found.results.some((row) => row.category_id !== categoryId)) {
-    throw new Error("小分類がこの大分類に属しません");
   }
 }
 

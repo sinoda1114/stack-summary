@@ -117,7 +117,10 @@ export function TechClassification<T extends TechClassificationFields>(props: {
         value={draft.categoryId}
         onChange={(categoryId) => {
           if (categoryId !== draft.categoryId) {
-            setDraft({ ...draft, categoryId, subcategoryIds: [] });
+            const placed = subcategories.some(
+              (item) => item.categoryId === categoryId && draft.subcategoryIds.includes(item.id),
+            );
+            setDraft({ ...draft, categoryId, subcategoryIds: placed ? draft.subcategoryIds : [] });
           }
         }}
       />
@@ -125,9 +128,12 @@ export function TechClassification<T extends TechClassificationFields>(props: {
         label="小分類"
         searchable
         disabled={saving || !loaded || draft.categoryId === null}
-        data={subcategories
-          .filter((subcategory) => subcategory.categoryId === draft.categoryId)
-          .map((subcategory) => ({ value: subcategory.id, label: subcategory.name }))}
+        data={mainFirst(categories, draft.categoryId).map((category) => ({
+          group: category.name,
+          items: subcategories
+            .filter((subcategory) => subcategory.categoryId === category.id)
+            .map((subcategory) => ({ value: subcategory.id, label: subcategory.name })),
+        }))}
         value={draft.subcategoryIds}
         onChange={(subcategoryIds) => setDraft({ ...draft, subcategoryIds })}
       />
@@ -193,12 +199,22 @@ function classificationText(
   categories: readonly Category[],
   subcategories: readonly Subcategory[],
 ): string {
-  const category = categories.find((item) => item.id === tech.categoryId);
-  if (category === undefined) {
+  if (tech.categoryId === null) {
     return "未分類";
   }
-  const names = subcategories
-    .filter((item) => tech.subcategoryIds.includes(item.id))
-    .map((item) => item.name);
-  return names.length === 0 ? category.name : `${category.name} / ${names.join("、")}`;
+  const placed = subcategories.filter((item) => tech.subcategoryIds.includes(item.id));
+  return mainFirst(categories, tech.categoryId)
+    .flatMap((category) => {
+      const names = placed.filter((item) => item.categoryId === category.id).map((item) => item.name);
+      if (names.length > 0) {
+        return [`${category.name} / ${names.join("、")}`];
+      }
+      return category.id === tech.categoryId ? [category.name] : [];
+    })
+    .join(" と ");
+}
+
+/** 技術の大分類を先頭に、残りを決めた順に並べる。 */
+function mainFirst(categories: readonly Category[], mainId: string | null): Category[] {
+  return [...categories].sort((left, right) => Number(right.id === mainId) - Number(left.id === mainId));
 }

@@ -43,7 +43,6 @@ export function findSubcategory(categories: readonly OverviewCategory[], id: str
 
 /** 保存を待たずに画面へ出す、技術の移動の結果。サーバーの placeTech と同じ決まりで動かす。 */
 export function withTechMoved(categories: readonly OverviewCategory[], move: TechMove): OverviewCategory[] {
-  const target = findSubcategory(categories, move.toId)?.category;
   const techs = techsById(categories);
   return categories.map((category) => ({
     ...category,
@@ -51,7 +50,7 @@ export function withTechMoved(categories: readonly OverviewCategory[], move: Tec
       if (item.id === move.toId) {
         return { ...item, techs: move.order.flatMap((id) => techs.get(id) ?? []) };
       }
-      return category !== target || item.id === move.fromId ? { ...item, techs: withoutTech(item.techs, move.techId) } : item;
+      return item.id === move.fromId ? { ...item, techs: withoutTech(item.techs, move.techId) } : item;
     }),
     ungrouped: withoutTech(category.ungrouped, move.techId),
   }));
@@ -80,7 +79,6 @@ export function withSubcategoryMoved(
     return [...categories];
   }
   const moving = found.category.id !== move.categoryId;
-  const followed = new Set(found.subcategory.techs.map((tech) => tech.id));
   return categories.map((category) => {
     if (category.id === move.categoryId) {
       const owned = new Map([...category.subcategories, found.subcategory].map((item) => [item.id, item]));
@@ -90,9 +88,7 @@ export function withSubcategoryMoved(
     if (!moving || category !== found.category) {
       return category;
     }
-    const subcategories = category.subcategories
-      .filter((item) => item.id !== move.id)
-      .map((item) => ({ ...item, techs: item.techs.filter((tech) => !followed.has(tech.id)) }));
+    const subcategories = category.subcategories.filter((item) => item.id !== move.id);
     return { ...category, subcategories, subcategoryCount: subcategories.length };
   });
 }

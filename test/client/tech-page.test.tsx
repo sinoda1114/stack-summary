@@ -59,15 +59,20 @@ describe("技術詳細", () => {
     await user.click(category);
     await user.click(await screen.findByRole("option", { name: "バックエンド" }));
     await user.click(screen.getByRole("combobox", { name: "小分類" }));
-    expect(screen.queryByRole("option", { name: "エッジ" })).toBeNull();
     await user.click(await screen.findByRole("option", { name: "Web フレームワーク" }));
+    await user.click(await screen.findByRole("option", { name: "エッジ" }));
     await user.click(screen.getByRole("button", { name: "分類とタグを保存" }));
 
     expect(await screen.findByText("分類とタグを保存しました")).toBeTruthy();
     expect(patchBody(fetchMock)).toEqual({
       categoryId: "backend",
-      subcategoryIds: ["sub-web"],
+      subcategoryIds: ["sub-web", "sub-edge"],
     });
+
+    await user.click(category);
+    await user.click(await screen.findByRole("option", { name: "インフラ" }));
+    await user.click(screen.getByRole("button", { name: "分類とタグを保存" }));
+    await waitFor(() => expect(patchBody(fetchMock)).toEqual({ categoryId: "infra", subcategoryIds: ["sub-web", "sub-edge"] }));
   });
 
   it("タグだけを変えたら、利用者のタグだけを送る", async () => {
@@ -282,7 +287,7 @@ function stubApi() {
 }
 
 function patchBody(fetchMock: ReturnType<typeof stubApi>): unknown {
-  const call = fetchMock.mock.calls.find((item) => item[1]?.method === "PATCH");
+  const call = fetchMock.mock.calls.filter((item) => item[1]?.method === "PATCH").at(-1);
   return JSON.parse(String(call?.[1]?.body));
 }
 

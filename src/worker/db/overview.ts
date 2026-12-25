@@ -50,8 +50,7 @@ export async function loadOverview(
        FROM techs t
        LEFT JOIN tech_subcategories ts ON ts.tech_id = t.id
        LEFT JOIN subcategories s ON s.id = ts.subcategory_id
-       WHERE (t.category_id IS NULL OR ts.subcategory_id IS NULL OR s.category_id = t.category_id)
-         AND (?1 IS NULL OR t.status = ?1)
+       WHERE (?1 IS NULL OR t.status = ?1)
          AND (?2 IS NULL OR EXISTS (
            SELECT 1 FROM tech_tags tt
            JOIN tags g ON g.id = tt.tag_id

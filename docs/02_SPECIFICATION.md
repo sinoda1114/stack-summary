@@ -243,7 +243,7 @@ CREATE TABLE tech_relations (
 - 大分類は `migrations/0001_init.sql` で 9 個を入れ、`migrations/0003_category_system.sql` で 15 個と小分類 150 個にする（FR-21）。0003 は 0001 の 9 個の ID を残し、技術の行には触れない。
 - `migrations/0004_subcategory_review.sql` で、技術が残っていない「会社・団体・製品群」をなくし、「Git ホスティング」を「GitHub とその代替」に、「外部サービスとの連携」を「MCP・スキルの中継」に改名し、「AI 向けプログラミング言語」「形式検証」「アクセス解析」を足して、小分類を 152 個にする。会社や団体の名前も、何をするものかで置く。
 - `memos.body` は表示用である。リンクを除いた文字列のハッシュ列は置かない（FR-04）。
-- 未分類は `techs.category_id` が NULL のときである。小分類は `tech_subcategories` に複数置ける。小分類は、その技術の `category_id` に属するものだけである（FR-20）。
+- 未分類は `techs.category_id` が NULL のときである。小分類は `tech_subcategories` に複数置ける。別の大分類の小分類にも置ける。小分類があるとき、`category_id` は置いてある小分類のどれかの大分類である。置き場所を変えて食い違ったら、残った小分類の大分類に直す（`settleCategories`、FR-20）。
 - `tech_subcategories.sort_order` は、利用者が並べた小分類の中での順である。NULL はまだ並べていない技術で、並べた技術の後ろに自動の順で出す。状態を変えても、並べた順は変わらない（FR-46）。
 - 技術同士の関係は `tech_relations` の 1 行である。同じ 2 技術の組は 1 つで、逆向きの行は置かない。自分から自分は置かない。
 - 正式名は `name_key` で一意にする。`name_key` は §6.4 の別名キーと同じ正規化である。正式名と同じキーを `tech_aliases` にも入れ、照合は常に `alias_key` で行う（FR-12）。
@@ -502,7 +502,7 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 | `GET /api/tags` | 技術に付いているタグの名前。種類が違っても同じ名前は 1 つにまとめる。全体図の絞り込みに使う |
 | `GET /api/techs` | 技術の一覧（`id` `name` `status`）。統合先の候補はここから取る |
 | `GET /api/techs/:id` | 技術の詳細（別名・タグ・関連メモを新しい順、最終更新日） |
-| `PATCH /api/techs/:id` | 状態・理由・大分類・小分類・タグの更新。変えた項目の出所を `user` にする。大分類または小分類を変えたら `classified_by = 'user'`。小分類は、その技術の大分類に属するものだけ |
+| `PATCH /api/techs/:id` | 状態・理由・大分類・小分類・タグの更新。変えた項目の出所を `user` にする。大分類または小分類を変えたら `classified_by = 'user'`。小分類は、別の大分類のものも選べる。選んだ小分類がどれも大分類に属さなければ、大分類を小分類に合わせる。大分類だけを送ったとき、そこに置き場所が無ければ小分類なしにする |
 | `GET /api/relations` | 技術の関係。`nodes` は `{ id, name, status, category }`（`category` は `{ id, name }`、未分類は `null`）、`edges` は `{ fromId, toId, kind }`。関係に出る技術だけ |
 | `POST /api/techs/:id/merge` | §6.10 |
 | `POST /api/techs/:id/aliases` / `DELETE /api/techs/:id/aliases/:key` | 別名の追加・削除。追加の出所は `user`。正式名の `name_key` と同じキーは削除できない |
@@ -514,12 +514,12 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 | `GET /api/subcategories` | 小分類の一覧（`id` `name` `categoryId` `categoryName`）。確認済みも含む。未整理の画面の統合先はここから取る |
 | `PATCH /api/subcategories/:id` | 改名・大分類の移動・確認済みにする |
 | `POST /api/subcategories/:id/merge` | `{ intoId }` へ統合（中の技術を移す） |
-| `POST /api/techs/:id/place` | `{ fromId, toId, order? }`。技術を小分類 `toId` に置き、`fromId`（小分類なしからは `null`）から外す。同じ大分類のほかの小分類には残し、別の大分類の小分類からは外す。`order` は置いた後の `toId` の技術の ID の並び。無ければ並べた技術の後ろに置く。戻り値は `{ undo }` |
-| `DELETE /api/techs/:id/subcategories/:subcategoryId` | 技術を小分類から外す。大分類と、ほかの小分類には残す。戻り値は `{ undo }` |
+| `POST /api/techs/:id/place` | `{ fromId, toId, order? }`。技術を小分類 `toId` に置き、`fromId` から外す。ほかの小分類には残す。`fromId` が `null` なら、今の置き場所を残したまま `toId` にも置く（小分類なしの技術は移る）。`order` は置いた後の `toId` の技術の ID の並び。無ければ並べた技術の後ろに置く。戻り値は `{ undo }` |
+| `DELETE /api/techs/:id/subcategories/:subcategoryId` | 技術を小分類から外す。ほかの小分類には残し、大分類を残った小分類に合わせる。どこにも残らなければ、大分類だけを残す。戻り値は `{ undo }` |
 | `DELETE /api/techs/:id` | 技術を消す（FR-47）。別名、タグ、小分類、関係、メモとの紐づけも消える。紐づいていたメモには、技術の名前を `memo_mentions` に足す。戻り値は `{ undo }`（消した行） |
 | `POST /api/techs/restore` | 上が返した `undo` を送り返し、技術を同じ ID で戻す。足した言及は消す。その後に消えたメモ、タグ、小分類、相手の技術との紐づけは飛ばす。同じ名前か別名の技術ができていれば 409（`name_taken`） |
 | `POST /api/subcategories/:id/place` | `{ categoryId, order }`。小分類を大分類に置き、`order` の順に並べる。大分類が変わるときは、中の技術も付いていく。戻り値は `{ undo }` |
-| `DELETE /api/subcategories/:id?moveTo=` | 小分類を消す。技術は消さず、`moveTo` の小分類へ移す。無ければ大分類だけを残す。戻り値は `{ undo }` |
+| `DELETE /api/subcategories/:id?moveTo=` | 小分類を消す。技術は消さず、`moveTo` の小分類へ移す。無ければ外すだけにし、大分類は外したときと同じ決まりで決める。戻り値は `{ undo }` |
 | `POST /api/arrangement/restore` | 技術の `place` と小分類から外す操作、小分類の `place` と削除が返した `undo`（操作の前の小分類、技術の分類、置き場所の行）を送り返し、元に戻す。その後に消えた技術は飛ばし、後から入った技術は、その小分類に残す。並べ替えを戻すときは順番だけを戻し、その間に保存された分類には触れない |
 | `POST /api/subcategories` | 利用者が小分類を作る（`created_by = 'user'`、`reviewed = 1`）。分割はこれと移動で行う |
 | `GET/POST/PATCH /api/categories` | 大分類の一覧・追加・改名・並べ替え |
