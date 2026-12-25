@@ -16,6 +16,14 @@ export const IMPORT_STATUS_LABELS = {
 export type TechStatus = keyof typeof TECH_STATUS_LABELS;
 export type ImportStatusLabel = keyof typeof IMPORT_STATUS_LABELS;
 
+export const TECH_STATUSES = [
+  "adopted",
+  "want_to_try",
+  "watching",
+  "rejected",
+  "unrated",
+] as const satisfies readonly TechStatus[];
+
 export function isTechStatus(value: string): value is TechStatus {
   return Object.hasOwn(TECH_STATUS_LABELS, value);
 }

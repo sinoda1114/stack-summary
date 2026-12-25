@@ -10,10 +10,11 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Link, useLocation, useNavigationType, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { TECH_STATUS_LABELS } from "../../shared/labels";
 import type { RelationGraph, RelationNode } from "../../shared/relations";
 import { requestJson } from "../api";
+import { useUrlState, useUrlText } from "../hooks/useUrlState";
 import {
   categoryColor,
   categoryKey,
@@ -67,46 +68,17 @@ export function RelationsPage() {
 
 function RelationExplorer(props: { graph: RelationGraph }) {
   const { nodes, edges } = props.graph;
-  const [params, setParams] = useSearchParams();
+  const [params, update] = useUrlState();
   const { ref, width, height } = useElementSize();
   const data = useMemo(() => toGraphData(props.graph), [props.graph]);
   const categories = useMemo(() => listCategories(nodes), [nodes]);
 
   const view = params.get("view") === "3d" ? "3d" : "2d";
   const category = params.get("category");
-  // URL の反映は遅れて届く。入力欄に使うと、カーソルや変換中の文字が崩れるので別に持つ。
-  const urlQ = params.get("q") ?? "";
-  const [q, setQ] = useState(urlQ);
-  const location = useLocation();
-  const navigation = useNavigationType();
-  useEffect(() => {
-    // この画面が書く URL は REPLACE だけ。それ以外は、メニューや戻る操作で変わったとき。
-    if (navigation !== "REPLACE") {
-      setQ(urlQ);
-    }
-  }, [location.key, navigation, urlQ]);
+  const [q, setQ] = useUrlText(params.get("q") ?? "");
   const selected = nodes.find((node) => node.id === params.get("tech")) ?? null;
   const selectedId = selected?.id ?? null;
 
-  const update = useCallback(
-    (changes: Record<string, string | null>) => {
-      setParams(
-        (current) => {
-          const next = new URLSearchParams(current);
-          for (const [key, value] of Object.entries(changes)) {
-            if (value === null || value === "") {
-              next.delete(key);
-            } else {
-              next.set(key, value);
-            }
-          }
-          return next;
-        },
-        { replace: true },
-      );
-    },
-    [setParams],
-  );
   const select = useCallback((id: string | null) => update({ tech: id }), [update]);
 
   const matches = useMemo(() => {

@@ -1,10 +1,12 @@
-import { Accordion, Group, Select, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Group, Select, Stack, Text, TextInput, Title } from "@mantine/core";
+import { useDebouncedValue } from "@mantine/hooks";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { TECH_STATUS_LABELS, type TechStatus } from "../../shared/labels";
+import { isTechStatus, TECH_STATUS_LABELS, TECH_STATUSES, type TechStatus } from "../../shared/labels";
 import { isAbortError, requestJson } from "../api";
-import { TechBadge } from "../components/TechBadge";
+import { TechItem } from "../components/TechItem";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { useUrlState, useUrlText } from "../hooks/useUrlState";
 
 type OverviewTech = {
   id: string;
@@ -13,8 +15,9 @@ type OverviewTech = {
   memoCount: number;
 };
 
+// id が null の大分類は、まだ分類していない技術の置き場である。
 type OverviewCategory = {
-  id: string;
+  id: string | null;
   name: string;
   subcategoryCount: number;
   subcategories: {
@@ -25,24 +28,43 @@ type OverviewCategory = {
   ungrouped?: OverviewTech[];
 };
 
-const filterFieldStyle = { width: "16rem", maxWidth: "100%" };
+type Row = { key: string; label: string | null; subcategoryId: string | null; techs: OverviewTech[] };
+
+const TYPING_PAUSE_MS = 200;
 
 export function OverviewPage() {
   const mobile = useIsMobile();
-  const [status, setStatus] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const [categories, setCategories] = useState<OverviewCategory[]>([]);
+  const [params, update] = useUrlState();
+  const urlStatus = params.get("status") ?? "";
+  const status = isTechStatus(urlStatus) ? urlStatus : null;
+  const tag = params.get("tag");
+  const [q, setQ] = useUrlText(params.get("q") ?? "");
+  const [searched] = useDebouncedValue(q.trim(), TYPING_PAUSE_MS);
+  const [tags, setTags] = useState<string[]>([]);
+  const [categories, setCategories] = useState<OverviewCategory[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (status) {
-      params.set("status", status);
+    let current = true;
+    void requestJson<{ name: string }[]>("/api/tags").then((result) => {
+      if (current && result.success) {
+        setTags(result.data.map((item) => item.name));
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const search = new URLSearchParams();
+    if (tag !== null) {
+      search.set("tag", tag);
     }
-    if (q.trim().length > 0) {
-      params.set("q", q.trim());
+    if (searched.length > 0) {
+      search.set("q", searched);
     }
-    const query = params.size === 0 ? "" : `?${params.toString()}`;
+    const query = search.size === 0 ? "" : `?${search.toString()}`;
     const controller = new AbortController();
     let current = true;
     void requestJson<OverviewCategory[]>(`/api/overview${query}`, { signal: controller.signal })
@@ -69,85 +91,151 @@ export function OverviewPage() {
       current = false;
       controller.abort();
     };
-  }, [status, q]);
+  }, [tag, searched]);
 
-  const sections = categories.map((category) => (
-    <div key={category.id} className="section-card">
-      <Stack gap="md">
-        <Title order={2}>{category.name}</Title>
-        <CategoryBody category={category} />
-      </Stack>
-    </div>
-  ));
+  function applyRating(id: string, next: TechStatus): void {
+    const rate = (techs: OverviewTech[]): OverviewTech[] =>
+      techs.map((tech) => (tech.id === id ? { ...tech, status: next } : tech));
+    setCategories(
+      (current) =>
+        current?.map((category) => ({
+          ...category,
+          subcategories: category.subcategories.map((item) => ({ ...item, techs: rate(item.techs) })),
+          ungrouped: rate(category.ungrouped ?? []),
+        })) ?? null,
+    );
+  }
+
+  const filtering = status !== null || tag !== null || searched.length > 0;
+  const counts = countByStatus(categories ?? []);
+  const unclassified = categories?.find((category) => category.id === null)?.ungrouped?.length ?? 0;
+  const shelves = (categories ?? [])
+    .filter((category) => category.id !== null || filtering)
+    .map((category) => ({ category, rows: shelfRows(category, status) }))
+    .filter((shelf) => shelf.rows.length > 0);
 
   return (
-    <Stack gap="lg">
+    <Stack gap="md">
       <Title order={1}>全体図</Title>
       {loadError === null ? null : <Text className="note">{loadError}</Text>}
       <Group align="flex-end" gap="md">
+        <TextInput
+          label="技術を探す"
+          className="overview-field"
+          value={q}
+          onChange={(event) => {
+            setQ(event.currentTarget.value);
+            update({ q: event.currentTarget.value });
+          }}
+        />
         <Select
-          label="状態"
+          label="タグ"
+          className="overview-field"
           placeholder="すべて"
           clearable
-          data={Object.entries(TECH_STATUS_LABELS).map(([value, label]) => ({ value, label }))}
-          value={status}
-          onChange={setStatus}
-          style={filterFieldStyle}
-        />
-        <TextInput
-          label="キーワード"
-          value={q}
-          onChange={(event) => setQ(event.currentTarget.value)}
-          style={filterFieldStyle}
+          searchable
+          nothingFoundMessage="タグがありません"
+          data={tag === null || tags.includes(tag) ? tags : [tag, ...tags]}
+          value={tag}
+          onChange={(value) => update({ tag: value })}
         />
       </Group>
-      {mobile ? (
-        <Accordion>
-          {categories.map((category) => (
-            <Accordion.Item key={category.id} value={category.id}>
-              <Accordion.Control>{category.name}</Accordion.Control>
-              <Accordion.Panel>
-                <CategoryBody category={category} />
-              </Accordion.Panel>
-            </Accordion.Item>
-          ))}
-        </Accordion>
-      ) : (
-        sections
+      <div className="status-filter" role="group" aria-label="状態で絞り込む">
+        <button type="button" aria-pressed={status === null} onClick={() => update({ status: null })}>
+          すべて {counts.all}
+        </button>
+        {TECH_STATUSES.map((item) => (
+          <button
+            key={item}
+            type="button"
+            aria-pressed={status === item}
+            onClick={() => update({ status: item })}
+          >
+            {TECH_STATUS_LABELS[item]} {counts[item]}
+          </button>
+        ))}
+      </div>
+      {filtering || unclassified === 0 ? null : (
+        <div className="overview-note">
+          <span>まだ分類していない技術が {unclassified} 件あります</span>
+          <Link to="/inbox?tab=unclassified">受け箱で整理する</Link>
+        </div>
       )}
+      {categories === null ? <Text className="meta">読み込み中</Text> : null}
+      {categories !== null && loadError === null && shelves.length === 0 && (filtering || unclassified === 0) ? (
+        <Text>当てはまる技術はありません</Text>
+      ) : null}
+      {shelves.map(({ category, rows }) => (
+        <section key={category.id ?? "unclassified"} className="shelf">
+          <Title order={2}>
+            {category.name} <small>{uniqueTechs(rows).size}</small>
+          </Title>
+          {rows.map((row) => (
+            <div key={row.key} className="shelf-row">
+              {row.label === null ? null : (
+                <Text className="shelf-label">
+                  {row.subcategoryId === null ? (
+                    row.label
+                  ) : (
+                    <Link to={`/subcategories/${row.subcategoryId}`}>{row.label}</Link>
+                  )}
+                </Text>
+              )}
+              <div className="shelf-techs">
+                {row.techs.map((tech) => (
+                  <TechItem
+                    key={tech.id}
+                    id={tech.id}
+                    name={tech.name}
+                    status={tech.status}
+                    readOnly={mobile}
+                    onRated={(next) => applyRating(tech.id, next)}
+                  />
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      ))}
     </Stack>
   );
 }
 
-function CategoryBody(props: { category: OverviewCategory }) {
-  const ungrouped = props.category.ungrouped ?? [];
-  const showNames = props.category.subcategoryCount !== 1 || ungrouped.length > 0;
-  return (
-    <>
-      {props.category.subcategories.map((subcategory) => (
-        <Stack key={subcategory.id} gap="xs" className="subcategory">
-          {showNames ? (
-            <Text className="subhead">
-              <Link to={`/subcategories/${subcategory.id}`}>{subcategory.name}</Link>
-            </Text>
-          ) : null}
-          <Group gap="xs">
-            {subcategory.techs.map((tech) => (
-              <TechBadge key={tech.id} id={tech.id} name={tech.name} status={tech.status} />
-            ))}
-          </Group>
-        </Stack>
-      ))}
-      {ungrouped.length === 0 ? null : (
-        <Stack gap="xs" className="subcategory">
-          <Text className="subhead">小分類なし</Text>
-          <Group gap="xs">
-            {ungrouped.map((tech) => (
-              <TechBadge key={tech.id} id={tech.id} name={tech.name} status={tech.status} />
-            ))}
-          </Group>
-        </Stack>
-      )}
-    </>
+function shelfRows(category: OverviewCategory, status: TechStatus | null): Row[] {
+  const loose = category.ungrouped ?? [];
+  // 中身が 1 種類の大分類では、小分類名を出さない(FR-27)。
+  const named = category.subcategoryCount !== 1 || loose.length > 0;
+  const rows: Row[] = category.subcategories.map((item) => ({
+    key: item.id,
+    label: named ? item.name : null,
+    subcategoryId: item.id,
+    techs: item.techs,
+  }));
+  rows.push({
+    key: "ungrouped",
+    label: rows.some((row) => row.techs.length > 0) ? "小分類なし" : null,
+    subcategoryId: null,
+    techs: loose,
+  });
+  return rows
+    .map((row) => ({
+      ...row,
+      techs: row.techs.filter((tech) => status === null || tech.status === status),
+    }))
+    .filter((row) => row.techs.length > 0);
+}
+
+function uniqueTechs(groups: readonly { techs: readonly OverviewTech[] }[]): Map<string, OverviewTech> {
+  return new Map(groups.flatMap((group) => group.techs).map((tech) => [tech.id, tech]));
+}
+
+function countByStatus(categories: readonly OverviewCategory[]): Record<TechStatus | "all", number> {
+  const techs = uniqueTechs(
+    categories.flatMap((category) => [...category.subcategories, { techs: category.ungrouped ?? [] }]),
   );
+  const counts = { all: techs.size, adopted: 0, want_to_try: 0, watching: 0, rejected: 0, unrated: 0 };
+  for (const tech of techs.values()) {
+    counts[tech.status] += 1;
+  }
+  return counts;
 }

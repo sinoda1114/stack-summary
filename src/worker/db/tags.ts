@@ -44,6 +44,27 @@ export async function upsertTag(
   return raced;
 }
 
+// 絞り込みは種類を分けないので、同じ名前のタグは 1 つにまとめる。
+export async function listTechTags(db: D1Database): Promise<{ name: string }[]> {
+  const listed = await db
+    .prepare(
+      `SELECT name FROM tags
+       WHERE id IN (SELECT tag_id FROM tech_tags)
+       ORDER BY name_key IS NULL, name`,
+    )
+    .all<{ name: string }>();
+  const byKey = new Map<string, string>();
+  for (const row of listed.results) {
+    const key = tagNameKey(row.name);
+    if (key !== null && !byKey.has(key)) {
+      byKey.set(key, row.name);
+    }
+  }
+  return [...byKey.values()]
+    .sort((left, right) => left.localeCompare(right, "ja"))
+    .map((name) => ({ name }));
+}
+
 async function findTag(
   db: D1Database,
   kind: TagKind,

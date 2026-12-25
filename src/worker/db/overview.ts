@@ -14,8 +14,9 @@ export type OverviewSubcategory = {
   techs: OverviewTech[];
 };
 
+// id が null の大分類は、まだ分類していない技術の置き場である。
 export type OverviewCategory = {
-  id: string;
+  id: string | null;
   name: string;
   subcategoryCount: number;
   subcategories: OverviewSubcategory[];
@@ -50,8 +51,7 @@ export async function loadOverview(
        FROM techs t
        LEFT JOIN tech_subcategories ts ON ts.tech_id = t.id
        LEFT JOIN subcategories s ON s.id = ts.subcategory_id
-       WHERE t.category_id IS NOT NULL
-         AND (ts.subcategory_id IS NULL OR s.category_id = t.category_id)
+       WHERE (t.category_id IS NULL OR ts.subcategory_id IS NULL OR s.category_id = t.category_id)
          AND (?1 IS NULL OR t.status = ?1)
          AND (?2 IS NULL OR EXISTS (
            SELECT 1 FROM tech_tags tt
@@ -76,13 +76,14 @@ export async function loadOverview(
       id: string;
       name: string;
       status: TechStatus;
-      category_id: string;
+      category_id: string | null;
       subcategory_id: string | null;
       memo_count: number;
     }>();
 
   const techsBySubcategory = new Map<string, OverviewTech[]>();
   const looseByCategory = new Map<string, OverviewTech[]>();
+  const unclassified = new Map<string, OverviewTech>();
   for (const tech of techs.results) {
     const item = {
       id: tech.id,
@@ -90,6 +91,10 @@ export async function loadOverview(
       status: tech.status,
       memoCount: tech.memo_count,
     };
+    if (tech.category_id === null) {
+      unclassified.set(tech.id, item);
+      continue;
+    }
     if (tech.subcategory_id === null) {
       const list = looseByCategory.get(tech.category_id) ?? [];
       list.push(item);
@@ -102,7 +107,7 @@ export async function loadOverview(
   }
 
   const filtering = filter.status !== null || filter.tag !== null || filter.q !== null;
-  return categories.results.flatMap((category) => {
+  const classified = categories.results.flatMap((category): OverviewCategory[] => {
     const owned = subcategories.results.filter((subcategory) => subcategory.category_id === category.id);
     const loose = looseByCategory.get(category.id) ?? [];
     const groups = owned
@@ -125,6 +130,19 @@ export async function loadOverview(
       },
     ];
   });
+  if (unclassified.size === 0) {
+    return classified;
+  }
+  return [
+    ...classified,
+    {
+      id: null,
+      name: "未分類",
+      subcategoryCount: 0,
+      subcategories: [],
+      ungrouped: [...unclassified.values()],
+    },
+  ];
 }
 
 function likePattern(value: string): string {

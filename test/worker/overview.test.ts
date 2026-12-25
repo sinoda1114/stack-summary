@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadOverview } from "../../src/worker/db/overview";
+import { listTechTags } from "../../src/worker/db/tags";
 import { loadTechDetail, patchTech } from "../../src/worker/db/tech-detail";
 
 const NOW = "2026-10-10T00:00:00.000Z";
@@ -85,6 +86,36 @@ describe("全体図と技術詳細", () => {
     const backend = overview.find((category) => category.id === "backend");
     expect(backend?.subcategories.every((subcategory) => subcategory.name.length > 0)).toBe(true);
     expect(backend?.ungrouped.map((tech) => tech.name)).toEqual(["素の技術"]);
+  });
+
+  it("未分類の技術は最後の枠に出し、絞り込みとタグの一覧にも含める", async () => {
+    const subcategoryId = await insertSubcategory("backend", "フレームワーク");
+    const honoId = await insertTech("Hono", subcategoryId, null);
+    await env.DB.prepare(
+      `INSERT INTO techs (id, name, name_key, category_id, status, status_by, created_at, updated_at)
+       VALUES ('loose', 'Mystery', 'mystery', NULL, 'unrated', 'model', ?, ?)`,
+    )
+      .bind(NOW, NOW)
+      .run();
+    await patchTech(env.DB, "loose", { tags: [{ name: "Edge", kind: "topic" }] }, NOW);
+    await patchTech(env.DB, honoId, { tags: [{ name: "edge", kind: "vendor" }] }, NOW);
+    await env.DB.prepare(
+      "INSERT INTO tags (id, name, kind, name_key) VALUES ('unused', '未使用', 'topic', '未使用')",
+    ).run();
+
+    const all = await loadOverview(env.DB, { status: null, tag: null, q: null });
+    expect(all.at(-1)).toMatchObject({ id: null, name: "未分類", subcategories: [] });
+    expect(all.at(-1)?.ungrouped.map((tech) => tech.name)).toEqual(["Mystery"]);
+
+    const searched = await loadOverview(env.DB, { status: null, tag: null, q: "myst" });
+    expect(searched.map((category) => category.name)).toEqual(["未分類"]);
+    const tagged = await loadOverview(env.DB, { status: null, tag: "Edge", q: null });
+    expect(tagged.map((category) => category.id)).toEqual(["backend", null]);
+    const none = await loadOverview(env.DB, { status: "adopted", tag: null, q: null });
+    expect(none).toEqual([]);
+
+    const tags = await listTechTags(env.DB);
+    expect(tags.map((tag) => tag.name.toLowerCase())).toEqual(["edge"]);
   });
 
   it("関連メモは日付の降順で、日付が空なら後にする", async () => {

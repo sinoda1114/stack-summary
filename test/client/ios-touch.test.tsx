@@ -34,8 +34,8 @@ describe("iOS Safari のタップ", () => {
         </MemoryRouter>
       </MantineProvider>,
     );
-    expect(screen.getByRole("combobox", { name: "状態" })).toBeTruthy();
-    expect(screen.getByLabelText("キーワード")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "状態で絞り込む" })).toBeTruthy();
+    expect(screen.getByLabelText("技術を探す")).toBeTruthy();
 
     cleanup();
     render(
