@@ -9,8 +9,8 @@ import {
   classificationRequest,
   clefClassifier,
   proposalFromChoices,
-  UNCLASSIFIED_CHOICE,
 } from "../../src/worker/ai/clef-classifier";
+import { UNCLASSIFIED_CHOICE } from "../../src/worker/ai/classification-choices";
 import { decideNearTech } from "../../src/worker/ai/clef-name-match";
 import type { ClassifierInput } from "../../src/worker/ai/classifier";
 import { classifyTech } from "../../src/worker/ai/gemini-classifier";
@@ -43,6 +43,22 @@ const input: ClassifierInput = {
 };
 
 describe("Clef の分類", () => {
+  it("答えが形に合わなければ、1 回だけ聞き直す", async () => {
+    let calls = 0;
+    const decider: ClefDecider = {
+      async decide() {
+        calls += 1;
+        const answers: Awaited<ReturnType<ClefDecider["decide"]>>["answers"] = {};
+        if (calls > 1) {
+          answers.subcategory = choice("sub-hono", 0.9);
+        }
+        return { answers };
+      },
+    };
+    expect((await clefClassifier(decider).classify(input)).categoryId).toBe("backend");
+    expect(calls).toBe(2);
+  });
+
   it("選択肢は既存の分類と未分類だけで、新しい分類名は無い", () => {
     const request = classificationRequest(input);
     if (request === null) {

@@ -19,6 +19,7 @@ const settings = {
   WORKERS_AI_MODEL_HEAVY: "workers-heavy",
   CLAUDE_MODEL_LIGHT: "claude-light",
   CLAUDE_MODEL_HEAVY: "claude-heavy",
+  CLAUDE_MODEL_CLASSIFY: "claude-classify",
   CLAUDE: claudeBinding,
   GEMINI_MODEL_LIGHT: "gemini-light",
   GEMINI_MODEL_HEAVY: "gemini-heavy",
@@ -65,6 +66,7 @@ describe("生成の担当の切り替え", () => {
       binding: claudeBinding,
       modelLight: "claude-light",
       modelHeavy: "claude-heavy",
+      modelClassify: "claude-classify",
       importMaxChars: 50000,
     });
   });
@@ -72,6 +74,7 @@ describe("生成の担当の切り替え", () => {
   it.each([
     ["claude で束ねが無い", { GENERATION_PROVIDER: "claude", CLAUDE: undefined }],
     ["claude でモデルが空", { GENERATION_PROVIDER: "claude", CLAUDE_MODEL_LIGHT: "" }],
+    ["claude で分類のモデルが空", { GENERATION_PROVIDER: "claude", CLAUDE_MODEL_CLASSIFY: " " }],
     ["知らない担当", { GENERATION_PROVIDER: "other" }],
     ["gemini でキーが無い", { GENERATION_PROVIDER: "gemini", GEMINI_API_KEY: undefined }],
     ["gemini でキーが空", { GENERATION_PROVIDER: "gemini", GEMINI_API_KEY: " " }],
@@ -134,7 +137,7 @@ describe("Claude 生成器", () => {
     const body = bodies[0] ?? "";
     expect(JSON.parse(body)).toMatchObject({
       model: "model",
-      system: "system",
+      system: [{ type: "text", text: "system", cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: "contents" }],
       output_config: { effort: "low", format: { type: "json_schema" } },
     });

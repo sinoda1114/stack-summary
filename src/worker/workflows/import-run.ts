@@ -23,6 +23,8 @@ export type ImportStepRunner = {
   ): Promise<T>;
 };
 
+const CLASSIFY_BATCH = 25;
+
 export async function executeImport(
   step: ImportStepRunner,
   runner: ImportRunner,
@@ -59,9 +61,17 @@ export async function executeImport(
     const applied = await step.do("resolve", IMPORT_STEP_RETRY, () =>
       applyExtractions(runner, pairs),
     );
-    await step.do("classify", IMPORT_STEP_RETRY, () =>
-      classifyImportTechs(runner, runner.classifier, applied.techs),
+    const unclassified: string[] = [];
+    // 1 ステップの制限時間は既定で 10 分。技術が多くても収まり、やり直しも小さく済むように分ける。
+    const techs = applied.techs.filter(
+      (tech, index, all) => all.findIndex((item) => item.techId === tech.techId) === index,
     );
+    for (let from = 0; from < techs.length; from += CLASSIFY_BATCH) {
+      const failed = await step.do(`classify:${from}`, IMPORT_STEP_RETRY, () =>
+        classifyImportTechs(runner, runner.classifier, techs.slice(from, from + CLASSIFY_BATCH)),
+      );
+      unclassified.push(...failed);
+    }
     await step.do("relate", IMPORT_STEP_RETRY, () =>
       relateSavedMemos(runner, runner.relationJudge, memos),
     );
@@ -69,7 +79,10 @@ export async function executeImport(
       await finishImport(runner, importId, {
         memoCount: memos.length,
         skippedCount,
-        notes: applied.notes,
+        notes:
+          unclassified.length === 0
+            ? applied.notes
+            : [...applied.notes, `分類できませんでした: ${unclassified.join(", ")}`],
       });
     });
   } catch (error) {

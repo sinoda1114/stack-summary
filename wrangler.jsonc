@@ -14,7 +14,7 @@
   },
   "vars": {
     "APP_ORIGIN": "https://stack-summary.sinoda.workers.dev",
-    // 生成（分割・抽出・関係候補・問い合わせ）の担当。"workers-ai"、"claude"、"gemini" のどれか。
+    // 生成（分割・抽出・関係候補・問い合わせ）の担当。"claude" のときは分類も行う。"workers-ai"、"claude"、"gemini" のどれか。
     // 替えるときは値を変えて deploy する。"claude" は CLAUDE の束ね（docs/02_SPECIFICATION.md §6.8）、"gemini" は secret の GEMINI_API_KEY が要る。
     "GENERATION_PROVIDER": "claude",
     // 仮。問い合わせ一覧と長いメモが 24000 トークンに入らないので、文脈 131000 のカタログ ID。
@@ -24,6 +24,8 @@
     // GENERATION_PROVIDER が "claude" のときだけ使う。選んだ理由は docs/02_SPECIFICATION.md §6.8。
     "CLAUDE_MODEL_LIGHT": "claude-haiku-5-5",
     "CLAUDE_MODEL_HEAVY": "claude-sonnet-5-6",
+    // 取り込んだ技術の分類。選んだ理由は docs/02_SPECIFICATION.md §6.7。
+    "CLAUDE_MODEL_CLASSIFY": "claude-sonnet-5-6",
     // 仮。GENERATION_PROVIDER が "gemini" のときだけ使う。
     "GEMINI_MODEL_LIGHT": "gemini-flash-lite-latest",
     "GEMINI_MODEL_HEAVY": "gemini-flash-latest",

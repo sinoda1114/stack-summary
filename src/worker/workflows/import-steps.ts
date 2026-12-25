@@ -111,18 +111,20 @@ export async function extractSavedMemo(
   });
 }
 
+export type TechToClassify = { techId: string; otherNames: string[]; context: string };
+
 export async function applyExtractions(
   runner: ImportRunner,
   pairs: readonly { memo: SavedMemo; extracted: ExtractTechOutput }[],
 ): Promise<{
-  techs: { techId: string; context: string }[];
+  techs: TechToClassify[];
   notes: string[];
 }> {
   const notes: string[] = [];
   const folded = new Map<string, FoldedTech>();
   const rows =
     runner.matchNear === undefined ? [] : await listAliasRows(runner.db);
-  const techs: { techId: string; context: string }[] = [];
+  const techs: TechToClassify[] = [];
   for (const pair of pairs) {
     for (const tech of pair.extracted.techs) {
       const context = `${pair.memo.title}\n${pair.memo.body}`;
@@ -154,7 +156,7 @@ export async function applyExtractions(
       if (resolved.kind !== "attached") {
         continue;
       }
-      techs.push({ techId: resolved.techId, context });
+      techs.push({ techId: resolved.techId, otherNames: [tech.name, ...tech.aliases], context });
       rememberAliases(resolved, rows);
       const fold = folded.get(resolved.techId) ?? {
         aliases: new Map<string, { key: string; label: string }>(),
@@ -199,13 +201,15 @@ export async function applyExtractions(
   return { techs, notes };
 }
 
+/** 答えが形に合わない技術は、前の分類のまま残し、その名前を返す。 */
 export async function classifyImportTechs(
   runner: ImportRunner,
   classifier: Classifier,
-  techs: readonly { techId: string; context: string }[],
-): Promise<void> {
+  techs: readonly TechToClassify[],
+): Promise<string[]> {
+  const failed: string[] = [];
   if (techs.length === 0) {
-    return;
+    return failed;
   }
   const categories = await listCategories(runner.db);
   const subcategories = await listSubcategories(runner.db);
@@ -228,10 +232,19 @@ export async function classifyImportTechs(
       continue;
     }
     const accepted = await classifyTech(classifier, {
-      tech: { name: tech.name, context: item.context },
+      tech: { name: tech.name, otherNames: item.otherNames, context: item.context },
       categories,
       subcategories,
+    }).catch((error: unknown) => {
+      if (error instanceof InvalidModelOutput) {
+        return null;
+      }
+      throw error;
     });
+    if (accepted === null) {
+      failed.push(tech.name);
+      continue;
+    }
     const promptVersion = classifier.version;
     switch (accepted.kind) {
       case "classified": {
@@ -294,6 +307,7 @@ export async function classifyImportTechs(
       }
     }
   }
+  return failed;
 }
 
 export async function finishImport(

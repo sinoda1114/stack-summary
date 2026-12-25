@@ -95,6 +95,31 @@ describe("取り込み", () => {
     expect(await rows()).toEqual(classified);
   });
 
+  it("分類の答えが形に合わない技術があっても、取り込みを終えて名前を残す", async () => {
+    const importId = await queue("Hono がよい");
+    const step = immediateStep();
+    await executeImport(
+      step,
+      runner(
+        scripted([
+          splitBody("Hono がよい", 0),
+          extractBody("Hono", "subject", [], "Cloudflare"),
+        ]).generator,
+        {
+          version: "test",
+          async classify() {
+            throw new InvalidModelOutput();
+          },
+        },
+      ),
+      importId,
+    );
+    const stored = await findImportById(env.DB, importId);
+    expect(stored?.status).toBe("done");
+    expect(stored?.error).toBe("分類できませんでした: Hono");
+    expect(step.names).toContain("classify:0");
+  });
+
   it("モックの分割・抽出・分類でメモと未評価の技術を作る", async () => {
     await insertSubcategory("sub-hono", "backend", "Web フレームワーク");
     const importId = await queue("Hono がよい\nhttps://hono.dev");
