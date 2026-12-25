@@ -194,7 +194,7 @@ async function readPatch(
     const text = body.siteUrl?.trim() ?? "";
     patch.siteUrl = text.length === 0 ? null : parseSiteUrl(text);
     if (text.length > 0 && patch.siteUrl === null) {
-      return { ok: false, message: "公式サイトは https:// から始まる URL にしてください" };
+      return { ok: false, message: "公式サイトは https:// か http:// から始まる URL にしてください" };
     }
   }
   if ("categoryId" in body && body.categoryId !== undefined) {

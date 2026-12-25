@@ -73,9 +73,11 @@ describe("技術詳細", () => {
     expect((await screen.findByRole("link", { name: /公式サイト/ })).getAttribute("href")).toBe("https://example.com/");
   });
 
-  it("公式サイトが無ければリンクを出さない", async () => {
+  it.each([null, "hono.dev"])("公式サイトが %s ならリンクを出さない", async (siteUrl) => {
     stubBrowser();
-    stubApi();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
+      Response.json({ success: true, data: listFor(String(input)) ?? { ...detail("adopted", ""), siteUrl }, error: null }),
+    );
     renderPage();
     await screen.findByRole("heading", { name: "Hono" });
     expect(screen.queryByRole("link", { name: /公式サイト/ })).toBeNull();
