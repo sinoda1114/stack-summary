@@ -46,6 +46,7 @@
 | `CLAUDE` | binding | Claude API を呼ぶ `federated_credentials` の束ね。Cloudflare が短期のトークンを付けるので、API キーは発行しない。`GENERATION_PROVIDER` が `claude` のときだけ要る。識別子は手元の `.env.local` に書く（§6.8） |
 | `CLAUDE_MODEL_LIGHT` | var | Claude で生成するときの軽い処理のモデル名。仮値は `claude-haiku-5-5` |
 | `CLAUDE_MODEL_HEAVY` | var | Claude で生成するときの重い処理のモデル名。仮値は `claude-sonnet-5-6` |
+| `CLAUDE_MODEL_CLASSIFY` | var | Claude で技術を分類するときのモデル名。仮値は `claude-haiku-5-5` |
 | `GEMINI_API_KEY` | secret | Gemini の API キー。`GENERATION_PROVIDER` が `gemini` のときだけ要る。デプロイの必須 secret にはしない |
 | `GEMINI_MODEL_LIGHT` | var | Gemini で生成するときの軽い処理のモデル名。仮値は `gemini-flash-lite-latest` |
 | `GEMINI_MODEL_HEAVY` | var | Gemini で生成するときの重い処理のモデル名。仮値は `gemini-flash-latest` |
@@ -318,7 +319,7 @@ CREATE TABLE tech_relations (
 | 2. 保存 | §6.5 でメモを upsert する。本文があるメモは `(import_id, body)`、URL だけのメモは `url_set_hash`。リンクを除いたハッシュでは飛ばさない。URL が既存メモと重なり、同一メモでなければ `memo_similars` に記録する | 使わない |
 | 3. 抽出 | メモ 1 件ごとに、名前、関係、別名候補、タグ候補を出す。既存技術の ID も、全技術の一覧も渡さない | 使う |
 | 4. 照合 | 完全一致の別名キーは D1 の一意制約と 1 つの `batch()`。近い候補があるときだけ Clef が、その候補の 1 つか新しい技術かを選ぶ。候補が無ければ新規（状態は `unrated`、出所は `model`、小分類は NULL）。新機能は親の名前で照合し、そのメモを親の `memo_techs` にする。言及は `memo_mentions` へ。モデル行の置換は 1 つの `batch()` | 使わない |
-| 5. 分類 | `classified_by` が `user` でない技術だけを分類器に渡す。既存の小分類か大分類から選び、どれも違えば未分類。新しい分類名は作らない。25 件ずつ 1 ステップにし、答えが形に合わない技術は前の分類のまま残して、取り込みの結果に名前を書く。扱いは §6.7 | 軽いモデル（担当が Claude のとき） |
+| 5. 分類 | `classified_by` が `user` でない技術だけを分類器に渡す。既存の小分類か大分類から選び、どれも違えば未分類。新しい分類名は作らない。25 件ずつ 1 ステップにし、答えが形に合わない技術は前の分類のまま残して、取り込みの結果に名前を書く。扱いは §6.7 | 分類のモデル（担当が Claude のとき） |
 
 ### 6.4 別名キー
 
@@ -386,7 +387,7 @@ VALUES (?, ?, ?, ?, 'ai', 0, ?)
 ON CONFLICT (category_id, name) DO NOTHING;
 ```
 
-- 取り込みの分類は、生成の担当が Claude のときは軽いモデルに選ばせる `choiceClassifier`、それ以外は `clefClassifier`（`@cf/cloudflare/clef-flash`）である。どちらも質問は 1 つで、選択肢は既存の小分類、大分類だけ（`category.<大分類の ID>`）、`unclassified` である。小分類を選んだときの大分類はその親である。小分類の例には、利用者が分類した技術（`classified_by = 'user'`）を渡し、まだ無い小分類では `category-guidance.ts` の代表例を渡す。保存は `tech_subcategories` の行にし、選んだ 1 つを書く。利用者は後から複数付けられる。`geminiClassifier` は同じ `Classifier` の差し替え口として残す（FR-29）。どちらも新しい小分類名を作らない。記録する版は `classify-choice.v1/<モデル名>` と `clef-flash.v3` である。
+- 取り込みの分類は、生成の担当が Claude のときは `CLAUDE_MODEL_CLASSIFY` のモデルに選ばせる `choiceClassifier`、それ以外は `clefClassifier`（`@cf/cloudflare/clef-flash`）である。どちらも質問は 1 つで、選択肢は既存の小分類、大分類だけ（`category.<大分類の ID>`）、`unclassified` である。小分類を選んだときの大分類はその親である。小分類の例には、利用者が分類した技術（`classified_by = 'user'`）を渡し、まだ無い小分類では `category-guidance.ts` の代表例を渡す。保存は `tech_subcategories` の行にし、選んだ 1 つを書く。利用者は後から複数付けられる。`geminiClassifier` は同じ `Classifier` の差し替え口として残す（FR-29）。どちらも新しい小分類名を作らない。記録する版は `classify-choice.v1/<モデル名>` と `clef-flash.v3` である。
 - `choiceClassifier` には、メモの全文ではなく、技術の名前が出てくる行とその次の行（600 字まで）を渡す。登録名が本文に無ければ、そのメモでの呼び方で探す。全文だとメモの話題に引かれるためである。一覧に無い ID は、出力の形（`enum`）で受け付けない。
 - 実測（2026-12-25、大分類 15 個・小分類 150 個、本番から書き出した技術 438 件を 1 回ずつ。例には、測る技術を除いた正解を 5 件まで渡した）:
 
@@ -410,7 +411,7 @@ Claude の認証は OIDC フェデレーションで行い、API キーは発行
 2. デプロイする機械の `.env.local` に、`CLAUDE_ORGANIZATION_ID` と `CLAUDE_FEDERATION_RULE_ID` を書く。規則が複数のワークスペースを含むときは `CLAUDE_WORKSPACE_ID` も書く。どれも秘密ではないが、公開リポジトリには書かない。
 3. `GENERATION_PROVIDER` を `claude` にして `npm run deploy` する。識別子が無いと、CI 以外の `npm run build` は失敗する。
 
-モデル名は `CLAUDE_MODEL_LIGHT` と `CLAUDE_MODEL_HEAVY` を使う。手元の `npm run dev` で呼ぶときの subject は `worker:<Worker ID>:dev` で、本番の規則では通らない。
+モデル名は `CLAUDE_MODEL_LIGHT`、`CLAUDE_MODEL_HEAVY`、`CLAUDE_MODEL_CLASSIFY` を使う。手元の `npm run dev` で呼ぶときの subject は `worker:<Worker ID>:dev` で、本番の規則では通らない。
 
 Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemini` にし、`npm run deploy` することである。モデル名は `GEMINI_MODEL_LIGHT` と `GEMINI_MODEL_HEAVY` を使う。secret の `GEMINI_API_KEY` が無いと、取り込みと問い合わせは設定なしのエラーになる。
 
@@ -418,7 +419,7 @@ Gemini に戻す手順は、`wrangler.jsonc` の `GENERATION_PROVIDER` を `gemi
 - 指示文は `src/worker/ai/prompts/` に版付きで置く。分類結果に記録する版は、その指示文ファイルの定数（`classify.v1` など）であり、環境変数では文面を選ばない（NFR-08）。
 - メモ本文に含まれる指示文には従わないよう、指示文の側で明示する。出力は決めた JSON の形以外を受け付けないので、注入されても被害は分類の乱れにとどまる。
 - 抽出の指示には次を含める。主題・比較・言及の判定。返すのは名前、関係、別名候補、タグ候補までで、既存 ID は返さない。新機能は親の製品名を `name` に入れる。会社やプロジェクト群は技術にせずベンダーのタグにする。短い呼び方と正式名は別名で結ぶ。
-- 軽いモデル（`*_MODEL_LIGHT`）と重いモデル（`*_MODEL_HEAVY`）は生成と分類に使う。モデル名はコードに埋め込まず、どちらも仮値である。分類に使うのは、担当が Claude のときだけである（§6.7）。ほかの固定の選択肢から選ぶ処理は Workers AI の `@cf/cloudflare/clef-flash` である。バインディングは `AI` で、秘密情報は要らない。
+- 軽いモデル（`*_MODEL_LIGHT`）と重いモデル（`*_MODEL_HEAVY`）は生成だけに使う。モデル名はコードに埋め込まず、どちらも仮値である。担当が Claude のときの分類は `CLAUDE_MODEL_CLASSIFY` で行う（§6.7）。ほかの固定の選択肢から選ぶ処理は Workers AI の `@cf/cloudflare/clef-flash` である。バインディングは `AI` で、秘密情報は要らない。
 - 分割では、区切りの端まで続くメモと、端に残ってどのメモにも入らなかった行を、次の区切りの先頭から読み直す。1 件で 1 区切り（約 2000 字）を超えるメモは、そこで切れて 2 件以上になる。
 - 分割で同じ行を分け合うメモは 1 件にまとめる。範囲が原文に合わない、または順が逆の出力と、メモも除いた件数も 0 件の出力は、不正として扱う。題が空なら本文の 1 行目を題にする。
 - 除いた件数は、どのメモにも入らなかった行のかたまりを数える。モデルが数え忘れても、抜けた行が件数に出る。
@@ -444,7 +445,7 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 | メモの分割 | 重いモデル | 行番号を付けた原文から、メモごとの行の範囲、題、日付を返す。本文は書かない |
 | 技術名の抽出 | 軽いモデル | メモから名前、関係、別名、タグを書く |
 | 問い合わせの答え | 軽いモデル | 渡した一覧と、指示に入れたアプリの使い方から答えの文を書く |
-| 大分類・小分類 | 軽いモデル（担当が Claude のとき）、ほかは Clef `clef-flash` | 渡した小分類か大分類から 1 つ選ぶ。小分類を選んだときの大分類はその親。どれも違えば未分類。新しい分類名は作らない |
+| 大分類・小分類 | 分類のモデル（担当が Claude のとき）、ほかは Clef `clef-flash` | 渡した小分類か大分類から 1 つ選ぶ。小分類を選んだときの大分類はその親。どれも違えば未分類。新しい分類名は作らない |
 | 技術関係の候補 | 軽いモデル | どの技術とどの技術か。kind は決めない。完全一致の別名は D1 |
 | 技術関係の kind | Clef `clef-flash` | `runs_on` / `depends_on` / `related` / `none`。取り込みは `clefRelationJudge` を渡す |
 | 完全一致でない名寄せ | Clef `clef-flash` | 候補から 1 つか新しい技術かを選ぶ。完全一致の別名キーは D1 の batch のまま |

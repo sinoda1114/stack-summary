@@ -24,6 +24,7 @@ export type GenerationRuntime =
   | (GenerationSettings & {
       provider: "claude";
       binding: AnthropicCredentialBinding;
+      modelClassify: string;
     })
   | (GenerationSettings & { provider: "gemini"; apiKey: string });
 
@@ -33,6 +34,7 @@ export function readGenerationRuntime(env: {
   WORKERS_AI_MODEL_HEAVY: string;
   CLAUDE_MODEL_LIGHT: string;
   CLAUDE_MODEL_HEAVY: string;
+  CLAUDE_MODEL_CLASSIFY: string;
   CLAUDE?: AnthropicCredentialBinding;
   GEMINI_MODEL_LIGHT: string;
   GEMINI_MODEL_HEAVY: string;
@@ -55,10 +57,11 @@ export function readGenerationRuntime(env: {
     }
     case "claude": {
       const models = readModels(env.CLAUDE_MODEL_LIGHT, env.CLAUDE_MODEL_HEAVY);
+      const modelClassify = env.CLAUDE_MODEL_CLASSIFY.trim();
       const binding = env.CLAUDE;
-      return models === null || binding === undefined
+      return models === null || modelClassify.length === 0 || binding === undefined
         ? null
-        : { provider: "claude", binding, ...models, importMaxChars };
+        : { provider: "claude", binding, ...models, modelClassify, importMaxChars };
     }
     case "gemini": {
       const models = readModels(env.GEMINI_MODEL_LIGHT, env.GEMINI_MODEL_HEAVY);

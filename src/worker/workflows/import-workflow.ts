@@ -49,7 +49,7 @@ export class ImportWorkflow extends WorkflowEntrypoint<Env, ImportWorkflowParams
         // 測ったのは Haiku だけなので、ほかの担当では Clef のままにする(§6.7)。
         classifier:
           runtime.provider === "claude"
-            ? choiceClassifier(generator, runtime.modelLight)
+            ? choiceClassifier(generator, runtime.modelClassify)
             : clefClassifier(decider),
         relationJudge: clefRelationJudge(decider),
         matchNear: nearTechMatcher(decider),
