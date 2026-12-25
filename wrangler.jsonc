@@ -19,7 +19,7 @@
     "GENERATION_PROVIDER": "workers-ai",
     // 仮。問い合わせ一覧と長いメモが 24000 トークンに入らないので、文脈 131000 のカタログ ID。
     "WORKERS_AI_MODEL_LIGHT": "@cf/meta/llama-4-scout-17b-16e-instruct",
-    // 仮。約 1 万字の分割は 120 秒で時間切れになる（2026-12-25 実測）。
+    // 仮。分割は応答が 120 秒を超えると時間切れになるので、原文を区切って渡す（split-memos.ts）。
     "WORKERS_AI_MODEL_HEAVY": "@cf/meta/llama-4-scout-17b-16e-instruct",
     // 仮。GENERATION_PROVIDER が "gemini" のときだけ使う。
     "GEMINI_MODEL_LIGHT": "gemini-flash-lite-latest",

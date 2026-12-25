@@ -58,7 +58,7 @@ stack-summary/
 │   │   │   ├── classifier.ts
 │   │   │   ├── gemini-classifier.ts
 │   │   │   └── prompts/
-│   │   │       ├── split.v1.ts
+│   │   │       ├── split.v2.ts
 │   │   │       ├── extract.v1.ts
 │   │   │       └── classify.v1.ts
 │   │   └── db/
