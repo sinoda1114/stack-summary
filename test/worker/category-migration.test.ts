@@ -40,7 +40,7 @@ describe("15 個の大分類への移行", () => {
     const infra = overview.find((category) => category.id === "infra");
     expect(infra?.subcategories.filter((item) => item.name === "ホスティング")).toMatchObject([{ id: "mine" }]);
     const count = await db.prepare("SELECT COUNT(*) AS n FROM subcategories").first<{ n: number }>();
-    expect(count?.n).toBe(151);
+    expect(count?.n).toBe(152);
   });
 });
 

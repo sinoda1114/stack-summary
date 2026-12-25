@@ -103,6 +103,7 @@ export const provisionalCategoryGuidance: readonly CategoryGuidance[] = [
 export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = {
   "language.lang": ["TypeScript", "Rust"],
   "language.ai-lang": ["Rattle", "Bend", "Vera"],
+  "language.formal": ["Lean", "Rocq"],
   "language.markup": ["JSX"],
   "language.runtime": ["Node.js", "Bun", "Deno"],
   "language.schema": ["Zod", "Valibot"],
