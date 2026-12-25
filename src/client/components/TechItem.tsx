@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { TECH_STATUS_LABELS, TECH_STATUSES, type TechStatus } from "../../shared/labels";
 import { requestJson } from "../api";
+import { shorten } from "../format";
 import { TECH_STATUS_COLOR } from "../statusColor";
 
 type TechItemProps = {
@@ -19,8 +20,6 @@ type TechNote = {
   reason: string | null;
   memos: { title: string; body: string; memoDate: string | null }[];
 };
-
-const EXCERPT_LENGTH = 90;
 
 /** 全体図の技術 1 件。押すとその場で評価でき、閲覧だけの幅では詳細へ移る。 */
 export function TechItem(props: TechItemProps) {
@@ -145,11 +144,4 @@ function TechExcerpt(props: { id: string }) {
       <small>{memo.memoDate === null ? "最新のメモから" : `${memo.memoDate} のメモから`}</small>
     </p>
   );
-}
-
-function shorten(text: string): string {
-  const characters = [...text.replace(/\s+/g, " ").trim()];
-  return characters.length <= EXCERPT_LENGTH
-    ? characters.join("")
-    : `${characters.slice(0, EXCERPT_LENGTH).join("")}…`;
 }

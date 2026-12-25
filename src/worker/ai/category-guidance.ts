@@ -94,7 +94,7 @@ export const provisionalCategoryGuidance: readonly CategoryGuidance[] = [
   {
     id: "reference",
     name: "用語・資料",
-    include: ["The Twelve-Factor App", "Zenn", "VoidZero"],
+    include: ["The Twelve-Factor App", "Zenn"],
     exclude: ["RAG", "OIDC"],
   },
 ];
@@ -102,6 +102,8 @@ export const provisionalCategoryGuidance: readonly CategoryGuidance[] = [
 // 小分類ごとの例。利用者が分類した技術がまだ無い小分類でだけ、選ぶ手がかりにする。
 export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = {
   "language.lang": ["TypeScript", "Rust"],
+  "language.ai-lang": ["Rattle", "Bend", "Vera"],
+  "language.formal": ["Lean", "Rocq"],
   "language.markup": ["JSX"],
   "language.runtime": ["Node.js", "Bun", "Deno"],
   "language.schema": ["Zod", "Valibot"],
@@ -169,6 +171,7 @@ export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = 
   "devops.monitoring": ["Sentry", "Datadog"],
   "devops.log": ["evlog"],
   "devops.incident": ["PagerDuty", "Statuspage"],
+  "devops.analytics": ["Google Analytics", "Plausible"],
   "security.dependency": ["Socket", "Dependabot", "Snyk"],
   "security.code": ["CodeQL", "Claude Security"],
   "security.pentest": ["Strix", "Burp Suite"],
@@ -214,7 +217,7 @@ export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = 
   "ai-app.eval": ["Langfuse", "Braintrust"],
   "ai-app.gateway": ["OpenRouter", "LiteLLM"],
   "ai-app.protocol": ["Model Context Protocol", "A2UI"],
-  "ai-app.connect": ["Composio", "WorkOS Pipes"],
+  "ai-app.connect": ["Executor", "Composio", "WorkOS Pipes"],
   "ai-app.support": ["Kapa.ai", "Inkeep"],
   "ai-app.personal": ["OpenClaw", "goose"],
   "devtools.build": ["Vite", "esbuild"],
@@ -230,7 +233,7 @@ export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = 
   "dev-tools.terminal": ["Ghostty", "Warp"],
   "dev-tools.cloud-dev": ["Gitpod", "GitHub Codespaces"],
   "dev-tools.db-client": ["TablePlus", "Gridex"],
-  "dev-tools.git-host": ["GitHub", "GitLab"],
+  "dev-tools.git-host": ["GitHub", "GitLab", "Entire"],
   "dev-tools.history": ["Git", "Jujutsu"],
   "dev-tools.docs": ["Mintlify", "Starlight"],
   "app.note": ["Notion", "Obsidian", "Google ドキュメント"],
@@ -250,5 +253,4 @@ export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = 
   "reference.term": ["CLI", "コンソール"],
   "reference.principle": ["The Twelve-Factor App"],
   "reference.article": ["Zenn"],
-  "reference.vendor": ["VoidZero", "TanStack"],
 };

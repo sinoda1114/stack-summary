@@ -62,12 +62,12 @@ describe("D1 の初期スキーマ", () => {
     expect(listed.results).toEqual([...CATEGORIES]);
   });
 
-  it("小分類 150 個が確認済みで入り、AI に渡す例の一覧とそろう", async () => {
+  it("小分類 152 個が確認済みで入り、AI に渡す例の一覧とそろう", async () => {
     const listed = await env.DB.prepare(
       "SELECT id, category_id FROM subcategories WHERE reviewed = 1 ORDER BY id",
     ).all<{ id: string; category_id: string }>();
 
-    expect(listed.results).toHaveLength(150);
+    expect(listed.results).toHaveLength(152);
     expect(listed.results.map((row) => row.id)).toEqual(Object.keys(subcategoryExamples).sort());
     expect(listed.results.every((row) => isClefChoiceId(row.id))).toBe(true);
     expect(new Set(listed.results.map((row) => row.category_id)).size).toBe(15);
