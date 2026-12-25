@@ -78,6 +78,26 @@ describe("メモの分割", () => {
     expect(second.memos[0]?.body).toBe(`■ Hono を採用\n${line}`);
   });
 
+  it("雑談だけの区切りでも、最後の行は次の回で読み直す", async () => {
+    const line = "あ".repeat(249);
+    const text = `${`${line}\n`.repeat(7)}試した設定\n${line}`;
+    const { generator, contents } = scripted([
+      answer([], 1),
+      answer([{ title: "設定", from: 1, to: 2 }]),
+    ]);
+    const first = await split(generator, text);
+    expect(first.skippedCount).toBe(1);
+    await split(generator, text, first.next ?? 0);
+    expect(contents[1]).toBe(`1: 試した設定\n2: ${line}`);
+  });
+
+  it("300 字を超える URL の最後の = を落とさない", async () => {
+    const url = `https://example.com/?q=${"a".repeat(277)}=`;
+    const { generator } = scripted([answer([{ title: "url", from: 1, to: 1 }])]);
+    const part = await split(generator, url);
+    expect(part.memos[0]?.body).toBe(url);
+  });
+
   it("長い行を、URL や絵文字の途中で切らない", async () => {
     const { generator, contents } = scripted([
       answer([], 1),

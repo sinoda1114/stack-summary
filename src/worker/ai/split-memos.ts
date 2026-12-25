@@ -68,7 +68,7 @@ function nextUnits(text: string, start: number): { units: Unit[]; next: number |
   for (const unit of unitsFrom(text, start)) {
     const line = text.slice(unit.start, unit.end);
     // 空行と区切り線には番号を付けない。
-    if (/^[\s\-=_*~―─━]*$/u.test(line)) {
+    if (/^\s*(?:[-=_*~―─━]\s*){3,}$|^\s*$/u.test(line)) {
       continue;
     }
     // 閉じ括弧などの記号だけの行は、コードの続きなので前の行に含める。
@@ -135,13 +135,12 @@ function joinSharedLines(ranges: readonly Range[]): Range[] {
 // 先頭の行から端まで 1 つに続くときは、読み直しても進まないので、そこで切る。
 function resumeLine(ranges: readonly Range[], unitCount: number): number {
   const last = ranges.at(-1);
-  if (last === undefined) {
-    return unitCount + 1;
-  }
-  if (last.to < unitCount) {
+  if (last !== undefined && last.to < unitCount) {
     return last.to + 1;
   }
-  return last.from > 1 ? last.from : unitCount + 1;
+  // メモが 0 件なら、次のメモの見出しかもしれない最後の 1 行だけを読み直す。
+  const resumeAt = last?.from ?? unitCount;
+  return resumeAt > 1 ? resumeAt : unitCount + 1;
 }
 
 // どのメモにも入らなかった行のかたまりを数える。モデルの数え忘れで、抜けた行が見えなくなるのを防ぐ。
