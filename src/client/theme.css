@@ -557,6 +557,9 @@ body:has(.sidebar-drawer) {
 
 .shelf h2 {
   padding-bottom: 6px;
+  color: var(--stack-dimmed);
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .shelf h2 small {
@@ -574,10 +577,9 @@ body:has(.sidebar-drawer) {
 }
 
 .shelf-label {
-  flex: 0 0 150px;
+  flex: 0 0 170px;
   padding: 8px 0;
-  font-size: 14px;
-  color: var(--stack-dimmed);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 

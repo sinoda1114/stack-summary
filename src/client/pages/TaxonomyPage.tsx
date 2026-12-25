@@ -121,9 +121,7 @@ export function TaxonomyPage() {
         <div key={group.id} className="section-card">
           <Stack gap="xs">
             <Text className="section-kicker">{group.name}</Text>
-            {group.subcategories.map((subcategory) => (
-              <Text key={subcategory.id}>{subcategory.name}</Text>
-            ))}
+            <Text>{group.subcategories.map((subcategory) => subcategory.name).join("、")}</Text>
           </Stack>
         </div>
       ))}
