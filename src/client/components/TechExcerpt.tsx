@@ -2,13 +2,9 @@ import { Text } from "@mantine/core";
 import { useEffect, useState } from "react";
 import { requestJson } from "../api";
 import { shorten } from "../format";
+import { describeTech, type TechNote } from "../techNote";
 
-type TechNote = {
-  reason: string | null;
-  memos: { title: string; body: string; memoDate: string | null }[];
-};
-
-/** 技術の説明。自分が書いた理由を先に見せ、無ければ最新のメモの出だしを見せる。 */
+/** 技術の説明。選び方は describeTech。 */
 export function TechExcerpt({ techId }: { techId: string }) {
   const [note, setNote] = useState<TechNote | "failed" | null>(null);
 
@@ -30,17 +26,19 @@ export function TechExcerpt({ techId }: { techId: string }) {
   if (note === "failed") {
     return <Text className="meta">メモを読み込めませんでした</Text>;
   }
-  if (note.reason !== null && note.reason.length > 0) {
-    return <p className="tech-excerpt">{shorten(note.reason)}</p>;
+  const description = describeTech(note);
+  if (description === null) {
+    return (
+      <Text className="meta">
+        {note.memos.length === 0 ? "メモはまだありません" : "この技術だけの説明はまだありません"}
+      </Text>
+    );
   }
-  const memo = note.memos[0];
-  if (memo === undefined) {
-    return <Text className="meta">メモはまだありません</Text>;
-  }
+  const { text, memo } = description;
   return (
     <p className="tech-excerpt">
-      {shorten(memo.body.length > 0 ? memo.body : memo.title)}
-      <small>{memo.memoDate === null ? "最新のメモから" : `${memo.memoDate} のメモから`}</small>
+      {shorten(text)}
+      {memo === null ? null : <small>{memo.memoDate === null ? "メモから" : `${memo.memoDate} のメモから`}</small>}
     </p>
   );
 }

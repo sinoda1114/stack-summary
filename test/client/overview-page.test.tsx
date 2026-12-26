@@ -388,17 +388,17 @@ describe("全体図", () => {
     expect(screen.queryByRole("button", { name: /閉じる/ })).toBeNull();
   });
 
-  it("「⋯」を押すと、理由を見せる。理由が無ければ最新のメモの出だしを見せる", async () => {
+  it("「⋯」を押すと、理由を見せる。理由が無ければ主題のメモの出だしを見せる", async () => {
     stubBrowser();
-    const memos = [{ title: "題", body: "あ".repeat(120), memoDate: "2026-12-18" }];
+    const memos = [{ title: "題", body: "あ".repeat(120), memoDate: "2026-12-18", relation: "subject" }];
     const data = [category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])];
-    stubOverview(data, true, { reason: "軽いから", siteUrl: null, memos });
+    stubOverview(data, true, { aliases: [], reason: "軽いから", siteUrl: null, memos });
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Hono の評価と移動" }));
     expect(await screen.findByText("軽いから")).toBeTruthy();
 
     cleanup();
-    stubOverview(data, true, { reason: null, siteUrl: null, memos });
+    stubOverview(data, true, { aliases: [], reason: null, siteUrl: null, memos });
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Hono の評価と移動" }));
     expect(await screen.findByText(`${"あ".repeat(90)}…`)).toBeTruthy();
@@ -580,7 +580,8 @@ function category(id: string | null, name: string, techs: ReturnType<typeof tech
 function stubOverview(
   data: ReturnType<typeof category>[],
   saves = true,
-  note: { reason: string | null; siteUrl: string | null; memos: { title: string; body: string; memoDate: string | null }[] } = {
+  note: { aliases: []; reason: string | null; siteUrl: string | null; memos: { title: string; body: string; memoDate: string | null; relation: string }[] } = {
+    aliases: [],
     reason: null,
     siteUrl: null,
     memos: [],
