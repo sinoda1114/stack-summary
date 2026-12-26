@@ -87,7 +87,7 @@ describe("D1 の初期スキーマ", () => {
     expect(named.results).toEqual([
       { id: "backend.web", category_id: "backend", name: "バックエンドフレームワーク" },
       { id: "dev-tools.browser-test", category_id: "dev-tools", name: "E2E テスト" },
-      { id: "dev-tools.computer-use", category_id: "dev-tools", name: "コンピュータユース" },
+      { id: "dev-tools.computer-use", category_id: "dev-tools", name: "Computer Use" },
       { id: "devops.monitoring", category_id: "devops", name: "監視・ログ・エラー追跡" },
       { id: "infra.hosting", category_id: "infra", name: "ホスティング・サーバーレス" },
       { id: "infra.vps", category_id: "infra", name: "VPS・クラウド基盤" },
