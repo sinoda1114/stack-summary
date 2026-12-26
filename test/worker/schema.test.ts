@@ -81,11 +81,12 @@ describe("D1 の初期スキーマ", () => {
   it("見直した小分類が、新しい名前、大分類、並びで入る", async () => {
     const named = await env.DB.prepare(
       `SELECT id, category_id, name FROM subcategories
-       WHERE id IN ('backend.web', 'devops.monitoring', 'infra.hosting', 'infra.vps', 'language.markup', 'devops.log')
+       WHERE id IN ('backend.web', 'dev-tools.browser-test', 'devops.monitoring', 'infra.hosting', 'infra.vps', 'language.markup', 'devops.log')
        ORDER BY id`,
     ).all<{ id: string; category_id: string; name: string }>();
     expect(named.results).toEqual([
       { id: "backend.web", category_id: "backend", name: "バックエンドフレームワーク" },
+      { id: "dev-tools.browser-test", category_id: "dev-tools", name: "E2E テスト" },
       { id: "devops.monitoring", category_id: "devops", name: "監視・ログ・エラー追跡" },
       { id: "infra.hosting", category_id: "infra", name: "ホスティング・サーバーレス" },
       { id: "infra.vps", category_id: "infra", name: "VPS・クラウド基盤" },
