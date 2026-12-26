@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { requestJson } from "../api";
+import { onTabReturn } from "../tabReturn";
 import type { TechNote } from "../techNote";
 
 export type LoadedNote = TechNote | "failed" | null;
@@ -8,25 +9,22 @@ export type LoadedNote = TechNote | "failed" | null;
 export function useTechNote(techId: string): LoadedNote {
   const [note, setNote] = useState<LoadedNote>(null);
   useEffect(() => {
-    let current = true;
+    // 読み直しが重なったら、最後に頼んだものだけを出す。
+    let latest = 0;
     const load = () => {
+      latest += 1;
+      const mine = latest;
       void requestJson<TechNote>(`/api/techs/${techId}`).then((result) => {
-        if (current) {
+        if (mine === latest) {
           setNote((shown) => (result.success ? result.data : (shown ?? "failed")));
         }
       });
     };
-    // 新しいタブで開いた詳細で直した内容を、戻ったときに取り込む。
-    const refresh = () => {
-      if (document.visibilityState === "visible") {
-        load();
-      }
-    };
     load();
-    document.addEventListener("visibilitychange", refresh);
+    const stop = onTabReturn(load);
     return () => {
-      current = false;
-      document.removeEventListener("visibilitychange", refresh);
+      latest = -1;
+      stop();
     };
   }, [techId]);
   return note;

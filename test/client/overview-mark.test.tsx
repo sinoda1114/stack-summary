@@ -125,7 +125,7 @@ describe("状態とスターの付け方", () => {
     expect(screen.getByRole("menu")).toBeTruthy();
   });
 
-  it("「⋯」の窓の「詳しく見る」も、ページを移らずに詳細を開く。別のタブで直した内容は、戻ると出る", async () => {
+  it("「⋯」の窓の「詳しく見る」も、ページを移らずに詳細を開く。別のタブで直した説明と状態は、戻ると出る", async () => {
     await renderOverview();
     await userEvent.click(screen.getByRole("button", { name: "Hono の評価と移動" }));
     await userEvent.click(await screen.findByRole("button", { name: "詳しく見る" }));
@@ -133,11 +133,38 @@ describe("状態とスターの付け方", () => {
     expect(await within(detail).findByText("軽いから")).toBeTruthy();
     expect(tech("Hono")).toBeTruthy();
 
-    vi.stubGlobal("fetch", async () =>
-      Response.json({ success: true, data: { name: "Hono", aliases: [], reason: "保守しやすいから", siteUrl: null, memos: [] }, error: null }),
-    );
+    const before = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await before(input, init);
+      const text = (await response.text()).replaceAll("軽いから", "保守しやすいから");
+      const body = JSON.parse(text, (_key, value) => (value?.id === "hono" ? { ...value, status: "adopted" } : value));
+      return Response.json(body);
+    });
     document.dispatchEvent(new Event("visibilitychange"));
     expect(await within(detail).findByText("保守しやすいから")).toBeTruthy();
+    await userEvent.click(await screen.findByRole("menuitem", { name: "採用中 外す" }));
+    await userEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
+    await waitFor(() => expect(saved.map((call) => call.body)).toEqual([{ status: "unrated" }, { status: "adopted" }]));
+  });
+
+  it("前の読み込みが終わらないうちに戻ったら、後から届いた古い説明では上書きしない", async () => {
+    const before = globalThis.fetch;
+    const waiting: ((response: Response) => void)[] = [];
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === "/api/techs/hono" ? new Promise<Response>((resolve) => waiting.push(resolve)) : before(input, init),
+    );
+    const answer = (index: number, reason: string) =>
+      act(async () =>
+        waiting[index]?.(Response.json({ success: true, data: { name: "Hono", aliases: [], reason, siteUrl: null, memos: [] }, error: null })),
+      );
+    await renderOverview();
+    fireEvent.contextMenu(tech("Hono"));
+    await waitFor(() => expect(waiting.length).toBe(1));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await answer(1, "新しい説明");
+    expect(await screen.findByText("新しい説明")).toBeTruthy();
+    await answer(0, "古い説明");
+    expect(screen.queryByText("古い説明")).toBeNull();
   });
 
   it("メニューの下で説明を読み、小分類を移す窓を開ける", async () => {

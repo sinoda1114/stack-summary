@@ -20,6 +20,7 @@ import { useStarOrder } from "../hooks/useStarOrder";
 import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
 import { useStatuses } from "../statuses";
 import { emptyKey, shelfRows, techsById, type OverviewCategory, type OverviewTech } from "../shelf";
+import { onTabReturn } from "../tabReturn";
 
 export function OverviewPage() {
   const mobile = useIsMobile();
@@ -79,6 +80,9 @@ export function OverviewPage() {
       current = false;
     };
   }, []);
+
+  // 「別ページで開く」の先で変えた状態を、古い値で上書きしたり、「元に戻す」で消したりしないようにする。
+  useEffect(() => onTabReturn(() => setAttempt((count) => count + 1)), []);
 
   useEffect(() => {
     const search = new URLSearchParams();
