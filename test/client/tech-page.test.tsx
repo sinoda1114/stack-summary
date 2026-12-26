@@ -100,6 +100,35 @@ describe("技術詳細", () => {
     await waitFor(() => expect(patchBody(answer)).toEqual({ reason: "速い。軽い" }));
   });
 
+  it("保存の応答を待つ間に元へ戻した理由も、次の保存で送る", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const answer = stubApi();
+    let finish: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        await held;
+      }
+      return answer(input, init);
+    });
+    renderPage();
+
+    const reason = await screen.findByRole("textbox", { name: "理由" });
+    await user.type(reason, "速い");
+    await user.click(screen.getByRole("textbox", { name: "公式サイト" }));
+    await user.paste("https://hono.dev/");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(screen.getByRole("button", { name: "保存" })).toHaveProperty("disabled", true);
+    await user.clear(reason);
+    finish();
+    await screen.findByRole("link", { name: /公式サイト hono\.dev/ });
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(patchBody(answer)).toEqual({ reason: "" }));
+  });
+
   it("書きかけて元に戻した理由は、分類を保存した後も、別の画面の理由を上書きしない", async () => {
     stubBrowser();
     const user = userEvent.setup();
