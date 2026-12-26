@@ -96,31 +96,23 @@ describe("GET /api/health", () => {
     }
   });
 
-  it("OWNER_EMAIL が空なら認証を通さず JSON を返す", async () => {
+  it("OWNER_EMAIL が空か未設定なら、有効な JWT でもプレビューフラグがあっても 403", async () => {
     const token = await sign();
-    const response = await call("/api/health", {
-      token,
-      env: { OWNER_EMAIL: "" },
-    });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      success: true,
-      data: { ok: true },
-      error: null,
-    });
-  });
-
-  it("OWNER_EMAIL が未設定でも 500 にせず JSON を返す", async () => {
-    const response = await call("/api/health", {
-      env: { OWNER_EMAIL: undefined },
-    });
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type") ?? "").toContain("application/json");
-    expect(await response.json()).toEqual({
-      success: true,
-      data: { ok: true },
-      error: null,
-    });
+    const cases = [
+      { OWNER_EMAIL: "" },
+      { OWNER_EMAIL: "  " },
+      { OWNER_EMAIL: undefined },
+      { OWNER_EMAIL: "", PREVIEW_OPEN: "1", ACCESS_TEAM_DOMAIN: "", ACCESS_AUD: "" },
+    ];
+    for (const bindings of cases) {
+      const response = await call("/api/health", { token, env: bindings });
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        success: false,
+        data: null,
+        error: { code: "forbidden", message: FORBIDDEN_MESSAGE },
+      });
+    }
   });
 
   it("プレビューフラグがあっても、Access 設定があるときは JWT が要る", async () => {
