@@ -10,6 +10,18 @@ import { StatusIcon } from "./StatusIcon";
 
 const STARS = Array.from({ length: MAX_STARS + 1 }, (_, index) => index);
 
+/** 状態を増やしても画面からはみ出さないよう、開いた側の空きに収め、中を動かせるようにする。 */
+const MIDDLEWARES = {
+  shift: true,
+  flip: true,
+  size: {
+    padding: 8,
+    apply: ({ availableHeight, elements }: { availableHeight: number; elements: { floating: HTMLElement } }) => {
+      elements.floating.style.maxHeight = `${availableHeight}px`;
+    },
+  },
+};
+
 /** 技術を右クリックか長押しした所に出すメニュー。スターを選んでも閉じず、続けて状態を選べる。 */
 export function MarkMenu(props: {
   tech: OverviewTech;
@@ -58,12 +70,12 @@ export function MarkMenu(props: {
           }
         }}
       />
-      <Menu opened onClose={onClose} position="bottom-start" shadow="md" width={228} withinPortal closeOnClickOutside={false}>
+      <Menu opened onClose={onClose} position="bottom-start" shadow="md" width={228} withinPortal closeOnClickOutside={false} middlewares={MIDDLEWARES}>
         <Menu.Target>
           {/* メニューの名前は、この要素の名前から取られる。 */}
           <span className="mark-menu-point" role="img" aria-label={`${tech.name} の状態とスター`} style={{ left: at.x, top: at.y }} />
         </Menu.Target>
-        <Menu.Dropdown onContextMenu={(event) => event.preventDefault()}>
+        <Menu.Dropdown className="mark-menu" onContextMenu={(event) => event.preventDefault()}>
           <Menu.Label>{tech.name}</Menu.Label>
           <div className="mark-menu-stars" role="group" aria-label="スター">
             {STARS.map((stars) => (

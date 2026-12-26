@@ -516,7 +516,7 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 | `GET /api/overview?status=&tag=&q=` | 全体図。大分類 → 小分類 → 技術（`id` `name` `status` `stars` `memoCount`）。小分類の無い技術は `ungrouped`。未分類の技術があれば、`id` が `null` の「未分類」を最後に足す。`q` は技術名、別名、理由、関連メモの題と本文（半角の英字は大文字と小文字を区別しない）。技術は、利用者が並べた順（`tech_subcategories.sort_order`）を先に、残りを、採用中・試したい・様子見・足した状態・未評価・見送り、メモの多い順、名前の順に並べる。画面は、これをさらにスターの多い順に並べ直す。大分類は絞る前の小分類数 `subcategoryCount` を返す。一致しない小分類は省く。小分類が 1 つだけで `ungrouped` が空の大分類は、小分類名を返してよいが、画面は出さない（FR-27）。関連メモは `memo_date` の降順、空なら `created_at` の降順 |
 | `GET /api/tags` | 技術に付いているタグの名前。種類が違っても同じ名前は 1 つにまとめる。全体図の絞り込みに使う |
 | `GET /api/statuses` | 状態の一覧（`id` `name` `icon` `sortOrder` `count`）。未評価は含まない |
-| `POST /api/statuses` | 状態を足す（`name` は 1 から 12 文字、`icon`）。同じ名前と、12 個を超えるときは 409 |
+| `POST /api/statuses` | 状態を足す（`name` は 1 から 12 文字で、絵文字は 2 文字以上に数える。`icon`）。同じ名前と、12 個を超えるときは 409 |
 | `PATCH /api/statuses/:id` | 名前とアイコンを変える |
 | `DELETE /api/statuses/:id` | 足した状態を消す。はじめからある状態は 400 |
 | `GET /api/techs` | 技術の一覧（`id` `name` `status`）。統合先の候補はここから取る |
