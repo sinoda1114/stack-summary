@@ -37,11 +37,11 @@ describe("15 個の大分類への移行", () => {
         item.techs.map((found) => `${category.name} / ${item.name} / ${found.name}`),
       ),
     );
-    expect(placed).toEqual(["フロントエンド / UI 部品集 / react", "データベース・データ / リレーショナル DB / sqlite"]);
+    expect(placed).toEqual(["フロントエンド / UI 部品集 / react", "データベース・データ / SQLite 系 / sqlite"]);
     const infra = overview.find((category) => category.id === "infra");
     expect(infra?.subcategories.filter((item) => item.name === "ホスティング")).toMatchObject([{ id: "mine" }]);
     const count = await db.prepare("SELECT COUNT(*) AS n FROM subcategories").first<{ n: number }>();
-    expect(count?.n).toBe(153);
+    expect(count?.n).toBe(151);
   });
 
   it("本番に先に入れた見直しと 0004 が重なっても、小分類と利用者が変えた名前は変わらない", async () => {
@@ -109,6 +109,92 @@ describe("15 個の大分類への移行", () => {
       { id: "language.schema", category_id: "frontend", name: "スキーマ・入力値の検証", sort_order: 122 },
       { id: "mine.edge", category_id: "infra", name: "エッジ", sort_order: 108 },
     ]);
+  });
+
+  it("0013 は、CMS の技術をサイト制作にまとめ、技術の入った NoSQL と利用者が変えた名前を残す", async () => {
+    const review = migrations.find((item) => item.name.startsWith("0013"));
+    const at = "2026-12-26T00:00:00.000Z";
+    await env.DB.batch([
+      env.DB.prepare("UPDATE subcategories SET name = 'サイト制作' WHERE id = 'app-build.site'"),
+      env.DB.prepare("UPDATE subcategories SET name = '置くだけの公開' WHERE id = 'infra.drop'"),
+      env.DB.prepare(
+        `INSERT INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at) VALUES
+           ('external-api.cms', 'external-api', 'CMS', 3, 'user', 1, ?1), ('database.nosql', 'database', 'NoSQL', 3, 'user', 1, ?1)`,
+      ).bind(at),
+      env.DB.prepare(
+        `INSERT INTO techs (id, name, name_key, status, status_by, category_id, classified_by, created_at, updated_at) VALUES
+           ('emdash', 'EmDash', 'emdash', 'unrated', 'model', 'external-api', 'user', ?1, ?1),
+           ('mailcms', 'MailCMS', 'mailcms', 'unrated', 'model', 'external-api', 'user', ?1, ?1),
+           ('docdb', 'DocDB', 'docdb', 'unrated', 'model', 'database', 'user', ?1, ?1)`,
+      ).bind(at),
+      env.DB.prepare(
+        `INSERT INTO tech_subcategories (tech_id, subcategory_id) VALUES
+           ('emdash', 'external-api.cms'), ('mailcms', 'external-api.cms'), ('mailcms', 'external-api.mail'),
+           ('docdb', 'database.nosql')`,
+      ),
+    ]);
+    const queries = (review?.queries ?? []).map((query) => env.DB.prepare(query));
+    expect(queries.length).toBeGreaterThan(0);
+
+    await env.DB.batch(queries);
+    await env.DB.batch((review?.queries ?? []).map((query) => env.DB.prepare(query)));
+    const placed = await env.DB.prepare(
+      `SELECT t.id, t.category_id, group_concat(ts.subcategory_id) AS subcategories
+       FROM techs t JOIN tech_subcategories ts ON ts.tech_id = t.id
+       WHERE t.id IN ('emdash', 'mailcms', 'docdb') GROUP BY t.id ORDER BY t.id`,
+    ).all<{ id: string; category_id: string; subcategories: string }>();
+    expect(placed.results.map((row) => ({ ...row, subcategories: row.subcategories.split(",").sort().join(",") }))).toEqual([
+      { id: "docdb", category_id: "database", subcategories: "database.nosql" },
+      { id: "emdash", category_id: "app-build", subcategories: "app-build.site" },
+      { id: "mailcms", category_id: "external-api", subcategories: "app-build.site,external-api.mail" },
+    ]);
+    const named = await env.DB.prepare(
+      `SELECT id, name FROM subcategories
+       WHERE id IN ('app-build.site', 'database.distributed', 'database.nosql', 'database.relational', 'external-api.cms', 'infra.drop', 'infra.selfhost')
+       ORDER BY id`,
+    ).all();
+    expect(named.results).toEqual([
+      { id: "app-build.site", name: "サイト制作・CMS" },
+      { id: "database.distributed", name: "分散 SQL(NewSQL)" },
+      { id: "database.nosql", name: "NoSQL" },
+      { id: "database.relational", name: "SQLite 系" },
+      { id: "infra.drop", name: "置くだけの公開" },
+      { id: "infra.selfhost", name: "セルフホスト" },
+    ]);
+  });
+
+  it("0013 は、利用者が名前を変えた CMS と NoSQL には触れない", async () => {
+    const review = migrations.find((item) => item.name.startsWith("0013"));
+    const at = "2026-12-26T00:00:00.000Z";
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM tech_subcategories WHERE subcategory_id = 'database.nosql'"),
+      env.DB.prepare(
+        `INSERT INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at) VALUES
+           ('external-api.cms', 'external-api', 'ヘッドレス CMS', 3, 'user', 1, ?1), ('database.nosql', 'database', 'ドキュメント DB', 3, 'user', 1, ?1)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name`,
+      ).bind(at),
+      env.DB.prepare(
+        `INSERT INTO techs (id, name, name_key, status, status_by, category_id, classified_by, created_at, updated_at)
+         VALUES ('sanity', 'Sanity', 'sanity', 'unrated', 'model', 'external-api', 'user', ?1, ?1)`,
+      ).bind(at),
+      env.DB.prepare("INSERT INTO tech_subcategories (tech_id, subcategory_id) VALUES ('sanity', 'external-api.cms')"),
+    ]);
+    const queries = (review?.queries ?? []).map((query) => env.DB.prepare(query));
+    expect(queries.length).toBeGreaterThan(0);
+
+    await env.DB.batch(queries);
+
+    const kept = await env.DB.prepare(
+      "SELECT id, name FROM subcategories WHERE id IN ('external-api.cms', 'database.nosql') ORDER BY id",
+    ).all();
+    expect(kept.results).toEqual([
+      { id: "database.nosql", name: "ドキュメント DB" },
+      { id: "external-api.cms", name: "ヘッドレス CMS" },
+    ]);
+    const placed = await env.DB.prepare(
+      `SELECT t.category_id, ts.subcategory_id FROM techs t JOIN tech_subcategories ts ON ts.tech_id = t.id WHERE t.id = 'sanity'`,
+    ).all();
+    expect(placed.results).toEqual([{ category_id: "external-api", subcategory_id: "external-api.cms" }]);
   });
 });
 

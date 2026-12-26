@@ -29,7 +29,7 @@ beforeEach(() => {
       saved.push({ url: String(input), body: JSON.parse(String(init.body)) });
     }
     const url = String(input);
-    const data = url.startsWith("/api/overview") ? overview() : url.startsWith("/api/techs/") ? { reason: "軽いから", siteUrl: null, memos: [] } : [];
+    const data = url.startsWith("/api/overview") ? overview() : url.startsWith("/api/techs/") ? { name: "Hono", aliases: [], reason: "軽いから", siteUrl: null, memos: [] } : [];
     return Response.json({ success: true, data, error: null });
   });
 });
