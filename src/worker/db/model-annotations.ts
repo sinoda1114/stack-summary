@@ -5,10 +5,33 @@ export type ModelAnnotation = {
   tagIds: readonly string[];
 };
 
-export async function replaceModelAnnotations(
+/** 渡した技術のうち、ほかの取り込みのメモにも出ているもの。 */
+export async function techIdsInOtherImports(
+  db: D1Database,
+  importId: string,
+  techIds: readonly string[],
+): Promise<Set<string>> {
+  const found = await db
+    .prepare(
+      `SELECT DISTINCT mt.tech_id
+       FROM memo_techs mt
+       JOIN memos m ON m.id = mt.memo_id
+       WHERE m.import_id <> ? AND mt.tech_id IN (SELECT value FROM json_each(?))`,
+    )
+    .bind(importId, JSON.stringify(techIds))
+    .all<{ tech_id: string }>();
+  return new Set(found.results.map((row) => row.tech_id));
+}
+
+/**
+ * モデルの別名とタグを入れ直す。keepTechIds の技術は、前の行がほかの取り込みのメモから
+ * 得たものかもしれないので、消さずに足すだけにする。
+ */
+export async function writeModelAnnotations(
   db: D1Database,
   items: readonly ModelAnnotation[],
   scope: "aliases" | "tags",
+  keepTechIds: ReadonlySet<string>,
 ): Promise<void> {
   if (items.length === 0) {
     return;
@@ -16,7 +39,10 @@ export async function replaceModelAnnotations(
   const statements: D1PreparedStatement[] = [];
   if (scope === "aliases") {
     for (const item of items) {
-      statements.push(...aliasStatements(db, item));
+      if (!keepTechIds.has(item.techId)) {
+        statements.push(staleAliasDelete(db, item));
+      }
+      statements.push(...item.aliases.map((alias) => aliasInsert(db, item.techId, alias)));
     }
   } else {
     const memoIds = [...new Set(items.map((item) => item.memoId))];
@@ -30,6 +56,9 @@ export async function replaceModelAnnotations(
       );
     }
     for (const item of items) {
+      if (keepTechIds.has(item.techId)) {
+        continue;
+      }
       statements.push(
         db
           .prepare(
@@ -67,41 +96,16 @@ export async function replaceModelAnnotations(
   await db.batch(statements);
 }
 
-function aliasStatements(
-  db: D1Database,
-  item: ModelAnnotation,
-): D1PreparedStatement[] {
-  const keep = item.aliases.map((alias) => alias.key);
-  const statements: D1PreparedStatement[] = [];
-  if (keep.length === 0) {
-    statements.push(
-      db
-        .prepare(
-          `DELETE FROM tech_aliases
-           WHERE tech_id = ?
-             AND source = 'model'
-             AND alias_key <> (SELECT name_key FROM techs WHERE id = ?)`,
-        )
-        .bind(item.techId, item.techId),
-    );
-  } else {
-    const placeholders = keep.map(() => "?").join(", ");
-    statements.push(
-      db
-        .prepare(
-          `DELETE FROM tech_aliases
-           WHERE tech_id = ?
-             AND source = 'model'
-             AND alias_key <> (SELECT name_key FROM techs WHERE id = ?)
-             AND alias_key NOT IN (${placeholders})`,
-        )
-        .bind(item.techId, item.techId, ...keep),
-    );
-  }
-  for (const alias of item.aliases) {
-    statements.push(aliasInsert(db, item.techId, alias));
-  }
-  return statements;
+function staleAliasDelete(db: D1Database, item: ModelAnnotation): D1PreparedStatement {
+  return db
+    .prepare(
+      `DELETE FROM tech_aliases
+       WHERE tech_id = ?1
+         AND source = 'model'
+         AND alias_key <> (SELECT name_key FROM techs WHERE id = ?1)
+         AND alias_key NOT IN (SELECT value FROM json_each(?2))`,
+    )
+    .bind(item.techId, JSON.stringify(item.aliases.map((alias) => alias.key)));
 }
 
 export function aliasInsert(

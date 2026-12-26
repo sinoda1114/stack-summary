@@ -311,7 +311,7 @@ describe("別名の照合と新機能の解決", () => {
       ).bind(techId),
     ]);
     const memoId = await insertMemo("Workers を見た");
-    await applyExtractions(annotationRunner(techId), [
+    await applyExtractions(annotationRunner(techId), "this-import", [
       {
         memo: {
           id: memoId,
@@ -347,7 +347,7 @@ describe("別名の照合と新機能の解決", () => {
       .bind(techId)
       .all<{ tag_id: string }>();
     expect(tags.results.map((row) => row.tag_id)).toEqual(["tag-edge"]);
-    await applyExtractions(annotationRunner(techId), [
+    await applyExtractions(annotationRunner(techId), "this-import", [
       {
         memo: {
           id: memoId,
@@ -404,6 +404,7 @@ describe("別名の照合と新機能の解決", () => {
         ...annotationRunner("unused"),
         matchNear: nearTechMatcher(decider),
       },
+      "this-import",
       [
         {
           memo: {

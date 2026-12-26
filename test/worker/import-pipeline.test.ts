@@ -332,7 +332,7 @@ describe("取り込み", () => {
       runner(
         scripted([
           splitBody("題", 0),
-          extractBody("Hono", "subject", ["newname"], "Cloudflare"),
+          extractBody("Hono", "subject", ["newname"], "Edge"),
         ]).generator,
       ),
       importId,
@@ -343,6 +343,10 @@ describe("取り込み", () => {
     ).all<{ alias_key: string; source: string }>();
     expect(aliases.results.map((row) => row.alias_key)).toEqual(["hono", "keepme", "newname"]);
     expect(aliases.results.find((row) => row.alias_key === "keepme")?.source).toBe("user");
+    const tags = await env.DB.prepare(
+      "SELECT g.name FROM tech_tags tt JOIN tags g ON g.id = tt.tag_id",
+    ).all();
+    expect(tags.results).toEqual([{ name: "Edge" }]);
     const relation = await env.DB.prepare("SELECT relation FROM memo_techs").first<{
       relation: string;
     }>();

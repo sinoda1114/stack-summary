@@ -18,7 +18,8 @@ import {
   type ImportRecord,
 } from "../db/imports";
 import {
-  replaceModelAnnotations,
+  techIdsInOtherImports,
+  writeModelAnnotations,
 } from "../db/model-annotations";
 import { upsertSplitMemo, type SavedMemo } from "../db/memos";
 import { upsertTag } from "../db/tags";
@@ -115,6 +116,7 @@ export type TechToClassify = { techId: string; otherNames: string[]; context: st
 
 export async function applyExtractions(
   runner: ImportRunner,
+  importId: string,
   pairs: readonly { memo: SavedMemo; extracted: ExtractTechOutput }[],
 ): Promise<{
   techs: TechToClassify[];
@@ -176,7 +178,12 @@ export async function applyExtractions(
     }
   }
   const replaced = [...folded.entries()].filter(([, fold]) => fold.notes.length > 0);
-  await replaceModelAnnotations(
+  const elsewhere = await techIdsInOtherImports(
+    runner.db,
+    importId,
+    replaced.map(([techId]) => techId),
+  );
+  await writeModelAnnotations(
     runner.db,
     replaced.map(([techId, fold]) => ({
       memoId: fold.notes[0]?.memoId ?? "",
@@ -185,8 +192,9 @@ export async function applyExtractions(
       tagIds: [],
     })),
     "aliases",
+    elsewhere,
   );
-  await replaceModelAnnotations(
+  await writeModelAnnotations(
     runner.db,
     replaced.flatMap(([techId, fold]) =>
       fold.notes.map((note) => ({
@@ -197,6 +205,7 @@ export async function applyExtractions(
       })),
     ),
     "tags",
+    elsewhere,
   );
   return { techs, notes };
 }
@@ -220,13 +229,18 @@ export async function classifyImportTechs(
     }
     seen.add(item.techId);
     const tech = await runner.db
-      .prepare("SELECT id, name, category_id, classified_by FROM techs WHERE id = ?")
+      .prepare(
+        `SELECT id, name, category_id, classified_by,
+                EXISTS (SELECT 1 FROM tech_subcategories WHERE tech_id = techs.id) AS has_subcategory
+         FROM techs WHERE id = ?`,
+      )
       .bind(item.techId)
       .first<{
         id: string;
         name: string;
         category_id: string | null;
         classified_by: string | null;
+        has_subcategory: number;
       }>();
     if (tech === null || tech.classified_by === "user") {
       continue;
@@ -248,6 +262,14 @@ export async function classifyImportTechs(
     const promptVersion = classifier.version;
     switch (accepted.kind) {
       case "classified": {
+        // 合う小分類を選べなかっただけなので、同じ大分類で前に付いた小分類は消さない。
+        if (
+          accepted.subcategories.length === 0 &&
+          accepted.categoryId === tech.category_id &&
+          tech.has_subcategory === 1
+        ) {
+          break;
+        }
         const subcategoryIds: string[] = [];
         for (const subcategory of accepted.subcategories) {
           switch (subcategory.kind) {
