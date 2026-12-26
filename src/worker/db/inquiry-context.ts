@@ -15,6 +15,7 @@ export type InquiryMemo = {
 
 export type InquiryTech = {
   name: string;
+  category: string | null;
   status: string;
   reason: string | null;
 };
@@ -43,7 +44,15 @@ export async function loadInquiryContext(
   const techs = await db
     .prepare(
       `SELECT t.name, ${STATUS_OF_T} AS status, t.reason,
-              (SELECT group_concat(a.alias, ' ') FROM tech_aliases a WHERE a.tech_id = t.id) AS aliases
+              (SELECT group_concat(a.alias, ' ') FROM tech_aliases a WHERE a.tech_id = t.id) AS aliases,
+              COALESCE(
+                (SELECT group_concat(c.name || ' > ' || s.name, '、' ORDER BY s.sort_order, s.name)
+                 FROM tech_subcategories ts
+                 JOIN subcategories s ON s.id = ts.subcategory_id
+                 JOIN categories c ON c.id = s.category_id
+                 WHERE ts.tech_id = t.id),
+                (SELECT c.name FROM categories c WHERE c.id = t.category_id)
+              ) AS category
        FROM techs t
        ORDER BY t.updated_at DESC, t.name ASC`,
     )
@@ -52,6 +61,7 @@ export async function loadInquiryContext(
       status: string;
       reason: string | null;
       aliases: string | null;
+      category: string | null;
     }>();
   const statusNames = await loadStatusNames(db);
   const statusName = (id: string) => statusNames.get(id) ?? id;
@@ -64,7 +74,7 @@ export async function loadInquiryContext(
   const chosenTechs = selectForQuestion(
     question,
     techs.results,
-    (tech) => `${tech.name}\n${tech.aliases ?? ""}\n${statusName(tech.status)}\n${tech.reason ?? ""}`,
+    (tech) => `${tech.name}\n${tech.aliases ?? ""}\n${tech.category ?? ""}\n${statusName(tech.status)}\n${tech.reason ?? ""}`,
     TECH_LIMIT,
   );
   let detailTruncated = false;
@@ -82,6 +92,7 @@ export async function loadInquiryContext(
     detailTruncated = detailTruncated || (reason?.clipped ?? false);
     return {
       name: tech.name,
+      category: tech.category,
       status: statusName(tech.status),
       reason: reason === null ? null : reason.text,
     };
