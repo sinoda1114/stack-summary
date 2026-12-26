@@ -176,6 +176,7 @@ CREATE TABLE techs (
   status_by        TEXT NOT NULL DEFAULT 'model' CHECK (status_by IN ('user','model')),
   reason           TEXT,
   reason_by        TEXT CHECK (reason_by IS NULL OR reason_by IN ('user','model')),
+  site_url         TEXT,
   classified_by    TEXT CHECK (classified_by IS NULL OR classified_by IN ('user','model')),
   prompt_version   TEXT,
   created_at       TEXT NOT NULL,
@@ -241,6 +242,7 @@ CREATE TABLE tech_relations (
 ```
 
 - 大分類は `migrations/0001_init.sql` で 9 個を入れ、`migrations/0003_category_system.sql` で 15 個と小分類 150 個にする（FR-21）。0003 は 0001 の 9 個の ID を残し、技術の行には触れない。
+- `migrations/0007_tech_site_url.sql` で、公式サイトの URL `techs.site_url` を足す。NULL はまだ分からない技術。
 - `migrations/0004_subcategory_review.sql` で、技術が残っていない「会社・団体・製品群」をなくし、「Git ホスティング」を「GitHub とその代替」に、「外部サービスとの連携」を「MCP・スキルの中継」に改名し、「AI 向けプログラミング言語」「形式検証」「アクセス解析」を足して、小分類を 152 個にする。会社や団体の名前も、何をするものかで置く。
 - `migrations/0006_taxonomy_review.sql` で、大分類 2 個と小分類 10 個を改名し、大分類と小分類を性質の近い順に並べ直す。「ログ」を「監視・ログ・エラー追跡」にまとめ、「VPS・クラウド基盤」を足し、「画面の書き方の記法」をフロントエンドへ移し、画面で消された「プログラミング言語」を戻す。小分類は 152 個のままである。
 - `memos.body` は表示用である。リンクを除いた文字列のハッシュ列は置かない（FR-04）。
@@ -482,7 +484,7 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 `POST /api/techs/:id/merge` の本文は `{ intoId, reasonChoice? }`。`intoId` が残す側、`:id` が統合元である。
 
 1. `:id` と `intoId` が同じなら 400（`self_merge`）。行は変えない。
-2. 両方の `reason` が空でないとき、`reasonChoice` が `into` または `source` でなければ 409（`reason_conflict`）。利用者に残す理由を選ばせる。選ばれた側の理由と `reason_by` を残す側に書く。片方だけが空でないときは、その理由と出所を残す側に残す。両方空なら理由は空のままにする。
+2. 両方の `reason` が空でないとき、`reasonChoice` が `into` または `source` でなければ 409（`reason_conflict`）。利用者に残す理由を選ばせる。選ばれた側の理由と `reason_by` を残す側に書く。片方だけが空でないときは、その理由と出所を残す側に残す。両方空なら理由は空のままにする。公式サイトは残す側を残し、空のときだけ統合元のものを移す。
 3. 状態は残す側を残す。
 4. 次を 1 つの `batch()` で、この順に行う。
    1. 残す側の `category_id` と `classified_by` を、残す側の行に明示して書く。小分類は残す側の行を残す。
@@ -502,8 +504,8 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 | `GET /api/overview?status=&tag=&q=` | 全体図。大分類 → 小分類 → 技術（`id` `name` `status` `memoCount`）。小分類の無い技術は `ungrouped`。未分類の技術があれば、`id` が `null` の「未分類」を最後に足す。`q` は技術名、別名、理由、関連メモの題と本文（半角の英字は大文字と小文字を区別しない）。技術は、利用者が並べた順（`tech_subcategories.sort_order`）を先に、残りを、採用中・試したい・様子見・未評価・見送り、メモの多い順、名前の順に並べる。大分類は絞る前の小分類数 `subcategoryCount` を返す。一致しない小分類は省く。小分類が 1 つだけで `ungrouped` が空の大分類は、小分類名を返してよいが、画面は出さない（FR-27）。関連メモは `memo_date` の降順、空なら `created_at` の降順 |
 | `GET /api/tags` | 技術に付いているタグの名前。種類が違っても同じ名前は 1 つにまとめる。全体図の絞り込みに使う |
 | `GET /api/techs` | 技術の一覧（`id` `name` `status`）。統合先の候補はここから取る |
-| `GET /api/techs/:id` | 技術の詳細（別名・タグ・関連メモを新しい順、最終更新日） |
-| `PATCH /api/techs/:id` | 状態・理由・大分類・小分類・タグの更新。変えた項目の出所を `user` にする。大分類または小分類を変えたら `classified_by = 'user'`。小分類は、別の大分類のものも選べる。選んだ小分類がどれも大分類に属さなければ、大分類を小分類に合わせる。大分類だけを送ったとき、そこに置き場所が無ければ小分類なしにする |
+| `GET /api/techs/:id` | 技術の詳細（公式サイト・別名・タグ・関連メモを新しい順、最終更新日） |
+| `PATCH /api/techs/:id` | 状態・理由・公式サイト（`siteUrl`）・大分類・小分類・タグの更新。変えた項目の出所を `user` にする（公式サイトは出所を持たない）。`siteUrl` は `http` か `https` の URL だけで、空なら消す。大分類または小分類を変えたら `classified_by = 'user'`。小分類は、別の大分類のものも選べる。選んだ小分類がどれも大分類に属さなければ、大分類を小分類に合わせる。大分類だけを送ったとき、そこに置き場所が無ければ小分類なしにする |
 | `GET /api/relations` | 技術の関係。`nodes` は `{ id, name, status, category }`（`category` は `{ id, name }`、未分類は `null`）、`edges` は `{ fromId, toId, kind }`。関係に出る技術だけ |
 | `POST /api/techs/:id/merge` | §6.10 |
 | `POST /api/techs/:id/aliases` / `DELETE /api/techs/:id/aliases/:key` | 別名の追加・削除。追加の出所は `user`。正式名の `name_key` と同じキーは削除できない |

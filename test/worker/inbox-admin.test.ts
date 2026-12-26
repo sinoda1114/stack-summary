@@ -92,6 +92,18 @@ describe("未整理と分類の管理", () => {
     expect(await techCount()).toBe(1);
   });
 
+  it("公式サイトは残す側を残し、空のときだけ統合元のものを移す", async () => {
+    const intoId = await insertTech("Hono", null, "unrated", null, null);
+    const siteUrl = async () =>
+      env.DB.prepare("SELECT site_url FROM techs WHERE id = ?").bind(intoId).first<string>("site_url");
+    for (const [name, url] of [["Honojs", "https://hono.dev/"], ["Honox", "https://example.com/"]] as const) {
+      const sourceId = await insertTech(name, null, "unrated", null, null);
+      await env.DB.prepare("UPDATE techs SET site_url = ? WHERE id = ?").bind(url, sourceId).run();
+      expect(await mergeTech(env.DB, { sourceId, intoId, now: NOW })).toEqual({ ok: true });
+      expect(await siteUrl()).toBe("https://hono.dev/");
+    }
+  });
+
   it("衝突する別名とメモとタグは残す側を残し、正式名は別名になる", async () => {
     const importId = await insertImport();
     const intoId = await insertTech("Hono", null, "adopted", null, null);

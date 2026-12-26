@@ -12,6 +12,8 @@ const undoSchema = z.object({
     status_by: z.enum(["user", "model"]),
     reason: z.string().nullable(),
     reason_by: z.enum(["user", "model"]).nullable(),
+    // この列が無かった版で消した技術も、開いたままの画面から戻せるようにする。
+    site_url: z.string().nullable().default(null),
     classified_by: z.enum(["user", "model"]).nullable(),
     prompt_version: z.string().nullable(),
     created_at: z.string(),
@@ -48,7 +50,7 @@ export async function removeTech(db: D1Database, id: string): Promise<RemovedTec
   // 別名や紐づけの行は、技術を消すと外部キーで一緒に消える。
   const [tech, aliases, memos, tags, subcategories, relations, mentions] = await db.batch([
     read(
-      `SELECT id, name, name_key, category_id, status, status_by, reason, reason_by,
+      `SELECT id, name, name_key, category_id, status, status_by, reason, reason_by, site_url,
               classified_by, prompt_version, created_at, updated_at
        FROM techs WHERE id = ?`,
     ),
@@ -92,10 +94,10 @@ export async function restoreTech(
   try {
     await db.batch([
       write(
-        `INSERT INTO techs (id, name, name_key, category_id, status, status_by, reason, reason_by,
+        `INSERT INTO techs (id, name, name_key, category_id, status, status_by, reason, reason_by, site_url,
                             classified_by, prompt_version, created_at, updated_at)
          SELECT tech ->> 'id', tech ->> 'name', tech ->> 'name_key', tech ->> 'category_id',
-                tech ->> 'status', tech ->> 'status_by', tech ->> 'reason', tech ->> 'reason_by',
+                tech ->> 'status', tech ->> 'status_by', tech ->> 'reason', tech ->> 'reason_by', tech ->> 'site_url',
                 tech ->> 'classified_by', tech ->> 'prompt_version', tech ->> 'created_at', tech ->> 'updated_at'
          FROM (SELECT ?1 -> '$.tech' AS tech)`,
       ),

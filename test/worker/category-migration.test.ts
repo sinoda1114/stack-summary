@@ -28,7 +28,8 @@ describe("15 個の大分類への移行", () => {
 
     await applyD1Migrations(db, migrations);
 
-    expect(await rows()).toEqual(before);
+    // 後の migration が足した列は見ない。
+    expect(await rows()).toMatchObject(before);
     const overview = await loadOverview(db, { status: null, tag: null, q: null });
     expect(overview.filter((category) => category.id !== null)).toHaveLength(15);
     const placed = overview.flatMap((category) =>
