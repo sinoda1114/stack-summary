@@ -35,21 +35,32 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** 本文から、名前から始まる行を探す。無ければ、名前を含む最初の行を返す。 */
+/**
+ * 本文から、名前から始まる行を探す。無ければ、名前を含む最初の行を返す。
+ * 「Go」と「go」のように普通の単語と重なる名前があるので、大文字と小文字まで同じ行を先に探す。
+ */
 function findMention(body: string, names: string[]): { text: string; leads: boolean } | null {
   const lines = body
     .split("\n")
-    .map((line) => line.replace(BULLET, "").trim())
-    .filter((line) => line.length > 0 && !/https?:\/\//.test(line));
-  const patterns = names.map((name) => new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(name)}(?![A-Za-z0-9])`));
-  const positions = lines.map((line) => Math.min(...patterns.map((pattern) => pattern.exec(line)?.index ?? Infinity)));
-  const leading = positions.indexOf(0);
-  const index = leading >= 0 ? leading : positions.findIndex((position) => position < Infinity);
-  const line = lines[index];
-  if (line === undefined) {
-    return null;
+    .map((line) => withoutUrls(line).replace(BULLET, "").trim())
+    .filter((line) => line.length > 0);
+  for (const flags of ["", "i"]) {
+    const patterns = names.map((name) => new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(name)}(?![A-Za-z0-9])`, flags));
+    const positions = lines.map((line) => Math.min(...patterns.map((pattern) => pattern.exec(line)?.index ?? Infinity)));
+    const leading = positions.indexOf(0);
+    const index = leading >= 0 ? leading : positions.findIndex((position) => position < Infinity);
+    const line = lines[index];
+    if (line !== undefined) {
+      // 名前だけの見出しなら、次の行が説明になる。
+      const isHeading = names.some((name) => name.toLowerCase() === line.toLowerCase());
+      const next = isHeading ? lines[index + 1] : undefined;
+      return { text: next === undefined ? line : `${line} ${next}`, leads: leading >= 0 };
+    }
   }
-  // 名前だけの見出しなら、次の行が説明になる。
-  const next = names.includes(line) ? lines[index + 1] : undefined;
-  return { text: next === undefined ? line : `${line} ${next}`, leads: leading >= 0 };
+  return null;
+}
+
+/** リンクは文字だけを残し、URL は消す。URL の中の名前には当てない。 */
+function withoutUrls(line: string): string {
+  return line.replace(/\[([^\]]*)\]\(https?:[^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "");
 }

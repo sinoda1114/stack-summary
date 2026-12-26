@@ -31,6 +31,15 @@ describe("技術の説明の選び方", () => {
     const heading = { ...RATTLE, body: "C++\n\n速い言語" };
     expect(describeTech(note({ name: "CPP", aliases: [{ label: "C++" }], memos: [heading] }))?.text).toBe("C++ 速い言語");
   });
+
+  it("大文字と小文字が違っても探し、同じ行の URL は消して説明を残す", () => {
+    const react = { ...RATTLE, body: "・react：部品で組む UI https://react.dev" };
+    expect(describeTech(note({ name: "React", memos: [react] }))?.text).toBe("react：部品で組む UI");
+    const linked = { ...RATTLE, body: "[React](https://react.dev)：部品で組む UI" };
+    expect(describeTech(note({ name: "React", memos: [linked] }))?.text).toBe("React：部品で組む UI");
+    const both = { ...RATTLE, body: "go to the docs\n・Go：速い言語" };
+    expect(describeTech(note({ name: "Go", memos: [both] }))?.text).toBe("Go：速い言語");
+  });
 });
 
 function note(fields: Partial<TechNote>): TechNote {
