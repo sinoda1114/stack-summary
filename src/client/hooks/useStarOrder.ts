@@ -27,7 +27,7 @@ export function useStarOrder() {
     flushSync(() => setBefore((current) => (current.size === 0 ? current : new Map())));
     if (focused?.isConnected === false) {
       // 「ほか n」の中へ下がって消えた。キーボードの位置を失わないようにする。
-      row?.querySelector<HTMLElement>(".shelf-more")?.focus({ preventScroll: true });
+      row?.querySelector<HTMLElement>(".shelf-fold")?.focus({ preventScroll: true });
     }
   }, []);
 
