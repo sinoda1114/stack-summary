@@ -74,6 +74,15 @@ export async function upsertSplitMemo(
   return { id: row.id, title: input.title, body: input.body, urls };
 }
 
+/** 取り込みが保存したメモを、保存した順に返す。 */
+export async function listImportMemos(db: D1Database, importId: string): Promise<SavedMemo[]> {
+  const listed = await db
+    .prepare("SELECT id, title, body FROM memos WHERE import_id = ? ORDER BY rowid")
+    .bind(importId)
+    .all<{ id: string; title: string; body: string }>();
+  return listed.results.map((row) => ({ ...row, urls: httpUrlSet(row.body) }));
+}
+
 async function replaceMemoUrls(
   db: D1Database,
   memoId: string,

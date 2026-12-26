@@ -521,11 +521,12 @@ describe("取り込み", () => {
   });
 
   it("メモの保存後に失敗した取り込みの再処理は、保存したメモから続け、分け直さない", async () => {
-    const importId = await queue("Hono がよい\nVite も見た\n今日は晴れ");
+    const importId = await queue("Hono がよい\nVite も見た\n今日は晴れ\nHono がよい");
     const split = JSON.stringify({
       memos: [
         { title: "一つ目", from: 1, to: 1, memoDate: null },
         { title: "二つ目", from: 2, to: 2, memoDate: null },
+        { title: "一つ目と同じ本文", from: 4, to: 4, memoDate: null },
       ],
       skippedCount: 1,
     });

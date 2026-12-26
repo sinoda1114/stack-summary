@@ -20,7 +20,7 @@ import {
 import {
   replaceModelAnnotations,
 } from "../db/model-annotations";
-import { upsertSplitMemo, type SavedMemo } from "../db/memos";
+import { listImportMemos, upsertSplitMemo, type SavedMemo } from "../db/memos";
 import { upsertTag } from "../db/tags";
 import {
   classifyTechRow,
@@ -83,20 +83,47 @@ export async function saveImportMemos(
   runner: ImportRunner,
   importId: string,
   memos: readonly SplitMemo[],
+  skippedCount: number,
 ): Promise<SavedMemo[]> {
   const saved: SavedMemo[] = [];
   for (const memo of memos) {
-    saved.push(
-      await upsertSplitMemo(runner.db, {
-        importId,
-        title: memo.title,
-        body: memo.body,
-        memoDate: memo.memoDate,
-        now: runner.now,
-      }),
-    );
+    const row = await upsertSplitMemo(runner.db, {
+      importId,
+      title: memo.title,
+      body: memo.body,
+      memoDate: memo.memoDate,
+      now: runner.now,
+    });
+    // 同じ本文のメモは 1 行にまとまる。件数を行の数に合わせる。
+    if (!saved.some((other) => other.id === row.id)) {
+      saved.push(row);
+    }
   }
+  await updateImport(runner.db, importId, {
+    status: "processing",
+    memoCount: saved.length,
+    skippedCount,
+    error: null,
+    now: runner.now,
+  });
   return saved;
+}
+
+export type SavedImport = { memos: SavedMemo[]; skippedCount: number };
+
+/**
+ * 前の処理が保存し終えたメモ。分け直すと、違う分け方のメモが二重に残るため、あるものを使う。
+ * 件数が合わないとき（保存の途中で止まった、ほかの取り込みと同じ URL だけのメモがある）は null。
+ */
+export async function loadSavedImport(
+  runner: ImportRunner,
+  importId: string,
+): Promise<SavedImport | null> {
+  const row = await requireImport(runner.db, importId);
+  const memos = await listImportMemos(runner.db, importId);
+  return memos.length > 0 && memos.length === row.memoCount
+    ? { memos, skippedCount: row.skippedCount }
+    : null;
 }
 
 export async function extractSavedMemo(

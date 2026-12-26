@@ -1,8 +1,22 @@
-import { Table, Text } from "@mantine/core";
+import { Button, Stack, Table, Text } from "@mantine/core";
+import { useState } from "react";
 import type { ImportItem } from "../api";
 import { ImportStatusMark } from "./StatusMark";
 
-export function ImportProgress(props: { rows: readonly ImportItem[] }) {
+export function ImportProgress(props: {
+  rows: readonly ImportItem[];
+  /** 閲覧だけの幅では null。 */
+  onRetry: ((id: string) => Promise<void>) | null;
+}) {
+  const { onRetry } = props;
+  const [retrying, setRetrying] = useState<string | null>(null);
+
+  async function retry(id: string, run: (id: string) => Promise<void>): Promise<void> {
+    setRetrying(id);
+    await run(id);
+    setRetrying(null);
+  }
+
   if (props.rows.length === 0) {
     return <Text>取り込み履歴はまだありません。</Text>;
   }
@@ -24,7 +38,16 @@ export function ImportProgress(props: { rows: readonly ImportItem[] }) {
             </Table.Td>
             <Table.Td>{row.memoCount}</Table.Td>
             <Table.Td>{row.skippedCount}</Table.Td>
-            <Table.Td>{row.error ?? ""}</Table.Td>
+            <Table.Td>
+              <Stack gap="xs" align="flex-start">
+                {row.error}
+                {row.status !== "failed" || onRetry === null ? null : (
+                  <Button size="xs" loading={retrying === row.id} disabled={retrying !== null} onClick={() => void retry(row.id, onRetry)}>
+                    もう一度処理する
+                  </Button>
+                )}
+              </Stack>
+            </Table.Td>
           </Table.Tr>
         ))}
       </Table.Tbody>
