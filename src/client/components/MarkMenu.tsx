@@ -1,13 +1,15 @@
 import { Menu } from "@mantine/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router";
 import { MAX_STARS } from "../../shared/stars";
+import { useTechNote } from "../hooks/useTechNote";
 import type { OverviewTech } from "../shelf";
 import { starStyle } from "../starColor";
 import { useStatuses } from "../statuses";
 import type { Mark } from "./MarkBar";
 import { OpenSiteIcon, siteLinkOf } from "./SiteLink";
 import { StatusIcon } from "./StatusIcon";
+import { detailPlace, TechDetailPane } from "./TechDetailPane";
 import { TechExcerpt } from "./TechExcerpt";
 
 const STARS = Array.from({ length: MAX_STARS + 1 }, (_, index) => index);
@@ -38,6 +40,9 @@ export function MarkMenu(props: {
   const { tech, at, onPanel, onMark, onPlace, onClose } = props;
   const { choices } = useStatuses();
   const site = siteLinkOf(tech.siteUrl);
+  const note = useTechNote(tech.id);
+  const dropdown = useRef<HTMLDivElement>(null);
+  const [detail, setDetail] = useState<CSSProperties | null>(null);
   const pressed = useRef(false);
   const [side] = useState(() => (at.y > window.innerHeight / 2 ? ("top-start" as const) : ("bottom-start" as const)));
   const [openedFrom] = useState(() => document.activeElement);
@@ -81,55 +86,69 @@ export function MarkMenu(props: {
           {/* メニューの名前は、この要素の名前から取られる。 */}
           <span className="mark-menu-point" role="img" aria-label={`${tech.name} の状態とスター`} style={{ left: at.x, top: at.y }} />
         </Menu.Target>
-        <Menu.Dropdown className="mark-menu" onContextMenu={(event) => event.preventDefault()}>
-          <Menu.Label>{tech.name}</Menu.Label>
-          {site === null ? null : (
-            <Menu.Item component="a" {...site.anchor} leftSection={<OpenSiteIcon />} title={site.host}>
-              公式サイト
+        <Menu.Dropdown ref={dropdown} className="mark-menu" onContextMenu={(event) => event.preventDefault()}>
+          <div className="mark-menu-main">
+            <Menu.Label>{tech.name}</Menu.Label>
+            {site === null ? null : (
+              <Menu.Item component="a" {...site.anchor} leftSection={<OpenSiteIcon />} title={site.host}>
+                公式サイト
+              </Menu.Item>
+            )}
+            <div className="mark-menu-stars" role="group" aria-label="スター">
+              {STARS.map((stars) => (
+                <Menu.Item
+                  key={stars}
+                  className="mark-menu-star"
+                  closeMenuOnClick={false}
+                  aria-label={stars === 0 ? "スターなし" : `スター ${stars}`}
+                  aria-current={stars === tech.stars}
+                  style={starStyle(stars)}
+                  onClick={() => onMark({ stars: stars === tech.stars ? 0 : stars })}
+                >
+                  {String(stars)}
+                </Menu.Item>
+              ))}
+            </div>
+            <Menu.Divider />
+            {choices.map(({ id: status, name }) => {
+              const removes = status === tech.status && status !== "unrated";
+              return (
+                <Menu.Item
+                  key={status}
+                  leftSection={<StatusIcon status={status} />}
+                  rightSection={removes ? <span className="mark-menu-remove">外す</span> : null}
+                  aria-current={status === tech.status}
+                  onClick={() => onMark({ status: removes ? "unrated" : status })}
+                >
+                  {name}
+                </Menu.Item>
+              );
+            })}
+            <Menu.Divider />
+            <div className="mark-menu-about">
+              <TechExcerpt note={note} />
+            </div>
+            <Menu.Item
+              closeMenuOnClick={false}
+              aria-expanded={detail !== null}
+              onClick={() => {
+                const menu = dropdown.current?.getBoundingClientRect();
+                setDetail(
+                  detail !== null || menu === undefined
+                    ? null
+                    : detailPlace(menu, { width: document.documentElement.clientWidth, height: window.innerHeight }),
+                );
+              }}
+            >
+              {detail === null ? "詳しく見る" : "詳細を閉じる"}
             </Menu.Item>
-          )}
-          <div className="mark-menu-stars" role="group" aria-label="スター">
-            {STARS.map((stars) => (
-              <Menu.Item
-                key={stars}
-                className="mark-menu-star"
-                closeMenuOnClick={false}
-                aria-label={stars === 0 ? "スターなし" : `スター ${stars}`}
-                aria-current={stars === tech.stars}
-                style={starStyle(stars)}
-                onClick={() => onMark({ stars: stars === tech.stars ? 0 : stars })}
-              >
-                {String(stars)}
-              </Menu.Item>
-            ))}
+            <Menu.Item onClick={onPlace}>小分類を移す・消す</Menu.Item>
+            <Menu.Divider />
+            <Menu.Item component={Link} to="/settings">
+              状態を編集
+            </Menu.Item>
           </div>
-          <Menu.Divider />
-          {choices.map(({ id: status, name }) => {
-            const removes = status === tech.status && status !== "unrated";
-            return (
-              <Menu.Item
-                key={status}
-                leftSection={<StatusIcon status={status} />}
-                rightSection={removes ? <span className="mark-menu-remove">外す</span> : null}
-                aria-current={status === tech.status}
-                onClick={() => onMark({ status: removes ? "unrated" : status })}
-              >
-                {name}
-              </Menu.Item>
-            );
-          })}
-          <Menu.Divider />
-          <div className="mark-menu-about">
-            <TechExcerpt techId={tech.id} />
-          </div>
-          <Menu.Item component={Link} to={`/techs/${tech.id}`}>
-            詳しく見る
-          </Menu.Item>
-          <Menu.Item onClick={onPlace}>小分類を移す・消す</Menu.Item>
-          <Menu.Divider />
-          <Menu.Item component={Link} to="/settings">
-            状態を編集
-          </Menu.Item>
+          {detail === null ? null : <TechDetailPane tech={tech} note={note} place={detail} />}
         </Menu.Dropdown>
       </Menu>
     </>

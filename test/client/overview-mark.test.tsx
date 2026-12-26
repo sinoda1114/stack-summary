@@ -112,11 +112,23 @@ describe("状態とスターの付け方", () => {
     expect(screen.queryByRole("link", { name: "詳しく見る" })).toBeNull();
   });
 
-  it("メニューの下で説明を読み、詳細へ移り、小分類を移す窓を開ける", async () => {
+  it("「詳しく見る」で、メニューを開いたまま詳細を見せ、別ページは新しいタブで開く。もう一度押すと閉じる", async () => {
+    await renderOverview();
+    fireEvent.contextMenu(tech("Hono"));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "詳しく見る" }));
+    const detail = screen.getByRole("group", { name: "Hono の詳細" });
+    expect(await within(detail).findByText("軽いから")).toBeTruthy();
+    const page = within(detail).getByRole("menuitem", { name: "別ページで開く" });
+    expect([page.getAttribute("href"), page.getAttribute("target")]).toEqual(["/techs/hono", "_blank"]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "詳細を閉じる" }));
+    expect(screen.queryByRole("group", { name: "Hono の詳細" })).toBeNull();
+    expect(screen.getByRole("menu")).toBeTruthy();
+  });
+
+  it("メニューの下で説明を読み、小分類を移す窓を開ける", async () => {
     await renderOverview();
     fireEvent.contextMenu(tech("Hono"));
     expect(await screen.findByText("軽いから")).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "詳しく見る" }).getAttribute("href")).toBe("/techs/hono");
     await userEvent.click(screen.getByRole("menuitem", { name: "小分類を移す・消す" }));
     const panel = await screen.findByRole("dialog", { name: "Hono の評価と移動" });
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());

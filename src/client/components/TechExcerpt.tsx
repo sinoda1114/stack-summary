@@ -1,25 +1,10 @@
 import { Text } from "@mantine/core";
-import { useEffect, useState } from "react";
-import { requestJson } from "../api";
 import { shorten } from "../format";
-import { describeTech, type TechNote } from "../techNote";
+import type { LoadedNote } from "../hooks/useTechNote";
+import { describeTech } from "../techNote";
 
-/** 技術の説明。選び方は describeTech。 */
-export function TechExcerpt({ techId }: { techId: string }) {
-  const [note, setNote] = useState<TechNote | "failed" | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    void requestJson<TechNote>(`/api/techs/${techId}`).then((result) => {
-      if (current) {
-        setNote(result.success ? result.data : "failed");
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [techId]);
-
+/** 技術の短い説明。選び方は describeTech。 */
+export function TechExcerpt({ note }: { note: LoadedNote }) {
   if (note === null) {
     return <Text className="meta">読み込み中</Text>;
   }

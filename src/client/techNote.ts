@@ -27,7 +27,7 @@ export function describeTech(note: TechNote): TechDescription | null {
     return { text: subject.body.length > 0 ? subject.body : subject.title, memo: subject };
   }
   for (const memo of note.memos) {
-    const text = descriptionIn(memo.body, [note.name, ...note.aliases.map((alias) => alias.label)]);
+    const text = descriptionIn(memo, note);
     if (text !== null) {
       return { text, memo };
     }
@@ -43,8 +43,9 @@ function escapeRegExp(text: string): string {
  * 本文から「AEL：仕様を書く言語」のように名前から始まる行を探す。名前だけの見出しなら、続く文をつなぐ。
  * 文の途中で名前に触れる行は、別の技術の紹介であることが多いので使わない。
  */
-function descriptionIn(body: string, names: string[]): string | null {
-  const lines = body
+export function descriptionIn(memo: { body: string }, tech: Pick<TechNote, "name" | "aliases">): string | null {
+  const names = [tech.name, ...tech.aliases.map((alias) => alias.label)];
+  const lines = memo.body
     .split("\n")
     .map((line) => withoutUrls(line).trim())
     .filter((line) => line.length > 0);

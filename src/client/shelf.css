@@ -431,8 +431,44 @@
   height: 1px;
 }
 
+/* 詳細を横へはみ出させるので、中を動かすのは内側の箱にする。 */
 .mark-menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.mark-menu-main {
+  min-height: 0;
   overflow-y: auto;
+}
+
+.tech-detail {
+  position: absolute;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-default);
+  background: var(--mantine-color-white);
+  box-shadow: var(--mantine-shadow-md);
+  font-size: 14px;
+}
+
+.tech-detail .meta,
+.tech-detail-text {
+  margin: 0;
+  padding: 6px 12px;
+}
+
+.tech-detail-text {
+  line-height: 1.7;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.tech-detail-memo small {
+  display: block;
+  color: var(--stack-dimmed);
+  font-size: 13px;
 }
 
 .mark-menu-stars {

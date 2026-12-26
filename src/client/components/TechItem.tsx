@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { TechStatus } from "../../shared/labels";
 import { MAX_STARS, nextStars } from "../../shared/stars";
 import { useLongPress } from "../hooks/useLongPress";
+import { useTechNote } from "../hooks/useTechNote";
 import type { OverviewTech } from "../shelf";
 import { starStyle } from "../starColor";
 import { useStatuses } from "../statuses";
@@ -187,9 +188,10 @@ function StarPicker(props: { tech: OverviewTech; onStars: (stars: number, byKeyb
 
 /** 説明と、詳細と公式サイトへのリンク。 */
 function TechAbout({ tech }: { tech: OverviewTech }) {
+  const note = useTechNote(tech.id);
   return (
     <>
-      <TechExcerpt techId={tech.id} />
+      <TechExcerpt note={note} />
       <div className="rate-links">
         <Link to={`/techs/${tech.id}`}>詳しく見る</Link>
         <SiteLink url={tech.siteUrl} />
