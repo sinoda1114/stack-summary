@@ -40,6 +40,8 @@ const undoSchema = z.object({
   ),
   /** 消したときに言及を足したメモ。もとからあった言及は含まない。 */
   mentions: z.array(z.object({ memo_id: z.string() })),
+  /** 消したときに控えた名前のキー。前から控えにあったキーは含まない。控えが無い版で消した内容は空にする。 */
+  skipped: z.array(z.object({ name_key: z.string() })).default([]),
 });
 
 /** 消した技術の行。画面は中身を見ずに持ち、「元に戻す」でそのまま送り返す。 */
@@ -54,7 +56,7 @@ export function parseRemovedTech(value: unknown): RemovedTech | null {
 export async function removeTech(db: D1Database, id: string, now: string): Promise<RemovedTech | null> {
   const read = (sql: string) => db.prepare(sql).bind(id);
   // 別名や紐づけの行は、技術を消すと外部キーで一緒に消える。
-  const [tech, aliases, memos, tags, subcategories, relations, mentions] = await db.batch([
+  const [tech, aliases, memos, tags, subcategories, relations, mentions, skipped] = await db.batch([
     read(
       `SELECT id, name, name_key, category_id, status, own_status, status_by, reason, reason_by, site_url,
               classified_by, stars, prompt_version, created_at, updated_at
@@ -80,7 +82,8 @@ export async function removeTech(db: D1Database, id: string, now: string): Promi
          SELECT name_key, name, ?2 FROM techs WHERE id = ?1
          UNION
          SELECT alias_key, alias, ?2 FROM tech_aliases WHERE tech_id = ?1
-         ON CONFLICT(name_key) DO NOTHING`,
+         ON CONFLICT(name_key) DO NOTHING
+         RETURNING name_key`,
       )
       .bind(id, now),
     read("DELETE FROM techs WHERE id = ?"),
@@ -97,6 +100,7 @@ export async function removeTech(db: D1Database, id: string, now: string): Promi
     subcategories: subcategories?.results,
     relations: relations?.results,
     mentions: mentions?.results,
+    skipped: skipped?.results,
   });
 }
 
@@ -151,11 +155,10 @@ export async function restoreTech(
          JOIN techs t ON t.id = old.value ->> 'to_tech_id'`,
       ),
       settleCategories(db, now),
-      // 戻した技術の名前と別名は、取り込みでもまた技術として扱う。
+      // この操作で控えた名前だけを外す。別の技術を消したときの控えは残す。
       write(
         `DELETE FROM skipped_tech_names
-         WHERE name_key = ?1 ->> '$.tech.name_key'
-            OR name_key IN (SELECT value ->> 'alias_key' FROM json_each(?1, '$.aliases'))`,
+         WHERE name_key IN (SELECT value ->> 'name_key' FROM json_each(?1, '$.skipped'))`,
       ),
       write(
         `DELETE FROM memo_mentions

@@ -104,6 +104,15 @@ describe("技術を消す", () => {
     expect((await snapshot()).skipped_tech_names?.map((row) => row.name_key)).toEqual(["ses"]);
   });
 
+  it("取り消しは、別の技術を消したときに控えた名前を残す", async () => {
+    await env.DB.prepare(
+      `INSERT INTO skipped_tech_names (name_key, name, created_at) VALUES ('ses', 'SES', '${NOW}')`,
+    ).run();
+    const { undo } = await call("DELETE", "/api/techs/ses");
+    expect((await call("POST", "/api/techs/restore", undo)).status).toBe(200);
+    expect((await snapshot()).skipped_tech_names?.map((row) => row.name_key)).toEqual(["ses"]);
+  });
+
   it("公式サイトの列が無かった版の取り消しデータでも戻せる", async () => {
     const { undo } = await call("DELETE", "/api/techs/ses");
     const { site_url: _, ...tech } = (undo as { tech: Record<string, unknown> }).tech;
