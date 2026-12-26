@@ -141,12 +141,57 @@ describe("取り込み画面", () => {
     expect(await screen.findByText("処理中です")).toBeTruthy();
   });
 
+  it("失敗した取り込みだけを、履歴からもう一度処理できる", async () => {
+    mockMatch(false);
+    let retried = false;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        expect(String(input)).toBe("/api/imports/import-1/reprocess");
+        retried = true;
+        return json({ success: true, data: importRow("queued"), error: null }, 202);
+      }
+      const rows = [importRow(retried ? "queued" : "failed"), { ...importRow("done"), id: "import-2" }];
+      return json({ success: true, data: rows, error: null });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "もう一度処理する" }));
+    expect(await screen.findByText("もう一度処理を始めました")).toBeTruthy();
+    expect(await screen.findByText("待ち")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "もう一度処理する" })).toBeNull();
+  });
+
+  it("もう一度処理できなければ理由を出し、ボタンは残す", async () => {
+    mockMatch(false);
+    vi.stubGlobal("fetch", async (_input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "POST"
+        ? json({ success: false, data: null, error: { code: "rate_limited", message: "回数の上限です" } }, 429)
+        : json({ success: true, data: [importRow("failed")], error: null }),
+    );
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "もう一度処理する" }));
+    expect(await screen.findByText("回数の上限です")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "もう一度処理する" })).toHaveProperty("disabled", false);
+  });
+
+  it("失敗した原文を貼り直したら、履歴からやり直せると知らせる", async () => {
+    mockMatch(false);
+    vi.stubGlobal("fetch", async (_input: RequestInfo | URL, init?: RequestInit) =>
+      json({ success: true, data: init?.method === "POST" ? importRow("failed") : [importRow("failed")], error: null }),
+    );
+    renderPage();
+    await userEvent.type(await screen.findByLabelText("貼り付け"), "Hono");
+    await userEvent.click(screen.getByRole("button", { name: "取り込む" }));
+    expect(await screen.findByText(/前に失敗した原文です.*「もう一度処理する」/)).toBeTruthy();
+  });
+
   it("767px 以下では貼り付け欄を出さない", async () => {
     mockMatch(true);
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
-        json({ success: true, data: [], error: null }),
+        json({ success: true, data: [importRow("failed")], error: null }),
       ),
     );
     render(
@@ -160,8 +205,18 @@ describe("取り込み画面", () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText("貼り付け")).toBeNull();
+    expect(await screen.findByText("失敗")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "もう一度処理する" })).toBeNull();
   });
 });
+
+function renderPage(): void {
+  render(
+    <MantineProvider>
+      <ImportPage />
+    </MantineProvider>,
+  );
+}
 
 function importRow(status: "queued" | "processing" | "done" | "failed") {
   return {
