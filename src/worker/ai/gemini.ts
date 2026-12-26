@@ -40,7 +40,8 @@ export function geminiGenerator(
 }
 
 export function geminiGeneratorFromApiKey(apiKey: string): StructuredGenerator {
-  const ai = new GoogleGenAI({ apiKey });
+  // 既定の v1 には、設定で使う gemini-flash-latest などの別名が無い。
+  const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
   return geminiGenerator((params) => ai.models.generateContent(params));
 }
 

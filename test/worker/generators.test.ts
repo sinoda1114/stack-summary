@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { claudeGenerator } from "../../src/worker/ai/claude";
-import { geminiGenerator, geminiJsonSchema } from "../../src/worker/ai/gemini";
+import { geminiGenerator, geminiGeneratorFromApiKey, geminiJsonSchema } from "../../src/worker/ai/gemini";
 import { generatorFor } from "../../src/worker/ai/generators";
 import { InvalidModelOutput } from "../../src/worker/ai/model-output";
 import { classifySchema } from "../../src/worker/ai/prompts/classify.v1";
@@ -176,6 +176,25 @@ describe("Claude 生成器", () => {
 });
 
 describe("Gemini 生成器", () => {
+  it("Gemini は、別名のモデルがある v1beta に送る", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      Response.json({ candidates: [{ content: { parts: [{ text: "{}" }] } }] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const generator = geminiGeneratorFromApiKey("test-key");
+      await generator.generate({
+        model: "gemini-flash-latest",
+        system: "指示",
+        contents: "本文",
+        responseJsonSchema: {},
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/v1beta/models/gemini-flash-latest:generateContent");
+  });
+
   it("構造化出力で呼び、テキストを返す", async () => {
     const calls: unknown[] = [];
     const generator = geminiGenerator(async (params) => {
