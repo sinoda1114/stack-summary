@@ -23,3 +23,11 @@ Claude Code / Codex / Cursor 共通の入口です。運用ルールの詳細は
 | 技術スタック | |
 | デプロイ先 / 本番 URL | |
 | タスク管理（Project 板） | |
+
+## ローカルのテストとビルド
+
+Claude Code、Grok、Codex、Threadbear は、このリポジトリのテストに
+`npm test`、ビルドに `npm run build` を使う。macOS ではこれらが
+Python 3 とユーザー単位のファイルロックを使い、ワークツリーをまたいで
+同時に1件だけ実行する。待機の表示が出たら同じコマンドの完了を待つ。
+Vitest は各設定で最大2ワーカー。ローカルの検証には `npm run deploy` を使わない。

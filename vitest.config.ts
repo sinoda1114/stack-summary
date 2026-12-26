@@ -34,6 +34,7 @@ export default defineConfig({
     }),
   ],
   test: {
+    maxWorkers: 2,
     setupFiles: ["./test/apply-migrations.ts"],
     include: ["test/worker/**/*.ts"],
   },
