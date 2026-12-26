@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
+import { loadOverview } from "../../src/worker/db/overview";
 import { registerTechRoutes } from "../../src/worker/routes/techs";
 
 const NOW = "2026-10-10T00:00:00.000Z";
@@ -26,6 +27,13 @@ describe("公式サイトの URL", () => {
     });
     expect((await patch({ status: "adopted" })).body.data).toMatchObject({ siteUrl: "https://hono.dev/" });
     expect((await patch({ siteUrl: "" })).body.data).toMatchObject({ siteUrl: null });
+  });
+
+  it("全体図にも出る", async () => {
+    const listed = async () => (await loadOverview(env.DB, { status: null, tag: null, q: null })).at(-1)?.ungrouped;
+    expect(await listed()).toMatchObject([{ id: "hono", siteUrl: null }]);
+    await patch({ siteUrl: "https://hono.dev/" });
+    expect(await listed()).toMatchObject([{ id: "hono", siteUrl: "https://hono.dev/" }]);
   });
 
   it.each(["javascript:alert(1)", "data:text/html,x", "hono.dev", 1])("リンクにできない %s は断り、今の URL を残す", async (siteUrl) => {

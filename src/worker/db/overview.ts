@@ -9,6 +9,7 @@ export type OverviewTech = {
   /** 評価の強さ。0 は付けていない。 */
   stars: number;
   memoCount: number;
+  siteUrl: string | null;
 };
 
 export type OverviewSubcategory = {
@@ -48,7 +49,7 @@ export async function loadOverview(
     .all<{ id: string; category_id: string; name: string }>();
   const techs = await db
     .prepare(
-      `SELECT t.id, t.name, ${STATUS_OF_T} AS status, t.stars, t.category_id, ts.subcategory_id,
+      `SELECT t.id, t.name, ${STATUS_OF_T} AS status, t.stars, t.site_url, t.category_id, ts.subcategory_id,
               (SELECT COUNT(*) FROM memo_techs mt WHERE mt.tech_id = t.id) AS memo_count
        FROM techs t
        LEFT JOIN tech_subcategories ts ON ts.tech_id = t.id
@@ -93,6 +94,7 @@ export async function loadOverview(
       name: string;
       status: TechStatus;
       stars: number;
+      site_url: string | null;
       category_id: string | null;
       subcategory_id: string | null;
       memo_count: number;
@@ -108,6 +110,7 @@ export async function loadOverview(
       status: tech.status,
       stars: tech.stars,
       memoCount: tech.memo_count,
+      siteUrl: tech.site_url,
     };
     if (tech.category_id === null) {
       unclassified.set(tech.id, item);

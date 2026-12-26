@@ -7,6 +7,7 @@ export type OverviewTech = {
   /** 評価の強さ。0 は付けていない。 */
   stars: number;
   memoCount: number;
+  siteUrl: string | null;
 };
 
 export type OverviewSubcategory = { id: string; name: string; techs: OverviewTech[] };

@@ -74,6 +74,21 @@ describe("状態とスターの付け方", () => {
     await waitFor(() => expect(saved.map((call) => call.body)).toEqual([{ status: "unrated" }]));
   });
 
+  it("技術のそばとメニューから、公式サイトを別のタブで開ける。URL が無い技術には出さない", async () => {
+    await renderOverview();
+    const link = screen.getByRole("link", { name: "Hono の公式サイト" });
+    expect([link.getAttribute("href"), link.getAttribute("target")]).toEqual(["https://www.hono.dev/", "_blank"]);
+    expect(screen.queryByRole("link", { name: "Astro の公式サイト" })).toBeNull();
+
+    fireEvent.contextMenu(tech("Hono"));
+    expect((await screen.findByRole("menuitem", { name: /^公式サイト/ })).getAttribute("href")).toBe("https://www.hono.dev/");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    fireEvent.contextMenu(tech("Astro 採用中"));
+    await screen.findByRole("menuitem", { name: "スター 1" });
+    expect(screen.queryByRole("menuitem", { name: /^公式サイト/ })).toBeNull();
+  });
+
   it("状態を付けた直後は、元に戻せる", async () => {
     await renderOverview();
     fireEvent.contextMenu(tech("Astro 採用中"));
@@ -194,7 +209,7 @@ describe("状態とスターの付け方", () => {
 });
 
 function overview() {
-  const item = (id: string, name: string, status: TechStatus) => ({ id, name, status, stars: 0, memoCount: 0 });
+  const item = (id: string, name: string, status: TechStatus) => ({ id, name, status, stars: 0, memoCount: 0, siteUrl: id === "hono" ? "https://www.hono.dev/" : null });
   return [
     {
       id: "web",

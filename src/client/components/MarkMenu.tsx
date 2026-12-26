@@ -6,6 +6,7 @@ import type { OverviewTech } from "../shelf";
 import { starStyle } from "../starColor";
 import { useStatuses } from "../statuses";
 import type { Mark } from "./MarkBar";
+import { OpenSiteIcon, siteLinkOf } from "./SiteLink";
 import { StatusIcon } from "./StatusIcon";
 
 const STARS = Array.from({ length: MAX_STARS + 1 }, (_, index) => index);
@@ -33,6 +34,7 @@ export function MarkMenu(props: {
 }) {
   const { tech, at, onPanel, onMark, onClose } = props;
   const { choices } = useStatuses();
+  const site = siteLinkOf(tech.siteUrl);
   const pressed = useRef(false);
   const [openedFrom] = useState(() => document.activeElement);
   useEffect(() => {
@@ -77,6 +79,11 @@ export function MarkMenu(props: {
         </Menu.Target>
         <Menu.Dropdown className="mark-menu" onContextMenu={(event) => event.preventDefault()}>
           <Menu.Label>{tech.name}</Menu.Label>
+          {site === null ? null : (
+            <Menu.Item component="a" {...site.anchor} leftSection={<OpenSiteIcon />} title={site.host}>
+              公式サイト
+            </Menu.Item>
+          )}
           <div className="mark-menu-stars" role="group" aria-label="スター">
             {STARS.map((stars) => (
               <Menu.Item
