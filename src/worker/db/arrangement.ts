@@ -1,37 +1,51 @@
 import { z } from "zod";
 import { isUnique, markUserClassified, mergeStatements, settleCategories } from "./subcategory-admin";
 
+const subcategorySchema = z.object({
+  id: z.string(),
+  category_id: z.string(),
+  name: z.string(),
+  sort_order: z.number(),
+  created_by: z.enum(["ai", "user"]),
+  reviewed: z.number(),
+  created_at: z.string(),
+});
+
+const techSchema = z.object({
+  id: z.string(),
+  category_id: z.string().nullable(),
+  classified_by: z.enum(["user", "model"]).nullable(),
+  /** 置いてある小分類と、その大分類の id を並べた JSON。 */
+  places: z.string(),
+});
+
 const linkSchema = z.object({
   tech_id: z.string(),
   subcategory_id: z.string(),
   sort_order: z.number().nullable(),
 });
 
+type Link = z.infer<typeof linkSchema>;
+
 const undoSchema = z.object({
-  subcategories: z.array(
-    z.object({
-      id: z.string(),
-      category_id: z.string(),
-      name: z.string(),
-      sort_order: z.number(),
-      created_by: z.enum(["ai", "user"]),
-      reviewed: z.number(),
-      created_at: z.string(),
-    }),
-  ),
-  techs: z.array(
-    z.object({
-      id: z.string(),
-      category_id: z.string().nullable(),
-      classified_by: z.enum(["user", "model"]).nullable(),
-    }),
-  ),
-  links: z.array(linkSchema),
-  /** 順番だけが変わった行。戻すときも順番だけを書き、その間に保存された分類には触れない。 */
+  /** 消した小分類。 */
+  removed: z.array(subcategorySchema),
+  /** 大分類か順番が変わった小分類。 */
+  moved: z.array(z.object({ before: subcategorySchema, after: subcategorySchema })),
+  /** 分類が変わった技術。 */
+  techs: z.array(z.object({ before: techSchema, after: techSchema })),
+  /** 外した置き場所。 */
+  unplaced: z.array(linkSchema),
+  /** 足した置き場所。 */
+  placed: z.array(linkSchema),
+  /** 順番だけが変わった置き場所。 */
   order: z.array(linkSchema),
 });
 
-/** 操作の前の行。画面は中身を見ずに持ち、「元に戻す」でそのまま送り返す。 */
+/**
+ * 操作で変わった所だけの、前の値。after は操作の直後の値で、そこから変わっていれば後の保存なので戻さない。
+ * 画面は中身を見ずに持ち、「元に戻す」でそのまま送り返す。
+ */
 export type ArrangementUndo = z.infer<typeof undoSchema>;
 
 export type ArrangementResult =
@@ -109,6 +123,7 @@ export async function placeTech(
       reorderedId: input.toId,
     },
     statements,
+    input.now,
   );
 }
 
@@ -124,15 +139,20 @@ export async function unplaceTech(
   if (placed === null) {
     return { ok: false, code: "not_found" };
   }
-  return apply(db, { categoryIds: [], subcategoryIds: [], techIds: [input.techId], reorderedId: null }, [
-    db
-      .prepare("UPDATE techs SET classified_by = 'user', updated_at = ? WHERE id = ?")
-      .bind(input.now, input.techId),
-    db
-      .prepare("DELETE FROM tech_subcategories WHERE tech_id = ? AND subcategory_id = ?")
-      .bind(input.techId, input.subcategoryId),
-    settleCategories(db, input.now),
-  ]);
+  return apply(
+    db,
+    { categoryIds: [], subcategoryIds: [], techIds: [input.techId], reorderedId: null },
+    [
+      db
+        .prepare("UPDATE techs SET classified_by = 'user', updated_at = ? WHERE id = ?")
+        .bind(input.now, input.techId),
+      db
+        .prepare("DELETE FROM tech_subcategories WHERE tech_id = ? AND subcategory_id = ?")
+        .bind(input.techId, input.subcategoryId),
+      settleCategories(db, input.now),
+    ],
+    input.now,
+  );
 }
 
 /** 小分類を大分類 categoryId に置き、その大分類の小分類を order の順に並べる。 */
@@ -176,6 +196,7 @@ export async function placeSubcategory(
     db,
     { categoryIds: [input.categoryId], subcategoryIds: moving ? [input.id] : [], techIds: [], reorderedId: null },
     statements,
+    input.now,
   );
 }
 
@@ -207,55 +228,89 @@ export async function removeSubcategory(
     db,
     { categoryIds: [], subcategoryIds: [input.id], techIds: [], reorderedId: null },
     statements,
+    input.now,
   );
 }
 
-/** 操作の前の行に戻す。その後に消えた技術は飛ばし、後から入った技術は、その小分類に残す。 */
+/**
+ * 操作で変わった所だけを前に戻す。その後に別の画面や取り込みが変えた所と、消えた技術や小分類は飛ばす。
+ * 後から入った技術は、その小分類に残す。
+ */
 export async function restoreArrangement(
   db: D1Database,
   undo: ArrangementUndo,
   now: string,
 ): Promise<{ ok: true } | { ok: false; code: "name_taken" }> {
-  const techs = JSON.stringify(undo.techs);
-  const subcategories = JSON.stringify(undo.subcategories);
   const statements = [
+    // 置き場所の大分類を操作の直後と比べるので、小分類を戻す前に行う。
+    db
+      .prepare(
+        // 後から置き場所を変えた技術は、利用者の分類のままにして、次の取り込みに変えさせない。
+        `UPDATE techs
+         SET category_id = old.value ->> '$.before.category_id',
+             classified_by = iif(
+               ${PLACES} = old.value ->> '$.after.places',
+               old.value ->> '$.before.classified_by',
+               classified_by
+             ),
+             updated_at = ?2
+         FROM json_each(?1) AS old
+         WHERE techs.id = old.value ->> '$.before.id'
+           AND techs.category_id IS old.value ->> '$.after.category_id'
+           AND techs.classified_by IS old.value ->> '$.after.classified_by'`,
+      )
+      .bind(JSON.stringify(undo.techs), now),
     db
       .prepare(
         `INSERT INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at)
          SELECT value ->> 'id', value ->> 'category_id', value ->> 'name', value ->> 'sort_order',
                 value ->> 'created_by', value ->> 'reviewed', value ->> 'created_at'
          FROM json_each(?) WHERE true
-         ON CONFLICT(id) DO UPDATE SET
-           category_id = excluded.category_id, name = excluded.name, sort_order = excluded.sort_order`,
+         ON CONFLICT(id) DO NOTHING`,
       )
-      .bind(subcategories),
+      .bind(JSON.stringify(undo.removed)),
     db
       .prepare(
-        `UPDATE techs
-         SET category_id = old.value ->> 'category_id',
-             classified_by = old.value ->> 'classified_by',
-             updated_at = ?2
+        // 大分類を移した小分類は、まだそこにあれば戻す。順番だけの小分類は、どれも並べ直されていなければ戻す。
+        `UPDATE subcategories
+         SET category_id = old.value ->> '$.before.category_id',
+             sort_order = old.value ->> '$.before.sort_order'
          FROM json_each(?1) AS old
-         WHERE techs.id = old.value ->> 'id'
-           AND (techs.category_id IS NOT old.value ->> 'category_id'
-                OR techs.classified_by IS NOT old.value ->> 'classified_by')`,
+         WHERE subcategories.id = old.value ->> '$.before.id'
+           AND subcategories.category_id = old.value ->> '$.after.category_id'
+           AND (
+             old.value ->> '$.before.category_id' <> old.value ->> '$.after.category_id'
+             OR NOT EXISTS (
+               SELECT 1 FROM json_each(?1) AS saved
+               JOIN subcategories s ON s.id = saved.value ->> '$.after.id'
+               WHERE s.category_id = saved.value ->> '$.after.category_id'
+                 AND s.sort_order <> saved.value ->> '$.after.sort_order'
+             )
+           )`,
       )
-      .bind(techs, now),
+      .bind(JSON.stringify(undo.moved)),
+    db
+      .prepare(
+        // 後から大分類だけを選び直した技術には足さない。足すと、選び直した大分類が置き場所に合わせて変わる。
+        // 置き場所の有無で見分けるので、足した置き場所を外す前に行う。
+        `INSERT OR IGNORE INTO tech_subcategories (tech_id, subcategory_id, sort_order)
+         SELECT t.id, s.id, old.value ->> 'sort_order'
+         FROM json_each(?1) AS old
+         JOIN techs t ON t.id = old.value ->> 'tech_id'
+         JOIN subcategories s ON s.id = old.value ->> 'subcategory_id'
+         JOIN json_each(?2) AS tech ON t.id = tech.value ->> '$.before.id'
+         WHERE t.category_id IS tech.value ->> '$.before.category_id'
+           OR EXISTS (SELECT 1 FROM tech_subcategories ts WHERE ts.tech_id = t.id)`,
+      )
+      .bind(JSON.stringify(undo.unplaced), JSON.stringify(undo.techs)),
     db
       .prepare(
         `DELETE FROM tech_subcategories
-         WHERE tech_id IN (SELECT value ->> 'id' FROM json_each(?))`,
+         WHERE (tech_id, subcategory_id) IN (
+           SELECT value ->> 'tech_id', value ->> 'subcategory_id' FROM json_each(?)
+         )`,
       )
-      .bind(techs),
-    db
-      .prepare(
-        `INSERT INTO tech_subcategories (tech_id, subcategory_id, sort_order)
-         SELECT t.id, s.id, old.value ->> 'sort_order'
-         FROM json_each(?) AS old
-         JOIN techs t ON t.id = old.value ->> 'tech_id'
-         JOIN subcategories s ON s.id = old.value ->> 'subcategory_id'`,
-      )
-      .bind(JSON.stringify(undo.links)),
+      .bind(JSON.stringify(undo.placed)),
     db
       .prepare(
         `UPDATE tech_subcategories
@@ -279,34 +334,37 @@ type Affected = {
   reorderedId: string | null;
 };
 
-/** 変える前の行の読み取りと書き込みを、1 つのトランザクションで行う。 */
+/** 前の行の読み取り、書き込み、後の行の読み取りを、1 つのトランザクションで行う。 */
 async function apply(
   db: D1Database,
   affected: Affected,
   statements: D1PreparedStatement[],
+  now: string,
 ): Promise<ArrangementResult> {
-  const results = await batch(db, [...affectedRows(db, affected), ...statements]);
+  const reads = affectedRows(db, affected, now);
+  const results = await batch(db, [...reads, ...statements, ...reads]);
   if (results === null) {
     return { ok: false, code: "name_taken" };
   }
-  const [subcategories, techs, links, order] = results;
-  return {
-    ok: true,
-    undo: undoSchema.parse({
-      subcategories: subcategories?.results,
-      techs: techs?.results,
-      links: links?.results,
-      order: order?.results,
-    }),
-  };
+  const before = parseRows(results.slice(0, reads.length));
+  const after = parseRows(results.slice(-reads.length));
+  return { ok: true, undo: changes(before, after) };
 }
 
-function affectedRows(db: D1Database, affected: Affected): D1PreparedStatement[] {
+const PLACES = `(SELECT json_group_array(place) FROM (
+  SELECT json_array(s.id, s.category_id) AS place
+  FROM tech_subcategories ts JOIN subcategories s ON s.id = ts.subcategory_id
+  WHERE ts.tech_id = techs.id ORDER BY s.id
+))`;
+
+function affectedRows(db: D1Database, affected: Affected, now: string): D1PreparedStatement[] {
   const subcategoryIds = JSON.stringify(affected.subcategoryIds);
   const techIds = JSON.stringify(affected.techIds);
+  // 操作は、分類を変えた技術の updated_at を now にする。消した小分類の中にあった技術も、後の行を読める。
   const techs = `SELECT value FROM json_each(?1)
     UNION SELECT tech_id FROM tech_subcategories
-    WHERE subcategory_id IN (SELECT value FROM json_each(?2))`;
+    WHERE subcategory_id IN (SELECT value FROM json_each(?2))
+    UNION SELECT id FROM techs WHERE updated_at = ?3`;
   return [
     db
       .prepare(
@@ -316,15 +374,51 @@ function affectedRows(db: D1Database, affected: Affected): D1PreparedStatement[]
       )
       .bind(JSON.stringify(affected.categoryIds), subcategoryIds),
     db
-      .prepare(`SELECT id, category_id, classified_by FROM techs WHERE id IN (${techs})`)
-      .bind(techIds, subcategoryIds),
+      .prepare(`SELECT id, category_id, classified_by, ${PLACES} AS places FROM techs WHERE id IN (${techs})`)
+      .bind(techIds, subcategoryIds, now),
     db
-      .prepare(`SELECT tech_id, subcategory_id, sort_order FROM tech_subcategories WHERE tech_id IN (${techs})`)
-      .bind(techIds, subcategoryIds),
-    db
-      .prepare("SELECT tech_id, subcategory_id, sort_order FROM tech_subcategories WHERE subcategory_id = ?")
-      .bind(affected.reorderedId),
+      .prepare(
+        `SELECT tech_id, subcategory_id, sort_order FROM tech_subcategories
+         WHERE tech_id IN (${techs}) OR subcategory_id = ?4`,
+      )
+      .bind(techIds, subcategoryIds, now, affected.reorderedId),
   ];
+}
+
+const rowsSchema = z.tuple([z.array(subcategorySchema), z.array(techSchema), z.array(linkSchema)]);
+
+type Rows = z.infer<typeof rowsSchema>;
+
+function parseRows(results: D1Result[]): Rows {
+  return rowsSchema.parse(results.map((result) => result.results));
+}
+
+function changes(before: Rows, after: Rows): ArrangementUndo {
+  const [subcategories, techs, links] = before;
+  const [subcategoriesAfter, techsAfter, linksAfter] = after;
+  const find = (rows: readonly Link[], link: Link) =>
+    rows.find((row) => row.tech_id === link.tech_id && row.subcategory_id === link.subcategory_id);
+  return {
+    removed: subcategories.filter(({ id }) => !subcategoriesAfter.some((row) => row.id === id)),
+    moved: changedPairs(subcategories, subcategoriesAfter),
+    techs: changedPairs(techs, techsAfter),
+    unplaced: links.filter((link) => find(linksAfter, link) === undefined),
+    // 前の行に無い技術は、settleCategories が大分類を直しただけなので、置き場所を外さない。
+    placed: linksAfter.filter(
+      (link) => find(links, link) === undefined && techs.some(({ id }) => id === link.tech_id),
+    ),
+    order: links.filter((link) => {
+      const next = find(linksAfter, link);
+      return next !== undefined && next.sort_order !== link.sort_order;
+    }),
+  };
+}
+
+function changedPairs<T extends { id: string }>(before: readonly T[], after: readonly T[]): { before: T; after: T }[] {
+  return before.flatMap((row) => {
+    const next = after.find(({ id }) => id === row.id);
+    return next === undefined || JSON.stringify(next) === JSON.stringify(row) ? [] : [{ before: row, after: next }];
+  });
 }
 
 /** 同じ大分類に同じ名前の小分類ができるときは null。何も書き込まれない。 */
