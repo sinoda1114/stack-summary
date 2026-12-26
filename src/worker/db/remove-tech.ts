@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TECH_STATUSES } from "../../shared/labels";
+import { MAX_STARS } from "../../shared/stars";
 import { isUnique, settleCategories } from "./subcategory-admin";
 
 const undoSchema = z.object({
@@ -15,6 +16,8 @@ const undoSchema = z.object({
     // この列が無かった版で消した技術も、開いたままの画面から戻せるようにする。
     site_url: z.string().nullable().default(null),
     classified_by: z.enum(["user", "model"]).nullable(),
+    // スターが無い版で消した内容も、戻せるようにする。
+    stars: z.number().int().min(0).max(MAX_STARS).default(0),
     prompt_version: z.string().nullable(),
     created_at: z.string(),
     updated_at: z.string(),
@@ -51,7 +54,7 @@ export async function removeTech(db: D1Database, id: string): Promise<RemovedTec
   const [tech, aliases, memos, tags, subcategories, relations, mentions] = await db.batch([
     read(
       `SELECT id, name, name_key, category_id, status, status_by, reason, reason_by, site_url,
-              classified_by, prompt_version, created_at, updated_at
+              classified_by, stars, prompt_version, created_at, updated_at
        FROM techs WHERE id = ?`,
     ),
     read("SELECT alias_key, alias, source FROM tech_aliases WHERE tech_id = ?"),
@@ -95,10 +98,10 @@ export async function restoreTech(
     await db.batch([
       write(
         `INSERT INTO techs (id, name, name_key, category_id, status, status_by, reason, reason_by, site_url,
-                            classified_by, prompt_version, created_at, updated_at)
+                            classified_by, stars, prompt_version, created_at, updated_at)
          SELECT tech ->> 'id', tech ->> 'name', tech ->> 'name_key', tech ->> 'category_id',
                 tech ->> 'status', tech ->> 'status_by', tech ->> 'reason', tech ->> 'reason_by', tech ->> 'site_url',
-                tech ->> 'classified_by', tech ->> 'prompt_version', tech ->> 'created_at', tech ->> 'updated_at'
+                tech ->> 'classified_by', tech ->> 'stars', tech ->> 'prompt_version', tech ->> 'created_at', tech ->> 'updated_at'
          FROM (SELECT ?1 -> '$.tech' AS tech)`,
       ),
       write(

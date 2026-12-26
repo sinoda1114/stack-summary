@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 import type { TechStatus } from "../../shared/labels";
 import { parseSiteUrl } from "../../shared/site-url";
+import { isStars } from "../../shared/stars";
 import { addUserAlias, deleteUserAlias } from "../db/aliases";
 import { mergeTech } from "../db/merge-tech";
 import { parseRemovedTech, removeTech, restoreTech } from "../db/remove-tech";
@@ -9,6 +10,7 @@ import { fail, ok, readRecord } from "../http";
 
 type TechPatch = {
   status?: TechStatus;
+  stars?: number;
   reason?: string | null;
   siteUrl?: string | null;
   categoryId?: string | null;
@@ -174,6 +176,12 @@ async function readPatch(
       return { ok: false, message: "状態の指定が不正です" };
     }
     patch.status = body.status;
+  }
+  if ("stars" in body && body.stars !== undefined) {
+    if (!isStars(body.stars)) {
+      return { ok: false, message: "スターは 0 から 5 で指定してください" };
+    }
+    patch.stars = body.stars;
   }
   if ("reason" in body && body.reason !== undefined) {
     if (body.reason !== null && typeof body.reason !== "string") {

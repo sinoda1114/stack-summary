@@ -1,7 +1,7 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 
 export type ShelfDrop =
-  | { kind: "tech"; techId: string; fromId: string | null; toId: string; afterId: string | null }
+  | { kind: "tech"; techId: string; fromId: string | null; toId: string }
   | { kind: "subcategory"; id: string; categoryId: string; afterId: string | null };
 
 type Held = { kind: "tech" | "subcategory"; id: string; fromId: string | null; label: string; element: HTMLElement };
@@ -51,7 +51,7 @@ function heldBy(target: Element): Held | null {
       kind: "tech",
       id: tech.dataset.tech ?? "",
       fromId: row.dataset.row || null,
-      label: tech.textContent ?? "",
+      label: tech.firstElementChild?.textContent ?? "",
       element: tech,
     };
   }
@@ -151,6 +151,10 @@ function follow(
     "keydown",
     (event) => {
       if (event.key === "Escape") {
+        if (ghost !== null) {
+          // やめた後にボタンを放しても、技術を押したことにしない。
+          window.addEventListener("pointerup", ignoreNextClick, { once: true });
+        }
         end(null);
       }
     },
@@ -168,15 +172,12 @@ function locate(shelves: HTMLElement, held: Held, x: number, y: number): ShelfDr
   const row = under.closest<HTMLElement>("[data-row]");
   if (held.kind === "tech") {
     const toId = row?.dataset.row;
-    if (row === null || !toId) {
+    // 行の中の並びはスターで決まるので、動かせるのは別の行だけにする。
+    if (row === null || !toId || toId === held.fromId) {
       return null;
     }
-    // 同じ技術が 2 つの小分類にあることがある。行の中の自分は、どちらも数えない。
-    const techs = [...row.querySelectorAll<HTMLElement>("[data-tech]")].filter((item) => item.dataset.tech !== held.id);
-    const after = lastBefore(techs, (box) => y > box.bottom || (y >= box.top && x > box.left + box.width / 2));
-    mark(after, techs[0]);
     row.setAttribute("data-drop", "over");
-    return { kind: "tech", techId: held.id, fromId: held.fromId, toId, afterId: after?.dataset.tech ?? null };
+    return { kind: "tech", techId: held.id, fromId: held.fromId, toId };
   }
   const shelf = under.closest<HTMLElement>("[data-category]");
   const categoryId = shelf?.dataset.category;

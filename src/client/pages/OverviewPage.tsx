@@ -8,13 +8,15 @@ import { MemoResults } from "../components/MemoResults";
 import { SEARCH_FIELD_ID, SEARCH_SHORTCUT } from "../components/SearchShortcut";
 import { EditNoticeBar } from "../components/EditNoticeBar";
 import { Shelf } from "../components/Shelf";
+import { StatusIcon } from "../components/StatusIcon";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useKeptView } from "../hooks/useKeptView";
 import { useMemoSearch, type MemoSearch } from "../hooks/useMemoSearch";
 import { useShelfDrag } from "../hooks/useShelfDrag";
 import { useShelfEditor } from "../hooks/useShelfEditor";
+import { useStarOrder } from "../hooks/useStarOrder";
 import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
-import { emptyKey, shelfRows, techsById, type OverviewCategory, type OverviewTech } from "../shelf";
+import { emptyKey, shelfRows, techsById, withTechChanged, type OverviewCategory } from "../shelf";
 
 export function OverviewPage() {
   const mobile = useIsMobile();
@@ -32,6 +34,7 @@ export function OverviewPage() {
   const [attempt, setAttempt] = useState(0);
   const editor = useShelfEditor(categories, setCategories, () => setAttempt((count) => count + 1));
   const { settled, editCount } = editor;
+  const starOrder = useStarOrder();
   const startDrag = useShelfDrag(editor.drop);
   const statusFilter = useRef<HTMLDivElement>(null);
   const memoHeading = useRef<HTMLHeadingElement>(null);
@@ -116,26 +119,20 @@ export function OverviewPage() {
       // 絞り込みから外れた技術のボタンは消える。キーボードの位置を失わないよう、絞り込みへ移す。
       statusFilter.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
     }
-    const rate = (techs: OverviewTech[]): OverviewTech[] =>
-      techs.map((tech) => (tech.id === id ? { ...tech, status: next } : tech));
-    setCategories(
-      (current) =>
-        current?.map((category) => ({
-          ...category,
-          subcategories: category.subcategories.map((item) => ({ ...item, techs: rate(item.techs) })),
-          ungrouped: rate(category.ungrouped),
-        })) ?? null,
-    );
+    setCategories((current) => (current === null ? null : withTechChanged(current, id, { status: next })));
   }
 
   const filtering = status !== null || tag !== null || searched.length > 0;
   const counts = countByStatus(categories ?? []);
   const unclassified = categories?.find((category) => category.id === null)?.ungrouped.length ?? 0;
-  // 絞り込み中は一部の技術しか見えず、並び順を決められない。
+  // 絞り込み中は一部の技術しか見えず、小分類の並びを決められない。
   const arrangeable = !mobile && !filtering && !partial;
   const shelves = (categories ?? [])
     .filter((category) => category.id !== null || filtering)
-    .map((category) => ({ category, rows: shelfRows(category, status, arrangeable && openRows.includes(emptyKey(category.id))) }))
+    .map((category) => {
+      const showsEmpty = arrangeable && openRows.includes(emptyKey(category.id));
+      return { category, rows: shelfRows(category, status, showsEmpty, starOrder.starsForOrder) };
+    })
     .filter((shelf) => shelf.rows.length > 0);
 
   return (
@@ -192,6 +189,7 @@ export function OverviewPage() {
             aria-pressed={status === item}
             onClick={() => update({ status: item })}
           >
+            <StatusIcon status={item} />
             {TECH_STATUS_LABELS[item]} {counts[item]}
           </button>
         ))}
@@ -228,6 +226,7 @@ export function OverviewPage() {
             openRows={openRows}
             onToggleRow={toggleRow}
             onRated={applyRating}
+            starOrder={starOrder}
             editor={mobile ? null : editor}
             arrangeable={arrangeable}
           />

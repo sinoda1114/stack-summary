@@ -80,6 +80,108 @@
   user-select: none;
 }
 
+.tech-cell {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+
+/* 濃い背景の内側では線が見えないので、外側に引く。 */
+.tech-cell > .tech-item:focus-visible {
+  outline-offset: 1px;
+}
+
+.status-icon {
+  flex: none;
+}
+
+.status-filter button:has(.status-icon),
+.rate-options button:has(.status-icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 触れた技術の上に出す。名前の幅が変わっても動かないよう、左にそろえる。
+   名前の上にはかぶせず、上の行の技術の真ん中も隠さない高さにする。 */
+.tech-tools {
+  position: absolute;
+  bottom: calc(100% - 1px);
+  left: 0;
+  z-index: 2;
+  display: flex;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 8px;
+  background: var(--mantine-color-white);
+  box-shadow: 0 4px 14px rgb(22 24 29 / 16%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tech-cell:hover .tech-tools,
+.tech-cell:has(:focus-visible) .tech-tools,
+.tech-tools:has([aria-expanded="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* つかんで動かしている間は、置き場所を隠さない。 */
+.shelves:has([data-held]) .tech-tools {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tech-tools button,
+.star-picker button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--stack-dimmed);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tech-tools button {
+  width: 32px;
+  height: 22px;
+}
+
+.star-picker {
+  display: flex;
+}
+
+.star-picker button {
+  width: 36px;
+  height: 36px;
+  color: var(--mantine-color-text);
+  font-size: 20px;
+}
+
+.tech-tools button:hover,
+.star-picker button:hover {
+  background: var(--stack-chip);
+}
+
+.tech-tools button:focus-visible,
+.star-picker button:focus-visible {
+  outline: 2px solid var(--mantine-color-accent-6);
+  outline-offset: -2px;
+}
+
+.tech-meaning {
+  display: flex;
+  gap: 8px;
+  padding: 0 4px 0 8px;
+  color: var(--stack-dimmed);
+  font-size: 13px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
 .tech-place {
   display: flex;
   flex-direction: column;
@@ -119,28 +221,13 @@
   background: var(--mantine-color-accent-0);
 }
 
-/* 置かれる位置の線。技術は縦、小分類は横に引く。 */
-.tech-item[data-drop]::after,
+/* 小分類が置かれる位置の線。 */
 .shelf-row[data-drop="before"]::after,
 .shelf-row[data-drop="after"]::after {
   content: "";
   position: absolute;
   border-radius: 2px;
   background: var(--mantine-color-accent-6);
-}
-
-.tech-item[data-drop]::after {
-  top: 5px;
-  bottom: 5px;
-  width: 3px;
-}
-
-.tech-item[data-drop="before"]::after {
-  left: -3px;
-}
-
-.tech-item[data-drop="after"]::after {
-  right: -4px;
 }
 
 .shelf-row[data-drop="before"]::after,
@@ -195,5 +282,24 @@
 @media (hover: none) {
   .shelf-menu {
     opacity: 1;
+  }
+
+  /* 触れて出すことができないので、「⋯」だけを名前の横にいつも置く。状態の名前とスターの数も、その窓で見せる。 */
+  .tech-cell .tech-tools {
+    position: static;
+    align-self: center;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .tech-meaning {
+    display: none;
+  }
+
+  .tech-tools button {
+    height: 38px;
   }
 }

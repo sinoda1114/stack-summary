@@ -4,6 +4,8 @@ export type OverviewTech = {
   id: string;
   name: string;
   status: TechStatus;
+  /** 評価の強さ。0 は付けていない。 */
+  stars: number;
   memoCount: number;
 };
 
@@ -21,7 +23,7 @@ export type OverviewCategory = {
 /** 全体図の 1 行。subcategory が null の行は、小分類の無い技術。 */
 export type ShelfRow = { key: string; label: string | null; subcategory: OverviewSubcategory | null; techs: OverviewTech[] };
 
-export type TechMove = { techId: string; fromId: string | null; toId: string; order: string[] };
+export type TechMove = { techId: string; fromId: string | null; toId: string };
 export type SubcategoryMove = { id: string; categoryId: string; order: string[] };
 
 /** id を afterId の直後へ動かした並び。afterId が null なら先頭に置く。 */
@@ -41,18 +43,32 @@ export function findSubcategory(categories: readonly OverviewCategory[], id: str
   return null;
 }
 
-/** 保存を待たずに画面へ出す、技術の移動の結果。サーバーの placeTech と同じ決まりで動かす。 */
+/** 保存を待たずに画面へ出す、技術の移動の結果。移した先では後ろに置く。 */
 export function withTechMoved(categories: readonly OverviewCategory[], move: TechMove): OverviewCategory[] {
-  const techs = techsById(categories);
+  const moved = techsById(categories).get(move.techId);
   return categories.map((category) => ({
     ...category,
     subcategories: category.subcategories.map((item) => {
-      if (item.id === move.toId) {
-        return { ...item, techs: move.order.flatMap((id) => techs.get(id) ?? []) };
+      if (item.id === move.toId && moved !== undefined) {
+        return { ...item, techs: [...withoutTech(item.techs, move.techId), moved] };
       }
       return item.id === move.fromId ? { ...item, techs: withoutTech(item.techs, move.techId) } : item;
     }),
     ungrouped: withoutTech(category.ungrouped, move.techId),
+  }));
+}
+
+/** 技術の状態かスターを変えた形。2 つ以上の小分類にある技術は、すべて変える。 */
+export function withTechChanged(
+  categories: readonly OverviewCategory[],
+  techId: string,
+  change: { status?: TechStatus; stars?: number },
+): OverviewCategory[] {
+  const changed = (techs: OverviewTech[]) => techs.map((tech) => (tech.id === techId ? { ...tech, ...change } : tech));
+  return categories.map((category) => ({
+    ...category,
+    subcategories: category.subcategories.map((item) => ({ ...item, techs: changed(item.techs) })),
+    ungrouped: changed(category.ungrouped),
   }));
 }
 
@@ -106,11 +122,20 @@ export function emptyKey(categoryId: string | null): string {
   return `${categoryId}/empty-rows`;
 }
 
-export function shelfRows(category: OverviewCategory, status: TechStatus | null, showsEmpty: boolean): ShelfRow[] {
+/** 大分類の行。行の中はスターの多い順にし、同じ数の中では受け取った順を保つ。 */
+export function shelfRows(
+  category: OverviewCategory,
+  status: TechStatus | null,
+  showsEmpty: boolean,
+  starsForOrder: (tech: OverviewTech) => number,
+): ShelfRow[] {
   const loose = category.ungrouped;
   // 中身が 1 種類の大分類では、小分類名を出さない(FR-27)。
   const named = category.subcategoryCount !== 1 || loose.length > 0;
-  const matching = (techs: OverviewTech[]) => techs.filter((tech) => status === null || tech.status === status);
+  const matching = (techs: OverviewTech[]) =>
+    techs
+      .filter((tech) => status === null || tech.status === status)
+      .sort((left, right) => starsForOrder(right) - starsForOrder(left));
   const rows = category.subcategories
     .map((item) => ({
       key: item.id,

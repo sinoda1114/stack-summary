@@ -31,7 +31,7 @@ describe("全体図", () => {
                   id: "sub",
                   name: "フレームワーク",
                   techs: [
-                    { id: "tech-1", name: "Hono", status: "unrated", memoCount: 1 },
+                    { id: "tech-1", name: "Hono", status: "unrated", memoCount: 1, stars: 0 },
                   ],
                 },
               ],
@@ -72,12 +72,12 @@ describe("全体図", () => {
                 {
                   id: "frameworks",
                   name: "フレームワーク",
-                  techs: [{ id: "tech-1", name: "Hono", status: "unrated", memoCount: 1 }],
+                  techs: [{ id: "tech-1", name: "Hono", status: "unrated", memoCount: 1, stars: 0 }],
                 },
                 {
                   id: "runtimes",
                   name: "ランタイム",
-                  techs: [{ id: "tech-2", name: "Workers", status: "adopted", memoCount: 1 }],
+                  techs: [{ id: "tech-2", name: "Workers", status: "adopted", memoCount: 1, stars: 0 }],
                 },
               ],
             },
@@ -118,7 +118,7 @@ describe("全体図", () => {
                 {
                   id: "frameworks",
                   name: "フレームワーク",
-                  techs: [{ id: "tech-1", name: "Hono", status: "unrated", memoCount: 1 }],
+                  techs: [{ id: "tech-1", name: "Hono", status: "unrated", memoCount: 1, stars: 0 }],
                 },
               ],
             },
@@ -172,7 +172,7 @@ describe("全体図", () => {
                   {
                     id: "sub",
                     name: "フレームワーク",
-                    techs: [{ id: "tech-2", name: "Workers", status: "adopted", memoCount: 1 }],
+                    techs: [{ id: "tech-2", name: "Workers", status: "adopted", memoCount: 1, stars: 0 }],
                   },
                 ],
               },
@@ -207,7 +207,7 @@ describe("全体図", () => {
                 {
                   id: "sub",
                   name: "フレームワーク",
-                  techs: [{ id: "tech-1", name: "Hono", status: "unrated", memoCount: 1 }],
+                  techs: [{ id: "tech-1", name: "Hono", status: "unrated", memoCount: 1, stars: 0 }],
                 },
               ],
             },
@@ -234,7 +234,7 @@ describe("全体図", () => {
                 name: "未分類",
                 subcategoryCount: 0,
                 subcategories: [],
-                ungrouped: [{ id: "loose", name: "Mystery", status: "unrated", memoCount: 1 }],
+                ungrouped: [{ id: "loose", name: "Mystery", status: "unrated", memoCount: 1, stars: 0 }],
               },
             ];
       return Response.json({ success: true, data, error: null });
@@ -300,14 +300,14 @@ describe("全体図", () => {
     expect(screen.queryByText("Mystery")).toBeNull();
   });
 
-  it("技術を押してその場で評価すると、表示と件数が変わる", async () => {
+  it("「⋯」を押してその場で評価すると、表示と件数が変わる", async () => {
     stubBrowser();
     const fetchMock = stubOverview([
       category("backend", "バックエンド", [tech("hono", "Hono", "unrated")]),
     ]);
     renderPage();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Hono" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Hono の評価と移動" }));
     expect(screen.getByRole("link", { name: "詳しく見る" }).getAttribute("href")).toBe("/techs/hono");
     await userEvent.click(screen.getByRole("button", { name: "採用中" }));
 
@@ -328,7 +328,7 @@ describe("全体図", () => {
     });
     renderPage();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Hono" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Hono の評価と移動" }));
     const link = await screen.findByRole("link", { name: /公式サイト hono\.dev/ });
     expect(link.getAttribute("href")).toBe("https://hono.dev/");
     expect(link.getAttribute("target")).toBe("_blank");
@@ -341,7 +341,7 @@ describe("全体図", () => {
     stubOverview([category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])], false);
     renderPage();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Hono" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Hono の評価と移動" }));
     await userEvent.click(screen.getByRole("button", { name: "採用中" }));
 
     expect(await screen.findByText("保存できません")).toBeTruthy();
@@ -381,19 +381,19 @@ describe("全体図", () => {
     expect(screen.queryByRole("button", { name: /ほか/ })).toBeNull();
   });
 
-  it("技術を押すと、理由を見せる。理由が無ければ最新のメモの出だしを見せる", async () => {
+  it("「⋯」を押すと、理由を見せる。理由が無ければ最新のメモの出だしを見せる", async () => {
     stubBrowser();
     const memos = [{ title: "題", body: "あ".repeat(120), memoDate: "2026-12-18" }];
     const data = [category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])];
     stubOverview(data, true, { reason: "軽いから", siteUrl: null, memos });
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Hono" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Hono の評価と移動" }));
     expect(await screen.findByText("軽いから")).toBeTruthy();
 
     cleanup();
     stubOverview(data, true, { reason: null, siteUrl: null, memos });
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Hono" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Hono の評価と移動" }));
     expect(await screen.findByText(`${"あ".repeat(90)}…`)).toBeTruthy();
     expect(screen.getByText("2026-12-18 のメモから")).toBeTruthy();
   });
@@ -429,7 +429,7 @@ describe("全体図", () => {
     stubOverview([category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])]);
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "未評価 1" }));
-    await userEvent.click(screen.getByRole("button", { name: "Hono" }));
+    await userEvent.click(screen.getByRole("button", { name: "Hono の評価と移動" }));
     await userEvent.click(screen.getByRole("button", { name: "採用中" }));
 
     await waitFor(() => expect(screen.queryByRole("button", { name: "Hono" })).toBeNull());
@@ -557,7 +557,7 @@ function Back() {
 }
 
 function tech(id: string, name: string, status: TechStatus) {
-  return { id, name, status, memoCount: 1 };
+  return { id, name, status, memoCount: 1, stars: 0 };
 }
 
 function category(id: string | null, name: string, techs: ReturnType<typeof tech>[]) {

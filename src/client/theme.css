@@ -539,8 +539,7 @@ body:has(.sidebar-drawer) {
 
 .status-filter button:hover,
 .status-filter button[aria-pressed="true"],
-.tech-item:hover,
-.tech-item[aria-expanded="true"] {
+.tech-item:hover {
   background: var(--stack-chip);
 }
 
@@ -626,7 +625,7 @@ body:has(.sidebar-drawer) {
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 0 4px;
+  gap: 8px 4px;
   margin-left: -10px;
 }
 
@@ -645,12 +644,6 @@ body:has(.sidebar-drawer) {
 .tech-item span {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.tech-item small {
-  flex: none;
-  font-size: 13px;
-  font-weight: 500;
 }
 
 .rate-panel {

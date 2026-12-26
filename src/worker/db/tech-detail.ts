@@ -141,6 +141,7 @@ export async function patchTech(
   id: string,
   patch: {
     status?: TechStatus;
+    stars?: number;
     reason?: string | null;
     siteUrl?: string | null;
     categoryId?: string | null;
@@ -170,11 +171,17 @@ export async function patchTech(
   if (patch.subcategoryIds !== undefined) {
     await assertSubcategories(db, patch.subcategoryIds);
   }
-  const assignments: string[] = ["updated_at = ?"];
-  const values: (string | null)[] = [now];
+  // スターだけを変えたときは、最終更新と、それで決まる並びを変えない。
+  const { stars, ...content } = patch;
+  const assignments: string[] = ["updated_at = COALESCE(?, updated_at)"];
+  const values: (string | number | null)[] = [Object.keys(content).length === 0 ? null : now];
   if (patch.status !== undefined) {
     assignments.push("status = ?", "status_by = 'user'");
     values.push(patch.status);
+  }
+  if (stars !== undefined) {
+    assignments.push("stars = ?");
+    values.push(stars);
   }
   if (patch.reason !== undefined) {
     assignments.push("reason = ?", "reason_by = ?");
