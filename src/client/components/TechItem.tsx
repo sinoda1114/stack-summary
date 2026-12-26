@@ -43,7 +43,6 @@ export function TechItem(props: TechItemProps) {
     onPanel(true);
     return () => onPanel(false);
   }, [opened, onPanel]);
-  const { nameOf } = useStatuses();
   const longPress = useLongPress(props.onMenu);
   const style = starStyle(tech.stars);
   if (onStars === null) {
@@ -67,10 +66,10 @@ export function TechItem(props: TechItemProps) {
         <TechName tech={tech} />
       </button>
       <span className="tech-tools">
-        {/* 名前の横のアイコンと色の意味を、触れたときに文字で見せる。読み上げは名前の側で済んでいる。 */}
+        {/* 色の濃さが表すスターの数を、触れたときに星で見せる。読み上げは名前の側で済んでいる。 */}
         <span className="tech-meaning" aria-hidden="true">
-          {tech.status === "unrated" ? null : <span>{nameOf(tech.status)}</span>}
-          <span>{tech.stars === 0 ? "スターなし" : `スター ${tech.stars}`}</span>
+          <StatusIcon status={tech.status} />
+          <span>{"★".repeat(tech.stars) + "☆".repeat(MAX_STARS - tech.stars)}</span>
         </span>
         <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md" trapFocus returnFocus>
           <Popover.Target>
@@ -171,7 +170,7 @@ function RatePanel(props: {
             // 上のリンクではなく評価から始め、開いてすぐ Enter で評価できるようにする。
             data-autofocus={index === 0 || undefined}
             aria-pressed={status === tech.status}
-            onClick={() => props.onRated(status)}
+            onClick={() => props.onRated(status === tech.status ? "unrated" : status)}
           >
             <StatusIcon status={status} />
             {name}
