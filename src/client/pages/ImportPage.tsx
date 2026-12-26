@@ -26,16 +26,22 @@ export function ImportPage() {
     setText("");
     await reload(setRows, setListNotice);
     if (result.data.status === "failed") {
-      // 履歴は新しい順に 50 件まで。それより古い失敗も、ここからやり直せるようにする。
-      const failed = result.data;
-      setRows((rows) => (rows.some((row) => row.id === failed.id) ? rows : [failed, ...rows]));
+      keepRow(result.data);
     }
   }
 
-  async function onRetry(id: string): Promise<void> {
-    const result = await reprocessImport(id);
+  /** 履歴は新しい順に 50 件まで。それより古い失敗も、ここからやり直せるように行を残す。 */
+  function keepRow(failed: ImportItem): void {
+    setRows((rows) => (rows.some((row) => row.id === failed.id) ? rows : [failed, ...rows]));
+  }
+
+  async function onRetry(item: ImportItem): Promise<void> {
+    const result = await reprocessImport(item.id);
     setMessage(result.success ? "もう一度処理を始めました" : result.error.message);
     await reload(setRows, setListNotice);
+    if (!result.success) {
+      keepRow(item);
+    }
   }
 
   return (

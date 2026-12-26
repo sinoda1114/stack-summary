@@ -7,15 +7,18 @@ import { ImportStatusMark } from "./StatusMark";
 export function ImportProgress(props: {
   rows: readonly ImportItem[];
   /** 閲覧だけの幅では null。 */
-  onRetry: ((id: string) => Promise<void>) | null;
+  onRetry: ((item: ImportItem) => Promise<void>) | null;
 }) {
   const { onRetry } = props;
   const [retrying, setRetrying] = useState<string | null>(null);
 
-  async function retry(id: string, run: (id: string) => Promise<void>): Promise<void> {
-    setRetrying(id);
-    await run(id);
-    setRetrying(null);
+  async function retry(item: ImportItem, run: (item: ImportItem) => Promise<void>): Promise<void> {
+    setRetrying(item.id);
+    try {
+      await run(item);
+    } finally {
+      setRetrying(null);
+    }
   }
 
   if (props.rows.length === 0) {
@@ -47,7 +50,7 @@ export function ImportProgress(props: {
               <Stack gap="xs" align="flex-start">
                 {row.error}
                 {row.status !== "failed" || onRetry === null ? null : (
-                  <Button size="xs" loading={retrying === row.id} disabled={retrying !== null} onClick={() => void retry(row.id, onRetry)}>
+                  <Button size="xs" loading={retrying === row.id} disabled={retrying !== null} onClick={() => void retry(row, onRetry)}>
                     もう一度処理する
                   </Button>
                 )}
