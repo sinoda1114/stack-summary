@@ -86,23 +86,27 @@ export function MarkMenu(props: {
                 aria-label={stars === 0 ? "スターなし" : `スター ${stars}`}
                 aria-current={stars === tech.stars}
                 style={starStyle(stars)}
-                onClick={() => onMark({ stars })}
+                onClick={() => onMark({ stars: stars === tech.stars ? 0 : stars })}
               >
                 {String(stars)}
               </Menu.Item>
             ))}
           </div>
           <Menu.Divider />
-          {choices.map(({ id: status, name }) => (
-            <Menu.Item
-              key={status}
-              leftSection={<StatusIcon status={status} />}
-              aria-current={status === tech.status}
-              onClick={() => onMark({ status })}
-            >
-              {name}
-            </Menu.Item>
-          ))}
+          {choices.map(({ id: status, name }) => {
+            const removes = status === tech.status && status !== "unrated";
+            return (
+              <Menu.Item
+                key={status}
+                leftSection={<StatusIcon status={status} />}
+                rightSection={removes ? <span className="mark-menu-remove">外す</span> : null}
+                aria-current={status === tech.status}
+                onClick={() => onMark({ status: removes ? "unrated" : status })}
+              >
+                {name}
+              </Menu.Item>
+            );
+          })}
           <Menu.Divider />
           <Menu.Item component={Link} to="/settings">
             状態を編集

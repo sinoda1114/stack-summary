@@ -28,7 +28,9 @@ beforeEach(() => {
     if (init?.method === "PATCH") {
       saved.push({ url: String(input), body: JSON.parse(String(init.body)) });
     }
-    return Response.json({ success: true, data: String(input).startsWith("/api/overview") ? overview() : [], error: null });
+    const url = String(input);
+    const data = url.startsWith("/api/overview") ? overview() : url.startsWith("/api/techs/") ? { reason: null, siteUrl: null, memos: [] } : [];
+    return Response.json({ success: true, data, error: null });
   });
 });
 
@@ -36,6 +38,8 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(HTMLElement.prototype, "setPointerCapture");
   Reflect.deleteProperty(document, "elementFromPoint");
 });
 
@@ -51,6 +55,23 @@ describe("状態とスターの付け方", () => {
       { url: "/api/techs/hono", body: { stars: 4 } },
       { url: "/api/techs/hono", body: { status: "watching" } },
     ]);
+  });
+
+  it("今付いている状態とスターをメニューでもう一度選ぶと、外れる", async () => {
+    await renderOverview();
+    fireEvent.contextMenu(tech("Astro 採用中"));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "スター 3" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "スター 3" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "採用中 外す" }));
+    expect(tech("Astro")).toBeTruthy();
+    await waitFor(() => expect(saved.map((call) => call.body)).toEqual([{ stars: 3 }, { stars: 0 }, { status: "unrated" }]));
+  });
+
+  it("「⋯」の窓でも、今の状態をもう一度押すと外れる", async () => {
+    await renderOverview();
+    await userEvent.click(screen.getByRole("button", { name: "Astro の評価と移動" }));
+    await userEvent.click(await screen.findByRole("button", { name: "採用中", pressed: true }));
+    await waitFor(() => expect(saved.map((call) => call.body)).toEqual([{ status: "unrated" }]));
   });
 
   it("状態を付けた直後は、元に戻せる", async () => {
@@ -143,6 +164,23 @@ describe("状態とスターの付け方", () => {
     expect(bar()).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "状態とスターのバーを出す" }));
     expect(bar()).toBeTruthy();
+  });
+
+  it("左端をつかむとバーが動き、画面の外には出ない。開き直しても場所を覚えている", async () => {
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1016);
+    vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(616);
+    HTMLElement.prototype.setPointerCapture = () => undefined;
+    await renderOverview();
+    const grip = screen.getByTitle("つかんでバーを動かす");
+    fireEvent.pointerDown(grip, { button: 0, isPrimary: true, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(grip, { isPrimary: true, clientX: 258, clientY: 9999 });
+    fireEvent.lostPointerCapture(grip);
+    fireEvent.pointerMove(grip, { isPrimary: true, clientX: 900, clientY: 10 });
+    expect(bar()?.style.transform).toBe("translate(-25%, -100%)");
+    cleanup();
+    await renderOverview();
+    expect(bar()?.style.transform).toBe("translate(-25%, -100%)");
+    expect(saved).toEqual([]);
   });
 
   it("設定で表示しないにすると、バーも丸いボタンも出ない", async () => {
