@@ -22,6 +22,8 @@ describe("メモと技術への問い合わせ", () => {
       env.DB.prepare("DELETE FROM tech_aliases"),
       env.DB.prepare("DELETE FROM memos"),
       env.DB.prepare("DELETE FROM techs"),
+      env.DB.prepare("DELETE FROM subcategories WHERE category_id = 'test-lang'"),
+      env.DB.prepare("DELETE FROM categories WHERE id = 'test-lang'"),
       env.DB.prepare("DELETE FROM tags"),
       env.DB.prepare("DELETE FROM imports"),
     ]);
@@ -58,7 +60,7 @@ describe("メモと技術への問い合わせ", () => {
     expect(context.memos[0]?.body.endsWith("…")).toBe(true);
     expect(context.memos[0]?.body).not.toContain("末尾");
     expect(context.techs).toEqual([
-      { name: "Hono", status: "様子見", reason: "試している" },
+      { name: "Hono", category: null, status: "様子見", reason: "試している" },
     ]);
 
     const generator = scripted([JSON.stringify({ answer: "様子見です" })]);
@@ -134,6 +136,43 @@ describe("メモと技術への問い合わせ", () => {
     const techs = await loadInquiryContext(env.DB, "ポスグレはどうしている？");
     expect(techs.techs.at(-1)?.name).toBe("PostgreSQL");
     expect(techs.techTotal).toBe(86);
+  });
+
+  it("小分類の名前で聞くと、上限より古い技術も、分類を付けて渡す", async () => {
+    const day = (index: number) => new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString();
+    for (const [index, name] of ["Lean", "Bend", "Bun"].entries()) {
+      await insertTech({ name, status: "watching", reason: "", updatedAt: day(index) });
+    }
+    for (let index = 10; index < 95; index += 1) {
+      await insertTech({ name: `tech-${index}`, status: "watching", reason: "", updatedAt: day(index) });
+    }
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO categories (id, name, sort_order, created_at) VALUES ('test-lang', '試験用の言語', 900, ?)",
+      ).bind(day(0)),
+      ...["形式検証", "AI 向け言語"].map((name, index) =>
+        env.DB.prepare(
+          `INSERT INTO subcategories (id, category_id, name, sort_order, created_by, created_at)
+           VALUES (?, 'test-lang', ?, ?, 'user', ?)`,
+        ).bind(`test-sub-${index}`, name, index, day(0)),
+      ),
+      env.DB.prepare("UPDATE techs SET category_id = 'test-lang' WHERE name IN ('Lean', 'Bend', 'Bun')"),
+      env.DB.prepare(
+        `INSERT INTO tech_subcategories (tech_id, subcategory_id)
+         SELECT id, 'test-sub-0' FROM techs WHERE name IN ('Lean', 'Bend')
+         UNION ALL SELECT id, 'test-sub-1' FROM techs WHERE name = 'Bend'`,
+      ),
+    ]);
+
+    const { techs } = await loadInquiryContext(env.DB, "形式検証の小分類に入っている技術は？");
+    const categoryOf = (name: string) => techs.find((tech) => tech.name === name)?.category;
+    expect(categoryOf("Lean")).toBe("試験用の言語 > 形式検証");
+    expect(categoryOf("Bend")).toBe("試験用の言語 > 形式検証、試験用の言語 > AI 向け言語");
+    expect(categoryOf("tech-94")).toBeNull();
+
+    // 小分類が無い技術は、大分類だけを渡す。
+    const byCategory = await loadInquiryContext(env.DB, "試験用の言語は？");
+    expect(byCategory.techs.find((tech) => tech.name === "Bun")?.category).toBe("試験用の言語");
   });
 
   it("よくある言い回しだけが同じメモで、質問の話題のメモを押し出さない", async () => {
