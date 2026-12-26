@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { requestJson } from "../../src/client/api";
 import { AppNav } from "../../src/client/components/AppNav";
+import { inquireSystemPrompt } from "../../src/worker/ai/prompts/inquire.v3";
 
 afterEach(() => {
   cleanup();
@@ -33,6 +34,15 @@ describe("画面ナビ", () => {
         .map((link) => link.textContent),
     ).toEqual(["取り込む", "全体図", "関係", "メモ", "未整理", "分類の設定", "全体図の設定", "書き出し"]);
     expect(within(screen.getByRole("group", { name: "見る" })).getAllByRole("link")).toHaveLength(3);
+  });
+
+  it("メニューのどの画面も、AIチャットに渡す使い方の案内に載っている", () => {
+    stubDesktop();
+    renderNav();
+    const names = within(screen.getByRole("navigation", { name: "画面" }))
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+    expect(names.filter((name) => !inquireSystemPrompt.includes(`\n- ${name}: `))).toEqual([]);
   });
 
   it("未整理に未分類の件数を出し、画面を移ると取り直す", async () => {
