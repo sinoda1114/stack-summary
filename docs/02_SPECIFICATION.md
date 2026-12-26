@@ -216,6 +216,13 @@ CREATE TABLE memo_mentions (
   PRIMARY KEY (memo_id, name)
 );
 
+-- 消した技術の名前と別名。取り込みは、ここにある名前を技術として作らず、言及に留める（FR-47）
+CREATE TABLE skipped_tech_names (
+  name_key    TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);
+
 CREATE TABLE tags (
   id        TEXT PRIMARY KEY,
   name      TEXT NOT NULL,
@@ -335,7 +342,7 @@ CREATE TABLE tech_relations (
 | 1. 分割 | 原文を約 2000 字（仮）ずつ、区切りごとに 1 ステップでメモ単位に分ける。技術メモでないものは件数だけ数える（§6.8）。モデルは行の範囲、題、日付だけを返し、本文は原文からそのまま切り出す（§6.8）。URL は本文から取る | 使う |
 | 2. 保存 | §6.5 でメモを upsert する。本文があるメモは `(import_id, body)`、URL だけのメモは `url_set_hash`。リンクを除いたハッシュでは飛ばさない。URL が既存メモと重なり、同一メモでなければ `memo_similars` に記録する | 使わない |
 | 3. 抽出 | メモ 1 件ごとに、名前、関係、別名候補、タグ候補を出す。既存技術の ID も、全技術の一覧も渡さない | 使う |
-| 4. 照合 | 完全一致の別名キーは D1 の一意制約と 1 つの `batch()`。近い候補があるときだけ Clef が、その候補の 1 つか新しい技術かを選ぶ。候補が無ければ新規（状態は `unrated`、出所は `model`、小分類は NULL）。新機能は親の名前で照合し、そのメモを親の `memo_techs` にする。言及は `memo_mentions` へ。モデル行の置換は 1 つの `batch()` | 使わない |
+| 4. 照合 | 完全一致の別名キーは D1 の一意制約と 1 つの `batch()`。近い候補があるときだけ Clef が、その候補の 1 つか新しい技術かを選ぶ。候補が無ければ新規（状態は `unrated`、出所は `model`、小分類は NULL）。ただし名前か別名のキーが `skipped_tech_names` にあれば、新規を作らず言及にする。新機能は親の名前で照合し、そのメモを親の `memo_techs` にする。言及は `memo_mentions` へ。モデル行の置換は 1 つの `batch()` | 使わない |
 | 5. 分類 | `classified_by` が `user` でない技術だけを分類器に渡す。既存の小分類か大分類から選び、どれも違えば未分類。新しい分類名は作らない。25 件ずつ 1 ステップにし、答えが形に合わない技術は前の分類のまま残して、取り込みの結果に名前を書く。扱いは §6.7 | 分類のモデル（担当が Claude のとき） |
 
 ### 6.4 別名キー
@@ -535,7 +542,7 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 | `POST /api/subcategories/:id/merge` | `{ intoId }` へ統合（中の技術を移す） |
 | `POST /api/techs/:id/place` | `{ fromId, toId, order? }`。技術を小分類 `toId` に置き、`fromId` から外す。ほかの小分類には残す。`fromId` が `null` なら、今の置き場所を残したまま `toId` にも置く（小分類なしの技術は移る）。`order` は置いた後の `toId` の技術の ID の並び。無ければ並べた技術の後ろに置く。戻り値は `{ undo }` |
 | `DELETE /api/techs/:id/subcategories/:subcategoryId` | 技術を小分類から外す。ほかの小分類には残し、大分類を残った小分類に合わせる。どこにも残らなければ、大分類だけを残す。戻り値は `{ undo }` |
-| `DELETE /api/techs/:id` | 技術を消す（FR-47）。別名、タグ、小分類、関係、メモとの紐づけも消える。紐づいていたメモには、技術の名前を `memo_mentions` に足す。戻り値は `{ undo }`（消した行） |
+| `DELETE /api/techs/:id` | 技術を消す（FR-47）。別名、タグ、小分類、関係、メモとの紐づけも消える。紐づいていたメモには、技術の名前を `memo_mentions` に足す。名前と別名のキーを `skipped_tech_names` に足し、取り消しと言及の格上げで外す。戻り値は `{ undo }`（消した行） |
 | `POST /api/techs/restore` | 上が返した `undo` を送り返し、技術を同じ ID で戻す。足した言及は消す。その後に消えたメモ、タグ、小分類、相手の技術との紐づけは飛ばす。同じ名前か別名の技術ができていれば 409（`name_taken`） |
 | `POST /api/subcategories/:id/place` | `{ categoryId, order }`。小分類を大分類に置き、`order` の順に並べる。大分類が変わるときは、中の技術も付いていく。戻り値は `{ undo }` |
 | `DELETE /api/subcategories/:id?moveTo=` | 小分類を消す。技術は消さず、`moveTo` の小分類へ移す。無ければ外すだけにし、大分類は外したときと同じ決まりで決める。戻り値は `{ undo }` |
@@ -556,7 +563,7 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 
 JSON 書き出しの `data` は、次のキーを表と 1 対 1 で持つ。各行のキーは列名のままである。別名、関係、言及、タグ、分類の確定（`classified_by`）、原文（`imports.raw_text` と `memos.body`）を含む。
 
-`imports`、`memos`、`memo_urls`、`memo_similars`、`categories`、`subcategories`、`tech_statuses`、`techs`、`tech_aliases`、`tech_subcategories`、`tech_relations`、`memo_techs`、`memo_mentions`、`tags`、`tech_tags`、`memo_tags`
+`imports`、`memos`、`memo_urls`、`memo_similars`、`categories`、`subcategories`、`tech_statuses`、`techs`、`tech_aliases`、`tech_subcategories`、`tech_relations`、`memo_techs`、`memo_mentions`、`skipped_tech_names`、`tags`、`tech_tags`、`memo_tags`
 
 Markdown は同じ表と同じ列を、見出しと行で書く。
 

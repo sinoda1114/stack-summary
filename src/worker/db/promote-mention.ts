@@ -75,6 +75,8 @@ async function writePromotion(
       ),
       linkInsert(db, input.memoId, techId, "subject"),
       deleteMention(db, input.memoId, input.name),
+      // 利用者が登録し直した名前は、取り込みでもまた技術として扱う。
+      db.prepare("DELETE FROM skipped_tech_names WHERE name_key = ?").bind(entry.key),
     ]);
   } catch (error) {
     if (!isLostClaim(error)) {

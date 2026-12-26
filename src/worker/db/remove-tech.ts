@@ -51,7 +51,7 @@ export function parseRemovedTech(value: unknown): RemovedTech | null {
 }
 
 /** 技術を消す。メモは残し、技術の名前を言及として書くので、メモの画面から登録し直せる。 */
-export async function removeTech(db: D1Database, id: string): Promise<RemovedTech | null> {
+export async function removeTech(db: D1Database, id: string, now: string): Promise<RemovedTech | null> {
   const read = (sql: string) => db.prepare(sql).bind(id);
   // 別名や紐づけの行は、技術を消すと外部キーで一緒に消える。
   const [tech, aliases, memos, tags, subcategories, relations, mentions] = await db.batch([
@@ -72,6 +72,16 @@ export async function removeTech(db: D1Database, id: string): Promise<RemovedTec
        ON CONFLICT(memo_id, name) DO NOTHING
        RETURNING memo_id`,
     ),
+    // 次の取り込みで同じ名前が出ても、技術として作り直さない。
+    db
+      .prepare(
+        `INSERT INTO skipped_tech_names (name_key, name, created_at)
+         SELECT name_key, name, ?2 FROM techs WHERE id = ?1
+         UNION
+         SELECT alias_key, alias, ?2 FROM tech_aliases WHERE tech_id = ?1
+         ON CONFLICT(name_key) DO NOTHING`,
+      )
+      .bind(id, now),
     read("DELETE FROM techs WHERE id = ?"),
   ]);
   const row = tech?.results[0];
@@ -140,6 +150,11 @@ export async function restoreTech(
          JOIN techs t ON t.id = old.value ->> 'to_tech_id'`,
       ),
       settleCategories(db, now),
+      write(
+        `DELETE FROM skipped_tech_names
+         WHERE name_key = ?1 ->> '$.tech.name_key'
+            OR name_key IN (SELECT value ->> 'alias_key' FROM json_each(?1, '$.aliases'))`,
+      ),
       write(
         `DELETE FROM memo_mentions
          WHERE name = ?1 ->> '$.tech.name'

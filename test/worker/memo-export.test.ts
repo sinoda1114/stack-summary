@@ -278,6 +278,7 @@ describe("メモ検索と格上げと書き出し", () => {
       "memo_techs",
       "memo_urls",
       "memos",
+      "skipped_tech_names",
       "subcategories",
       "tags",
       "tech_aliases",
