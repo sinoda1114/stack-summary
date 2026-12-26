@@ -25,6 +25,11 @@ export function ImportPage() {
     setMessage(submitMessage(result.httpStatus, result.data));
     setText("");
     await reload(setRows, setListNotice);
+    if (result.data.status === "failed") {
+      // 履歴は新しい順に 50 件まで。それより古い失敗も、ここからやり直せるようにする。
+      const failed = result.data;
+      setRows((rows) => (rows.some((row) => row.id === failed.id) ? rows : [failed, ...rows]));
+    }
   }
 
   async function onRetry(id: string): Promise<void> {

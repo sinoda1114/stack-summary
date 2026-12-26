@@ -178,12 +178,13 @@ describe("取り込み画面", () => {
   it("失敗した原文を貼り直したら、履歴からやり直せると知らせる", async () => {
     mockMatch(false);
     vi.stubGlobal("fetch", async (_input: RequestInfo | URL, init?: RequestInit) =>
-      json({ success: true, data: init?.method === "POST" ? importRow("failed") : [importRow("failed")], error: null }),
+      json({ success: true, data: init?.method === "POST" ? importRow("failed") : [], error: null }),
     );
     renderPage();
     await userEvent.type(await screen.findByLabelText("貼り付け"), "Hono");
     await userEvent.click(screen.getByRole("button", { name: "取り込む" }));
     expect(await screen.findByText(/前に失敗した原文です.*「もう一度処理する」/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "もう一度処理する" })).toBeTruthy();
   });
 
   it("767px 以下では貼り付け欄を出さない", async () => {
