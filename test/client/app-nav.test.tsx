@@ -41,7 +41,7 @@ describe("画面ナビ", () => {
     renderNav();
     const names = within(screen.getByRole("navigation", { name: "画面" }))
       .getAllByRole("link")
-      .map((link) => link.textContent);
+      .map((link) => link.textContent ?? "");
     expect(names.filter((name) => !inquireSystemPrompt.includes(`\n- ${name}: `))).toEqual([]);
   });
 
