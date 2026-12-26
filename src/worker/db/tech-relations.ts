@@ -5,6 +5,7 @@ import type {
   RelationKind,
   RelationNode,
 } from "../../shared/relations";
+import { STATUS_OF_T } from "./statuses";
 
 export function relationPairKey(leftId: string, rightId: string): string {
   return leftId < rightId ? `${leftId}\n${rightId}` : `${rightId}\n${leftId}`;
@@ -61,7 +62,7 @@ function isConstraint(error: unknown): boolean {
 export async function loadRelationGraph(db: D1Database): Promise<RelationGraph> {
   const [techs, relations] = await db.batch<Record<string, string | null>>([
     db.prepare(
-      `SELECT t.id, t.name, t.status, c.id AS category_id, c.name AS category_name
+      `SELECT t.id, t.name, ${STATUS_OF_T} AS status, c.id AS category_id, c.name AS category_name
        FROM techs t
        LEFT JOIN categories c ON c.id = t.category_id
        WHERE t.id IN (

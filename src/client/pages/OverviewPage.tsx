@@ -1,8 +1,8 @@
-import { Group, Kbd, Select, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Button, Group, Kbd, Select, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigationType } from "react-router";
-import { isTechStatus, TECH_STATUS_LABELS, TECH_STATUSES, type TechStatus } from "../../shared/labels";
+import { type TechStatus } from "../../shared/labels";
 import { isAbortError, requestJson } from "../api";
 import { MarkBar, type Mark } from "../components/MarkBar";
 import { MarkMenu } from "../components/MarkMenu";
@@ -18,13 +18,16 @@ import { useShelfDrag } from "../hooks/useShelfDrag";
 import { useShelfEditor } from "../hooks/useShelfEditor";
 import { useStarOrder } from "../hooks/useStarOrder";
 import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
+import { useStatuses } from "../statuses";
 import { emptyKey, shelfRows, techsById, type OverviewCategory, type OverviewTech } from "../shelf";
 
 export function OverviewPage() {
   const mobile = useIsMobile();
   const [params, update] = useUrlState();
   const urlStatus = params.get("status") ?? "";
-  const status = isTechStatus(urlStatus) ? urlStatus : null;
+  const { choices, settled: statusesSettled, error: statusError, reload: reloadStatuses } = useStatuses();
+  // 足した状態の id は、一覧を読み終えるまで確かめられないので、それまでは URL のとおりに絞る。
+  const status = urlStatus.length > 0 && (!statusesSettled || choices.some((choice) => choice.id === urlStatus)) ? urlStatus : null;
   const tag = params.get("tag");
   const [q, setQ] = useUrlText(params.get("q") ?? "");
   const [searched] = useDebouncedValue(q.trim(), TYPING_PAUSE_MS);
@@ -202,11 +205,19 @@ export function OverviewPage() {
           onChange={(value) => update({ tag: value })}
         />
       </Group>
+      {statusError === null ? null : (
+        <Group gap="xs">
+          <Text className="note">状態の名前とアイコンを読み込めませんでした。{statusError}</Text>
+          <Button size="xs" onClick={() => void reloadStatuses()}>
+            状態を読み込み直す
+          </Button>
+        </Group>
+      )}
       <div ref={statusFilter} className="status-filter" role="group" aria-label="状態で絞り込む">
         <button type="button" aria-pressed={status === null} onClick={() => update({ status: null })}>
-          すべて {counts.all}
+          すべて {techs.size}
         </button>
-        {TECH_STATUSES.map((item) => (
+        {choices.map(({ id: item, name }) => (
           <button
             key={item}
             type="button"
@@ -214,7 +225,7 @@ export function OverviewPage() {
             onClick={() => update({ status: item })}
           >
             <StatusIcon status={item} />
-            {TECH_STATUS_LABELS[item]} {counts[item]}
+            {name} {counts.get(item) ?? 0}
           </button>
         ))}
       </div>
@@ -285,10 +296,10 @@ function memoCount(search: MemoSearch): string {
   return `${search.memos?.length ?? 0}${search.hasMore ? " 件以上" : " 件"}`;
 }
 
-function countByStatus(techs: ReadonlyMap<string, OverviewTech>): Record<TechStatus | "all", number> {
-  const counts = { all: techs.size, adopted: 0, want_to_try: 0, watching: 0, rejected: 0, unrated: 0 };
+function countByStatus(techs: ReadonlyMap<string, OverviewTech>): Map<TechStatus, number> {
+  const counts = new Map<TechStatus, number>();
   for (const tech of techs.values()) {
-    counts[tech.status] += 1;
+    counts.set(tech.status, (counts.get(tech.status) ?? 0) + 1);
   }
   return counts;
 }

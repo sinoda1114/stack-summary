@@ -1,5 +1,5 @@
-import { TECH_STATUS_LABELS, type TechStatus } from "../../shared/labels";
 import { selectForQuestion } from "./relevance";
+import { loadStatusNames, STATUS_OF_T } from "./statuses";
 
 const MEMO_LIMIT = { total: 40, newest: 10 };
 const TECH_LIMIT = { total: 80, newest: 20 };
@@ -42,17 +42,19 @@ export async function loadInquiryContext(
     .all<{ title: string; body: string; memo_date: string | null }>();
   const techs = await db
     .prepare(
-      `SELECT t.name, t.status, t.reason,
+      `SELECT t.name, ${STATUS_OF_T} AS status, t.reason,
               (SELECT group_concat(a.alias, ' ') FROM tech_aliases a WHERE a.tech_id = t.id) AS aliases
        FROM techs t
        ORDER BY t.updated_at DESC, t.name ASC`,
     )
     .all<{
       name: string;
-      status: TechStatus;
+      status: string;
       reason: string | null;
       aliases: string | null;
     }>();
+  const statusNames = await loadStatusNames(db);
+  const statusName = (id: string) => statusNames.get(id) ?? id;
   const chosenMemos = selectForQuestion(
     question,
     memos.results,
@@ -62,7 +64,7 @@ export async function loadInquiryContext(
   const chosenTechs = selectForQuestion(
     question,
     techs.results,
-    (tech) => `${tech.name}\n${tech.aliases ?? ""}\n${TECH_STATUS_LABELS[tech.status]}\n${tech.reason ?? ""}`,
+    (tech) => `${tech.name}\n${tech.aliases ?? ""}\n${statusName(tech.status)}\n${tech.reason ?? ""}`,
     TECH_LIMIT,
   );
   let detailTruncated = false;
@@ -80,7 +82,7 @@ export async function loadInquiryContext(
     detailTruncated = detailTruncated || (reason?.clipped ?? false);
     return {
       name: tech.name,
-      status: TECH_STATUS_LABELS[tech.status],
+      status: statusName(tech.status),
       reason: reason === null ? null : reason.text,
     };
   });

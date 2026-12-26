@@ -13,6 +13,7 @@ import { registerMemoRoutes } from "./routes/memos";
 import { registerMentionRoutes } from "./routes/mentions";
 import { registerOverviewRoutes } from "./routes/overview";
 import { registerRelationRoutes } from "./routes/relations";
+import { registerStatusRoutes } from "./routes/statuses";
 import { registerSubcategoryRoutes } from "./routes/subcategories";
 import { registerTechRoutes } from "./routes/techs";
 
@@ -42,6 +43,7 @@ registerMemoRoutes(app);
 registerMentionRoutes(app);
 registerOverviewRoutes(app);
 registerRelationRoutes(app);
+registerStatusRoutes(app);
 registerTechRoutes(app);
 registerSubcategoryRoutes(app);
 

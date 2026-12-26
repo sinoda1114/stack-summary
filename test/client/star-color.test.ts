@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { TECH_STATUSES } from "../../src/shared/labels";
+import { BUILT_IN_STATUSES } from "../../src/shared/statuses";
 import { MAX_STARS } from "../../src/shared/stars";
-import { contrast, READABLE_RATIO, STAR_BACKGROUNDS, starStyle, statusIconColor } from "../../src/client/starColor";
+import { statusColor } from "../../src/client/statusColor";
+import { contrast, READABLE_RATIO, STAR_BACKGROUNDS, iconColorOn, starStyle } from "../../src/client/starColor";
 
 describe("スターの色", () => {
   it("明暗の比は、黒と白で 21、同じ色で 1 になる", () => {
@@ -28,8 +29,9 @@ describe("スターの色", () => {
         throw new Error(`スター ${stars} の色がありません`);
       }
       expect(contrast(style.color, style.background)).toBeGreaterThanOrEqual(READABLE_RATIO);
-      for (const status of TECH_STATUSES) {
-        expect(contrast(statusIconColor(status, stars), style.background)).toBeGreaterThanOrEqual(READABLE_RATIO);
+      const own = [4, 5, 6, 7].map((sortOrder) => ({ id: "own", sortOrder }));
+      for (const item of [...BUILT_IN_STATUSES, ...own]) {
+        expect(contrast(iconColorOn(statusColor(item), stars), style.background)).toBeGreaterThanOrEqual(READABLE_RATIO);
       }
     }
   });

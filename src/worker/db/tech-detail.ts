@@ -1,8 +1,7 @@
-import { isTechStatus, type TechStatus } from "../../shared/labels";
+import { isBuiltInStatus, type TechStatus } from "../../shared/labels";
+import { STATUS_OF_T, statusExists } from "./statuses";
 import { settleCategories } from "./subcategory-admin";
 import { upsertTag } from "./tags";
-
-export { isTechStatus };
 
 export type TechDetail = {
   id: string;
@@ -31,7 +30,7 @@ export async function listTechSummaries(
   db: D1Database,
 ): Promise<{ id: string; name: string; status: TechStatus }[]> {
   const listed = await db
-    .prepare("SELECT id, name, status FROM techs ORDER BY name")
+    .prepare(`SELECT t.id, t.name, ${STATUS_OF_T} AS status FROM techs t ORDER BY t.name`)
     .all<{ id: string; name: string; status: TechStatus }>();
   return listed.results;
 }
@@ -42,8 +41,9 @@ export async function loadTechDetail(
 ): Promise<TechDetail | null> {
   const tech = await db
     .prepare(
-      `SELECT id, name, status, status_by, reason, reason_by, site_url, category_id, classified_by, updated_at
-       FROM techs WHERE id = ?`,
+      `SELECT t.id, t.name, ${STATUS_OF_T} AS status, t.status_by, t.reason, t.reason_by, t.site_url, t.category_id,
+              t.classified_by, t.updated_at
+       FROM techs t WHERE t.id = ?`,
     )
     .bind(id)
     .first<{
@@ -58,7 +58,7 @@ export async function loadTechDetail(
       classified_by: string | null;
       updated_at: string;
     }>();
-  if (tech === null || !isTechStatus(tech.status)) {
+  if (tech === null) {
     return null;
   }
   const subcategories = await db
@@ -168,6 +168,9 @@ export async function patchTech(
       throw new Error("大分類が見つかりません");
     }
   }
+  if (patch.status !== undefined && !(await statusExists(db, patch.status))) {
+    throw new Error("状態が見つかりません");
+  }
   if (patch.subcategoryIds !== undefined) {
     await assertSubcategories(db, patch.subcategoryIds);
   }
@@ -176,8 +179,8 @@ export async function patchTech(
   const assignments: string[] = ["updated_at = COALESCE(?, updated_at)"];
   const values: (string | number | null)[] = [Object.keys(content).length === 0 ? null : now];
   if (patch.status !== undefined) {
-    assignments.push("status = ?", "status_by = 'user'");
-    values.push(patch.status);
+    assignments.push("status = ?", "own_status = ?", "status_by = 'user'");
+    values.push(...(isBuiltInStatus(patch.status) ? [patch.status, null] : ["unrated", patch.status]));
   }
   if (stars !== undefined) {
     assignments.push("stars = ?");
@@ -297,7 +300,7 @@ export async function loadSubcategoryComparison(db: D1Database, id: string) {
   }
   const techs = await db
     .prepare(
-      `SELECT t.id, t.name, t.status, t.reason, t.updated_at,
+      `SELECT t.id, t.name, ${STATUS_OF_T} AS status, t.reason, t.updated_at,
               (SELECT COUNT(*) FROM memo_techs mt WHERE mt.tech_id = t.id) AS memo_count
        FROM techs t
        JOIN tech_subcategories ts ON ts.tech_id = t.id

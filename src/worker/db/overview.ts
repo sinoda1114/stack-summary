@@ -1,4 +1,5 @@
 import type { TechStatus } from "../../shared/labels";
+import { STATUS_OF_T } from "./statuses";
 import { tagNameKey } from "./tags";
 
 export type OverviewTech = {
@@ -47,12 +48,12 @@ export async function loadOverview(
     .all<{ id: string; category_id: string; name: string }>();
   const techs = await db
     .prepare(
-      `SELECT t.id, t.name, t.status, t.stars, t.category_id, ts.subcategory_id,
+      `SELECT t.id, t.name, ${STATUS_OF_T} AS status, t.stars, t.category_id, ts.subcategory_id,
               (SELECT COUNT(*) FROM memo_techs mt WHERE mt.tech_id = t.id) AS memo_count
        FROM techs t
        LEFT JOIN tech_subcategories ts ON ts.tech_id = t.id
        LEFT JOIN subcategories s ON s.id = ts.subcategory_id
-       WHERE (?1 IS NULL OR t.status = ?1)
+       WHERE (?1 IS NULL OR ${STATUS_OF_T} = ?1)
          AND (?2 IS NULL OR EXISTS (
            SELECT 1 FROM tech_tags tt
            JOIN tags g ON g.id = tt.tag_id
@@ -72,12 +73,13 @@ export async function loadOverview(
                   AND (instr(lower(m.title), lower(?3)) > 0 OR instr(lower(m.body), lower(?3)) > 0)
               ))
        ORDER BY ts.sort_order IS NULL, ts.sort_order,
-                CASE t.status
+                CASE ${STATUS_OF_T}
                   WHEN 'adopted' THEN 0
                   WHEN 'want_to_try' THEN 1
                   WHEN 'watching' THEN 2
-                  WHEN 'unrated' THEN 3
-                  ELSE 4
+                  WHEN 'unrated' THEN 4
+                  WHEN 'rejected' THEN 5
+                  ELSE 3
                 END, memo_count DESC, t.name COLLATE NOCASE`,
     )
     .bind(

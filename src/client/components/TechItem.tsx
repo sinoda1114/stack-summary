@@ -1,13 +1,14 @@
 import { Popover, Text, VisuallyHidden } from "@mantine/core";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { TECH_STATUS_LABELS, TECH_STATUSES, type TechStatus } from "../../shared/labels";
+import type { TechStatus } from "../../shared/labels";
 import { MAX_STARS, nextStars } from "../../shared/stars";
 import { requestJson } from "../api";
 import { shorten } from "../format";
 import { useLongPress } from "../hooks/useLongPress";
 import type { OverviewTech } from "../shelf";
 import { starStyle } from "../starColor";
+import { useStatuses } from "../statuses";
 import { SiteLink } from "./SiteLink";
 import { StatusIcon } from "./StatusIcon";
 
@@ -42,6 +43,7 @@ export function TechItem(props: TechItemProps) {
     onPanel(true);
     return () => onPanel(false);
   }, [opened, onPanel]);
+  const { nameOf } = useStatuses();
   const longPress = useLongPress(props.onMenu);
   const style = starStyle(tech.stars);
   if (onStars === null) {
@@ -67,7 +69,7 @@ export function TechItem(props: TechItemProps) {
       <span className="tech-tools">
         {/* 名前の横のアイコンと色の意味を、触れたときに文字で見せる。読み上げは名前の側で済んでいる。 */}
         <span className="tech-meaning" aria-hidden="true">
-          {tech.status === "unrated" ? null : <span>{TECH_STATUS_LABELS[tech.status]}</span>}
+          {tech.status === "unrated" ? null : <span>{nameOf(tech.status)}</span>}
           <span>{tech.stars === 0 ? "スターなし" : `スター ${tech.stars}`}</span>
         </span>
         <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md" trapFocus returnFocus>
@@ -138,6 +140,7 @@ function RatePanel(props: {
   children: ReactNode;
 }) {
   const { tech } = props;
+  const { choices } = useStatuses();
   const [note, setNote] = useState<TechNote | "failed" | null>(null);
 
   useEffect(() => {
@@ -161,7 +164,7 @@ function RatePanel(props: {
       </div>
       <StarPicker tech={tech} onStars={props.onStars} />
       <div className="rate-options">
-        {TECH_STATUSES.map((status, index) => (
+        {choices.map(({ id: status, name }, index) => (
           <button
             key={status}
             type="button"
@@ -171,7 +174,7 @@ function RatePanel(props: {
             onClick={() => props.onRated(status)}
           >
             <StatusIcon status={status} />
-            {TECH_STATUS_LABELS[status]}
+            {name}
           </button>
         ))}
       </div>

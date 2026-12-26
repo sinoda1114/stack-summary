@@ -13,17 +13,11 @@ export const IMPORT_STATUS_LABELS = {
   failed: "失敗",
 } as const;
 
-export type TechStatus = keyof typeof TECH_STATUS_LABELS;
+export type BuiltInStatus = keyof typeof TECH_STATUS_LABELS;
+/** 技術の状態の id。はじめからあるもののほかに、利用者が足した状態の id が入る。名前は statuses から引く。 */
+export type TechStatus = string;
 export type ImportStatusLabel = keyof typeof IMPORT_STATUS_LABELS;
 
-export const TECH_STATUSES = [
-  "adopted",
-  "want_to_try",
-  "watching",
-  "rejected",
-  "unrated",
-] as const satisfies readonly TechStatus[];
-
-export function isTechStatus(value: string): value is TechStatus {
+export function isBuiltInStatus(value: string): value is BuiltInStatus {
   return Object.hasOwn(TECH_STATUS_LABELS, value);
 }
