@@ -646,12 +646,6 @@ body:has(.sidebar-drawer) {
   overflow-wrap: anywhere;
 }
 
-.tech-item small {
-  flex: none;
-  font-size: 13px;
-  font-weight: 500;
-}
-
 .rate-panel {
   display: grid;
   gap: 10px;

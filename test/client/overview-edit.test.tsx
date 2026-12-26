@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { STAR_ORDER_PAUSE_MS } from "../../src/client/hooks/useStarOrder";
 import { OverviewPage } from "../../src/client/pages/OverviewPage";
 import type { OverviewCategory, OverviewTech } from "../../src/client/shelf";
 
@@ -61,23 +62,14 @@ afterEach(() => {
 });
 
 describe("全体図の上での編集", () => {
-  it("技術をつかんで左端へ動かすと、すぐに並びが変わり、順番を保存する。評価の窓は開かない", async () => {
+  it("技術をつかんで別の小分類へ動かすと、すぐにそこへ移る。評価の窓は開かず、スターも付かない。元に戻すと、前の行を送り返す", async () => {
     await renderPage();
-    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
-
-    expect(names("lang")).toEqual(["Bend", "Bash", "Rust"]);
-    expect(await screen.findByText("Bend を左端にしました")).toBeTruthy();
-    expect(calls).toEqual([
-      { method: "POST", url: "/api/techs/bend/place", body: { fromId: "lang", toId: "lang", order: ["bend", "bash", "rust"] } },
-    ]);
-    expect(screen.queryByRole("link", { name: "詳しく見る" })).toBeNull();
-  });
-
-  it("別の小分類の技術の右へ動かすと、そこへ移る。元に戻すと、前の行を送り返す", async () => {
-    await renderPage();
-    drag(tech("lang", "Rust"), tech("cms", "WordPress"), "right");
+    drag(tech("lang", "Rust"), tech("cms", "WordPress"));
     expect(names("lang")).toEqual(["Bash", "Bend"]);
     expect(names("cms")).toEqual(["WordPress", "Rust"]);
+    expect(screen.queryByRole("link", { name: "詳しく見る" })).toBeNull();
+    await screen.findByText("Rust を「CMS」へ移しました");
+    expect(calls).toEqual([{ method: "POST", url: "/api/techs/rust/place", body: { fromId: "lang", toId: "cms" } }]);
 
     await userEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
     expect(await screen.findByText("元に戻しました")).toBeTruthy();
@@ -85,11 +77,11 @@ describe("全体図の上での編集", () => {
     await waitFor(() => expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]));
   });
 
-  it("元の場所で放したときと Esc を押したときは、何も保存しない", async () => {
+  it("同じ小分類の中で放したときと Esc を押したときは、何も保存しない", async () => {
     await renderPage();
-    drag(tech("lang", "Bend"), tech("lang", "Bash"), "right");
+    drag(tech("lang", "Bend"), tech("lang", "Bash"));
     const held = tech("lang", "Bend");
-    stubPoint(tech("lang", "Bash"), "left");
+    stubPoint(tech("cms", "WordPress"));
     fireEvent.pointerDown(held, { button: 0, clientX: 300, clientY: 300 });
     fireEvent.pointerMove(window, { clientX: 1, clientY: 5 });
     fireEvent.keyDown(window, { key: "Escape" });
@@ -101,7 +93,7 @@ describe("全体図の上での編集", () => {
   it("保存できなければ理由を出し、読み込み直した内容に戻す", async () => {
     await renderPage();
     refuse = { code: "not_found", message: "分類か技術が見つかりません" };
-    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
+    drag(tech("lang", "Bend"), tech("cms", "WordPress"));
     expect((await screen.findByRole("alert")).textContent).toContain("保存できませんでした。分類か技術が見つかりません");
     expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
     await waitFor(() => expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]));
@@ -110,15 +102,15 @@ describe("全体図の上での編集", () => {
   it("続けて 2 つ動かしたら、後の操作だけを元に戻せる", async () => {
     await renderPage();
     held = [];
-    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
-    drag(tech("lang", "Rust"), tech("lang", "Bend"), "left");
+    drag(tech("lang", "Bend"), tech("cms", "WordPress"));
+    drag(tech("lang", "Rust"), tech("cms", "WordPress"));
     await waitFor(() => expect(held).toHaveLength(1));
     held[0]?.();
     await waitFor(() => expect(held).toHaveLength(2));
     expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
+    expect(names("cms")).toEqual(["WordPress", "Bend", "Rust"]);
     held[1]?.();
-    expect(await screen.findByText("Rust を左端にしました")).toBeTruthy();
-    expect(names("lang")).toEqual(["Rust", "Bend", "Bash"]);
+    expect(await screen.findByText("Rust を「CMS」へ移しました")).toBeTruthy();
   });
 
   it("読み込み直しを待つ間に動かしたものも、保存した後の内容で出す", async () => {
@@ -126,11 +118,11 @@ describe("全体図の上での編集", () => {
     held = [];
     await userEvent.click(screen.getByRole("button", { name: "基礎 の空の小分類 1 個を出す" }));
     await choose("検証 を編集", "消す");
-    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
+    drag(tech("lang", "Bend"), tech("cms", "WordPress"));
     await waitFor(() => expect(held).toHaveLength(1));
     held[0]?.();
     await waitFor(() => expect(held).toHaveLength(2));
-    drag(tech("lang", "Rust"), tech("lang", "Bend"), "left");
+    drag(tech("lang", "Rust"), tech("cms", "WordPress"));
     held[1]?.();
     await waitFor(() => expect(held).toHaveLength(3));
     shown = overview().map((category) => ({
@@ -143,8 +135,8 @@ describe("全体図の上での編集", () => {
 
   it("元に戻せなかったときは、もう一度戻せる", async () => {
     await renderPage();
-    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
-    await screen.findByText("Bend を左端にしました");
+    drag(tech("lang", "Bend"), tech("cms", "WordPress"));
+    await screen.findByText("Bend を「CMS」へ移しました");
     refuse = { code: "failed", message: "通信に失敗しました" };
     await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
     expect((await screen.findByRole("alert")).textContent).toContain("元に戻せませんでした");
@@ -153,12 +145,12 @@ describe("全体図の上での編集", () => {
     expect(await screen.findByText("元に戻しました")).toBeTruthy();
   });
 
-  it("絞り込みを外しても、全部を読み込み直せるまでは並べ替えられない", async () => {
+  it("絞り込みを外しても、全部を読み込み直せるまでは動かせない", async () => {
     await renderPage("?q=b");
     offline = true;
     await userEvent.clear(screen.getByLabelText("探す"));
     await screen.findByText(/前に読み込んだ内容を表示しています/);
-    drag(tech("lang", "Bend"), tech("lang", "Bash"), "left");
+    drag(tech("lang", "Bend"), tech("cms", "WordPress"));
     expect(calls).toEqual([]);
     expect(screen.queryByRole("button", { name: /を編集/ })).toBeNull();
 
@@ -167,10 +159,10 @@ describe("全体図の上での編集", () => {
     expect(await screen.findByRole("button", { name: "言語 を編集" })).toBeTruthy();
   });
 
-  it("2 つの小分類にある技術を、もう片方の自分の右で放すと、その位置に入る", async () => {
-    shown[0]?.subcategories[1]?.techs.push({ id: "bash", name: "Bash", status: "unrated", memoCount: 0, stars: 0, following: false, favorite: false });
+  it("2 つの小分類にある技術を、もう片方の小分類へ動かすと、1 つにまとまる", async () => {
+    shown[0]?.subcategories[1]?.techs.push({ id: "bash", name: "Bash", status: "unrated", memoCount: 0, stars: 0 });
     await renderPage();
-    drag(tech("lang", "Bash"), tech("runtime", "Bash"), "right");
+    drag(tech("lang", "Bash"), tech("runtime", "Bash"));
     expect(names("runtime")).toEqual(["Bun", "Bash"]);
     expect(names("lang")).toEqual(["Bend", "Rust"]);
     await waitFor(() => expect(calls).toHaveLength(1));
@@ -221,7 +213,6 @@ describe("全体図の上での編集", () => {
     await renderPage("?status=unrated");
     expect(screen.queryByRole("button", { name: /を編集/ })).toBeNull();
     await openPanel("lang", "Bash");
-    expect(screen.queryByRole("button", { name: "左端にする" })).toBeNull();
     const field = await screen.findByRole("combobox", { name: "別の小分類へ移す" });
     await waitFor(() => expect(field).toHaveProperty("disabled", false));
     await userEvent.type(field, "CMS");
@@ -245,8 +236,8 @@ describe("全体図の上での編集", () => {
     shown[0]?.subcategories[1]?.techs.push({ ...item("Bash") });
     await renderPage();
     await userEvent.click(tech("lang", "Bash"));
-    await userEvent.click(tech("lang", "Bash ★1"));
-    expect(tech("runtime", "Bash ★2").style.background).not.toBe("");
+    await userEvent.click(tech("lang", "Bash スター 1"));
+    expect(tech("runtime", "Bash スター 2").style.background).not.toBe("");
     expect(tech("lang", "Bend").style.background).toBe("");
     await waitFor(() => expect(calls.at(-1)).toEqual({ method: "PATCH", url: "/api/techs/bash", body: { stars: 2 } }));
   });
@@ -254,7 +245,7 @@ describe("全体図の上での編集", () => {
   it("5 の次は 0 に戻り、元に戻すと 5 になる", async () => {
     shown[0]?.subcategories[0]?.techs.splice(1, 1, { ...item("Bend"), stars: 5 });
     await renderPage();
-    await userEvent.click(tech("lang", "Bend ★5"));
+    await userEvent.click(tech("lang", "Bend スター 5"));
     expect(tech("lang", "Bend")).toBeTruthy();
     await screen.findByText("Bend のスターを 0 に戻しました");
     await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
@@ -266,10 +257,10 @@ describe("全体図の上での編集", () => {
     shown[0]?.subcategories[0]?.techs.splice(1, 1, { ...item("Bend"), stars: 3 });
     await renderPage();
     held = [];
-    await userEvent.click(tech("lang", "Bend ★3"));
+    await userEvent.click(tech("lang", "Bend スター 3"));
     await waitFor(() => expect(held).toHaveLength(1));
-    await userEvent.click(tech("lang", "Bend ★4"));
-    await userEvent.click(tech("lang", "Bend ★5"));
+    await userEvent.click(tech("lang", "Bend スター 4"));
+    await userEvent.click(tech("lang", "Bend スター 5"));
     const waiting = held;
     held = null;
     waiting[0]?.();
@@ -287,7 +278,7 @@ describe("全体図の上での編集", () => {
     await screen.findByText("Bend のスターを 0 に戻しました");
     held = [];
     await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
-    await userEvent.click(tech("lang", "Bend ★4"));
+    await userEvent.click(tech("lang", "Bend スター 4"));
     const waiting = held;
     held = null;
     waiting[0]?.();
@@ -297,7 +288,7 @@ describe("全体図の上での編集", () => {
   it("0 に戻した後にスターを付け直したら、「元に戻す」を取り下げる", async () => {
     shown[0]?.subcategories[0]?.techs.splice(1, 1, { ...item("Bend"), stars: 5 });
     await renderPage();
-    await userEvent.click(tech("lang", "Bend ★5"));
+    await userEvent.click(tech("lang", "Bend スター 5"));
     await screen.findByRole("button", { name: "元に戻す" });
     await userEvent.click(tech("lang", "Bend"));
     expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
@@ -321,7 +312,7 @@ describe("全体図の上での編集", () => {
   it("動かすのを Esc でやめ、同じ技術の上で放しても、スターは付かない", async () => {
     await renderPage();
     const held = tech("lang", "Bend");
-    stubPoint(held, "left");
+    stubPoint(tech("cms", "WordPress"));
     fireEvent.pointerDown(held, { button: 0, clientX: 300, clientY: 300 });
     fireEvent.pointerMove(window, { clientX: 1, clientY: 5 });
     fireEvent.keyDown(window, { key: "Escape" });
@@ -331,20 +322,44 @@ describe("全体図の上での編集", () => {
     expect(calls).toEqual([]);
   });
 
-  it("「⋯」の窓でスターの数を直接選べる。注目とお気に入りは、付けると名前の横に残る", async () => {
+  it("スターの多い順に並べ、同じ数の中では受け取った順を保つ", async () => {
+    shown[0]?.subcategories[0]?.techs.splice(1, 2, { ...item("Bend"), stars: 3 }, { ...item("Rust"), stars: 3 });
     await renderPage();
-    await openPanel("lang", "Bash");
-    await userEvent.click(await screen.findByRole("button", { name: "スター 4" }));
-    const marks = within(screen.getByRole("group", { name: "スターと印" }));
-    await userEvent.click(marks.getByRole("button", { name: "Bash を注目にする" }));
-    await userEvent.click(marks.getByRole("button", { name: "Bash をお気に入りにする" }));
-    expect(tech("lang", "Bash ★4 注目 お気に入り")).toBeTruthy();
-    await waitFor(() =>
-      expect(Object.assign({}, ...calls.map((call) => call.body))).toEqual({ stars: 4, following: true, favorite: true }),
-    );
+    expect(names("lang")).toEqual(["Bend", "Rust", "Bash"]);
   });
 
-  it("印を保存できなければ理由を出し、元の数に戻す", async () => {
+  it("マウスでは、続けて押している間は動かさず、行から離れると並べ直す", async () => {
+    await renderPage();
+    const user = userEvent.setup();
+    await user.click(tech("lang", "Rust"));
+    await user.click(tech("lang", "Rust スター 1"));
+    expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]);
+    await user.hover(tech("cms", "WordPress"));
+    expect(names("lang")).toEqual(["Rust", "Bash", "Bend"]);
+  });
+
+  it("キーボードでは、最後に押してから少し待って並べ直す。位置は失わない", async () => {
+    await renderPage();
+    tech("lang", "Rust").focus();
+    await userEvent.keyboard("{Enter}");
+    expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]);
+    await waitFor(() => expect(names("lang")).toEqual(["Rust", "Bash", "Bend"]), { timeout: STAR_ORDER_PAUSE_MS + 1000 });
+    expect(document.activeElement).toBe(tech("lang", "Rust スター 1"));
+  });
+
+  it("「⋯」の窓でスターの数を直接選べる。並べ直すのは、窓を閉じてから", async () => {
+    await renderPage();
+    const user = userEvent.setup();
+    await user.click(within(row("lang")).getByRole("button", { name: "Bend の評価と移動" }));
+    await user.click(await screen.findByRole("button", { name: "スター 4" }));
+    await waitFor(() => expect(calls.map((call) => call.body)).toEqual([{ stars: 4 }]));
+    await user.hover(tech("cms", "WordPress"));
+    expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(names("lang")).toEqual(["Bend", "Bash", "Rust"]));
+  });
+
+  it("スターを保存できなければ理由を出し、元の数に戻す", async () => {
     await renderPage();
     refuse = { code: "not_found", message: "技術が見つかりません" };
     await userEvent.click(tech("lang", "Bash"));
@@ -407,7 +422,7 @@ describe("全体図の上での編集", () => {
 });
 
 function item(name: string): OverviewTech {
-  return { id: name.toLowerCase(), name, status: "unrated", memoCount: 0, stars: 0, following: false, favorite: false };
+  return { id: name.toLowerCase(), name, status: "unrated", memoCount: 0, stars: 0 };
 }
 
 function overview(): OverviewCategory[] {
@@ -475,7 +490,7 @@ function row(id: string): HTMLElement {
 }
 
 function names(rowId: string): (string | null)[] {
-  return [...row(rowId).querySelectorAll("[data-tech]")].map((item) => item.textContent);
+  return [...row(rowId).querySelectorAll("[data-tech]")].map((item) => item.firstElementChild?.textContent ?? null);
 }
 
 function tech(rowId: string, name: string): HTMLElement {
@@ -486,20 +501,15 @@ async function openPanel(rowId: string, name: string): Promise<void> {
   await userEvent.click(within(row(rowId)).getByRole("button", { name: `${name} の評価と移動` }));
 }
 
-/** jsdom は配置を計算しない。技術を画面の順に横一列へ置いたことにし、target の左右どちらかを指す。 */
-function stubPoint(target: HTMLElement, side: "left" | "right"): { clientX: number; clientY: number } {
-  const all = [...document.querySelectorAll<HTMLElement>("[data-tech]")];
-  all.forEach((item, index) => {
-    item.getBoundingClientRect = () => new DOMRect(index * 100, 0, 100, 40);
-  });
+/** jsdom は配置を計算しない。どこを指しても target に当たることにする。 */
+function stubPoint(target: HTMLElement): void {
   document.elementFromPoint = () => target;
-  return { clientX: all.indexOf(target) * 100 + (side === "left" ? 10 : 90), clientY: 20 };
 }
 
-function drag(held: HTMLElement, target: HTMLElement, side: "left" | "right"): void {
-  const point = stubPoint(target, side);
+function drag(held: HTMLElement, target: HTMLElement): void {
+  stubPoint(target);
   fireEvent.pointerDown(held, { button: 0, clientX: 900, clientY: 300 });
-  fireEvent.pointerMove(window, point);
-  fireEvent.pointerUp(window, point);
+  fireEvent.pointerMove(window, { clientX: 10, clientY: 20 });
+  fireEvent.pointerUp(window);
   fireEvent.click(held);
 }

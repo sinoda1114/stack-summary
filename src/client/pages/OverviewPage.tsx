@@ -8,13 +8,16 @@ import { MemoResults } from "../components/MemoResults";
 import { SEARCH_FIELD_ID, SEARCH_SHORTCUT } from "../components/SearchShortcut";
 import { EditNoticeBar } from "../components/EditNoticeBar";
 import { Shelf } from "../components/Shelf";
+import { StatusIcon } from "../components/StatusIcon";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useKeptView } from "../hooks/useKeptView";
 import { useMemoSearch, type MemoSearch } from "../hooks/useMemoSearch";
 import { useShelfDrag } from "../hooks/useShelfDrag";
 import { useShelfEditor } from "../hooks/useShelfEditor";
+import { useStarOrder } from "../hooks/useStarOrder";
 import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
 import { emptyKey, shelfRows, techsById, withTechChanged, type OverviewCategory } from "../shelf";
+import { statusIconColor } from "../starColor";
 
 export function OverviewPage() {
   const mobile = useIsMobile();
@@ -32,6 +35,7 @@ export function OverviewPage() {
   const [attempt, setAttempt] = useState(0);
   const editor = useShelfEditor(categories, setCategories, () => setAttempt((count) => count + 1));
   const { settled, editCount } = editor;
+  const starOrder = useStarOrder();
   const startDrag = useShelfDrag(editor.drop);
   const statusFilter = useRef<HTMLDivElement>(null);
   const memoHeading = useRef<HTMLHeadingElement>(null);
@@ -122,11 +126,14 @@ export function OverviewPage() {
   const filtering = status !== null || tag !== null || searched.length > 0;
   const counts = countByStatus(categories ?? []);
   const unclassified = categories?.find((category) => category.id === null)?.ungrouped.length ?? 0;
-  // 絞り込み中は一部の技術しか見えず、並び順を決められない。
+  // 絞り込み中は一部の技術しか見えず、小分類の並びを決められない。
   const arrangeable = !mobile && !filtering && !partial;
   const shelves = (categories ?? [])
     .filter((category) => category.id !== null || filtering)
-    .map((category) => ({ category, rows: shelfRows(category, status, arrangeable && openRows.includes(emptyKey(category.id))) }))
+    .map((category) => {
+      const showsEmpty = arrangeable && openRows.includes(emptyKey(category.id));
+      return { category, rows: shelfRows(category, status, showsEmpty, starOrder.starsForOrder) };
+    })
     .filter((shelf) => shelf.rows.length > 0);
 
   return (
@@ -183,6 +190,7 @@ export function OverviewPage() {
             aria-pressed={status === item}
             onClick={() => update({ status: item })}
           >
+            {item === "unrated" ? null : <StatusIcon status={item} color={statusIconColor(item, 0)} />}
             {TECH_STATUS_LABELS[item]} {counts[item]}
           </button>
         ))}
@@ -219,6 +227,7 @@ export function OverviewPage() {
             openRows={openRows}
             onToggleRow={toggleRow}
             onRated={applyRating}
+            starOrder={starOrder}
             editor={mobile ? null : editor}
             arrangeable={arrangeable}
           />

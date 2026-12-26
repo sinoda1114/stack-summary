@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import type { TechStatus } from "../../shared/labels";
 import type { ShelfEditor } from "../hooks/useShelfEditor";
+import type { StarOrder } from "../hooks/useStarOrder";
 import {
   emptyKey,
   uniqueTechs,
@@ -25,9 +26,10 @@ type ShelfProps = {
   openRows: readonly string[];
   onToggleRow: (key: string) => void;
   onRated: (id: string, status: TechStatus) => void;
+  starOrder: StarOrder;
   /** 閲覧だけの幅では null。 */
   editor: ShelfEditor | null;
-  /** 全部の技術が見えていて、並び順を決められるとき。 */
+  /** 全部の技術が見えていて、分類を編集できるとき。 */
   arrangeable: boolean;
 };
 
@@ -92,7 +94,7 @@ function ShelfRow(
     downAfter: string | undefined;
   },
 ) {
-  const { category, row, editor, arranging, filtering } = props;
+  const { category, row, editor, arranging, filtering, starOrder } = props;
   const { subcategory } = row;
   const rowKey = `${category.id}/${row.key}`;
   const open = props.openRows.includes(rowKey);
@@ -100,7 +102,12 @@ function ShelfRow(
   const visible = foldable && !open ? row.techs.slice(0, ROW_LIMIT) : row.techs;
   const rowId = subcategory?.id ?? null;
   return (
-    <div className="shelf-row" data-row={rowId ?? ""}>
+    <div
+      className="shelf-row"
+      data-row={rowId ?? ""}
+      onPointerEnter={(event) => starOrder.onRowPointer(event.pointerType, true)}
+      onPointerLeave={(event) => starOrder.onRowPointer(event.pointerType, false)}
+    >
       {subcategory === null || arranging === null ? (
         row.label === null ? null : (
           <Text className="shelf-label">
@@ -122,25 +129,21 @@ function ShelfRow(
           <TechItem
             key={tech.id}
             tech={tech}
-            onMark={editor === null ? null : (change) => editor.mark(tech, change)}
+            onStars={
+              editor === null
+                ? null
+                : (stars, byKeyboard) => {
+                    starOrder.hold(tech, byKeyboard);
+                    editor.setStars(tech, stars);
+                  }
+            }
+            onPanel={starOrder.onPanel}
             onRated={(next) => props.onRated(tech.id, next)}
             actions={
               editor === null
                 ? undefined
                 : (close) => (
                     <div className="tech-place">
-                      {arranging === null || rowId === null || row.techs[0]?.id === tech.id ? null : (
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={() => {
-                            close();
-                            arranging.drop({ kind: "tech", techId: tech.id, fromId: rowId, toId: rowId, afterId: null });
-                          }}
-                        >
-                          左端にする
-                        </button>
-                      )}
                       <SubcategorySelect
                         label="別の小分類へ移す"
                         exceptId={rowId}

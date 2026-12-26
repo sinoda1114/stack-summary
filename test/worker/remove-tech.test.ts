@@ -27,9 +27,9 @@ describe("技術を消す", () => {
         "DELETE FROM tags",
         `INSERT INTO imports (id, raw_text, raw_hash, status, created_at, updated_at) VALUES ('import', 'x', 'x', 'done', '${NOW}', '${NOW}')`,
         `INSERT INTO memos (id, import_id, title, body, created_at) VALUES ('one', 'import', '1', '1', '${NOW}'), ('two', 'import', '2', '2', '${NOW}')`,
-        `INSERT INTO techs (id, name, name_key, category_id, status, status_by, reason, reason_by, classified_by, prompt_version, stars, following, favorite, created_at, updated_at)
-         VALUES ('ses', 'Amazon SES', 'amazonses', 'external-api', 'watching', 'user', '安い', 'user', 'user', 'v1', 4, 1, 1, '${NOW}', '${NOW}'),
-                ('resend', 'Resend', 'resend', 'external-api', 'unrated', 'model', NULL, NULL, 'model', NULL, 0, 0, 0, '${NOW}', '${NOW}')`,
+        `INSERT INTO techs (id, name, name_key, category_id, status, status_by, reason, reason_by, classified_by, prompt_version, stars, created_at, updated_at)
+         VALUES ('ses', 'Amazon SES', 'amazonses', 'external-api', 'watching', 'user', '安い', 'user', 'user', 'v1', 4, '${NOW}', '${NOW}'),
+                ('resend', 'Resend', 'resend', 'external-api', 'unrated', 'model', NULL, NULL, 'model', NULL, 0, '${NOW}', '${NOW}')`,
         `INSERT INTO tech_aliases (alias_key, alias, tech_id, source) VALUES ('amazonses', 'Amazon SES', 'ses', 'model'), ('ses', 'SES', 'ses', 'user')`,
         `INSERT INTO memo_techs (memo_id, tech_id, relation) VALUES ('one', 'ses', 'subject'), ('two', 'ses', 'comparison'), ('two', 'resend', 'subject')`,
         `INSERT INTO memo_mentions (memo_id, name) VALUES ('two', 'Amazon SES')`,

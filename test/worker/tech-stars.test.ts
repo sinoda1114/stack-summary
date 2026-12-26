@@ -9,7 +9,7 @@ const NOW = "2026-10-10T00:00:00.000Z";
 const app = new Hono<{ Bindings: Env }>();
 registerTechRoutes(app);
 
-describe("スター、注目、お気に入り", () => {
+describe("スター", () => {
   beforeEach(async () => {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM techs"),
@@ -20,23 +20,22 @@ describe("スター、注目、お気に入り", () => {
     ]);
   });
 
-  it("はじめは何も付いていない。送った印だけが変わり、状態は変わらない", async () => {
-    expect(await marks("hono")).toEqual({ stars: 0, following: false, favorite: false, status: "unrated" });
-    expect(await patch({ stars: 5, following: true })).toBe(200);
-    expect(await patch({ favorite: true })).toBe(200);
-    expect(await marks("hono")).toEqual({ stars: 5, following: true, favorite: true, status: "unrated" });
-    expect(await patch({ stars: 0, following: false })).toBe(200);
-    expect(await marks("hono")).toEqual({ stars: 0, following: false, favorite: true, status: "unrated" });
+  it("はじめは 0。変えても、状態は変わらない", async () => {
+    expect(await starsAndStatus("hono")).toEqual({ stars: 0, status: "unrated" });
+    expect(await patch({ stars: 5 })).toBe(200);
+    expect(await starsAndStatus("hono")).toEqual({ stars: 5, status: "unrated" });
+    expect(await patch({ stars: 0 })).toBe(200);
+    expect(await starsAndStatus("hono")).toEqual({ stars: 0, status: "unrated" });
   });
 
-  it("0 から 5 の整数でない数と、真偽でない印は拒む", async () => {
-    for (const body of [{ stars: 6 }, { stars: -1 }, { stars: 2.5 }, { stars: "3" }, { following: 1 }, { favorite: null }]) {
-      expect(await patch(body)).toBe(400);
+  it("0 から 5 の整数でない数は拒む", async () => {
+    for (const stars of [6, -1, 2.5, "3", null]) {
+      expect(await patch({ stars })).toBe(400);
     }
-    expect(await marks("hono")).toEqual({ stars: 0, following: false, favorite: false, status: "unrated" });
+    expect(await starsAndStatus("hono")).toEqual({ stars: 0, status: "unrated" });
   });
 
-  it("印だけを変えても最終更新は変わらず、状態を変えると変わる", async () => {
+  it("スターだけを変えても最終更新は変わらず、状態を変えると変わる", async () => {
     const updatedAt = () => env.DB.prepare("SELECT updated_at FROM techs WHERE id = 'hono'").first("updated_at");
     await patch({ stars: 3 });
     expect(await updatedAt()).toBe(NOW);
@@ -44,11 +43,11 @@ describe("スター、注目、お気に入り", () => {
     expect(await updatedAt()).not.toBe(NOW);
   });
 
-  it("技術をまとめると、多い方のスターと、どちらかに付いていた印が残る", async () => {
-    await patch({ stars: 2, following: true });
-    await patch({ stars: 4, favorite: true }, "honojs");
+  it("技術をまとめると、多い方のスターが残る", async () => {
+    await patch({ stars: 2 });
+    await patch({ stars: 4 }, "honojs");
     expect(await mergeTech(env.DB, { sourceId: "honojs", intoId: "hono", now: NOW })).toEqual({ ok: true });
-    expect(await marks("hono")).toEqual({ stars: 4, following: true, favorite: true, status: "unrated" });
+    expect(await starsAndStatus("hono")).toEqual({ stars: 4, status: "unrated" });
   });
 });
 
@@ -61,8 +60,8 @@ async function patch(body: unknown, id = "hono"): Promise<number> {
   return response.status;
 }
 
-async function marks(id: string) {
+async function starsAndStatus(id: string) {
   const overview = await loadOverview(env.DB, { status: null, tag: null, q: null });
   const tech = overview.flatMap((category) => category.ungrouped).find((item) => item.id === id);
-  return tech && { stars: tech.stars, following: tech.following, favorite: tech.favorite, status: tech.status };
+  return tech && { stars: tech.stars, status: tech.status };
 }

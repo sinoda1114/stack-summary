@@ -1,14 +1,15 @@
 import type { Hono } from "hono";
 import type { TechStatus } from "../../shared/labels";
-import { isStars, type TechMarks } from "../../shared/marks";
+import { isStars } from "../../shared/marks";
 import { addUserAlias, deleteUserAlias } from "../db/aliases";
 import { mergeTech } from "../db/merge-tech";
 import { parseRemovedTech, removeTech, restoreTech } from "../db/remove-tech";
 import { isTechStatus, listTechSummaries, loadTechDetail, patchTech } from "../db/tech-detail";
 import { fail, ok, readRecord } from "../http";
 
-type TechPatch = Partial<TechMarks> & {
+type TechPatch = {
   status?: TechStatus;
+  stars?: number;
   reason?: string | null;
   categoryId?: string | null;
   subcategoryIds?: string[];
@@ -179,18 +180,6 @@ async function readPatch(
       return { ok: false, message: "スターは 0 から 5 で指定してください" };
     }
     patch.stars = body.stars;
-  }
-  if ("following" in body && body.following !== undefined) {
-    if (typeof body.following !== "boolean") {
-      return { ok: false, message: "注目の指定が不正です" };
-    }
-    patch.following = body.following;
-  }
-  if ("favorite" in body && body.favorite !== undefined) {
-    if (typeof body.favorite !== "boolean") {
-      return { ok: false, message: "お気に入りの指定が不正です" };
-    }
-    patch.favorite = body.favorite;
   }
   if ("reason" in body && body.reason !== undefined) {
     if (body.reason !== null && typeof body.reason !== "string") {

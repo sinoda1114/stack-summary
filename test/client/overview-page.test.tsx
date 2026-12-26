@@ -31,7 +31,7 @@ describe("全体図", () => {
                   id: "sub",
                   name: "フレームワーク",
                   techs: [
-                    { id: "tech-1", name: "Hono", status: "unrated", memoCount: 1, stars: 0, following: false, favorite: false },
+                    { id: "tech-1", name: "Hono", status: "unrated", memoCount: 1, stars: 0 },
                   ],
                 },
               ],
@@ -72,12 +72,12 @@ describe("全体図", () => {
                 {
                   id: "frameworks",
                   name: "フレームワーク",
-                  techs: [{ id: "tech-1", name: "Hono", status: "unrated", memoCount: 1, stars: 0, following: false, favorite: false }],
+                  techs: [{ id: "tech-1", name: "Hono", status: "unrated", memoCount: 1, stars: 0 }],
                 },
                 {
                   id: "runtimes",
                   name: "ランタイム",
-                  techs: [{ id: "tech-2", name: "Workers", status: "adopted", memoCount: 1, stars: 0, following: false, favorite: false }],
+                  techs: [{ id: "tech-2", name: "Workers", status: "adopted", memoCount: 1, stars: 0 }],
                 },
               ],
             },
@@ -118,7 +118,7 @@ describe("全体図", () => {
                 {
                   id: "frameworks",
                   name: "フレームワーク",
-                  techs: [{ id: "tech-1", name: "Hono", status: "unrated", memoCount: 1, stars: 0, following: false, favorite: false }],
+                  techs: [{ id: "tech-1", name: "Hono", status: "unrated", memoCount: 1, stars: 0 }],
                 },
               ],
             },
@@ -172,7 +172,7 @@ describe("全体図", () => {
                   {
                     id: "sub",
                     name: "フレームワーク",
-                    techs: [{ id: "tech-2", name: "Workers", status: "adopted", memoCount: 1, stars: 0, following: false, favorite: false }],
+                    techs: [{ id: "tech-2", name: "Workers", status: "adopted", memoCount: 1, stars: 0 }],
                   },
                 ],
               },
@@ -207,7 +207,7 @@ describe("全体図", () => {
                 {
                   id: "sub",
                   name: "フレームワーク",
-                  techs: [{ id: "tech-1", name: "Hono", status: "unrated", memoCount: 1, stars: 0, following: false, favorite: false }],
+                  techs: [{ id: "tech-1", name: "Hono", status: "unrated", memoCount: 1, stars: 0 }],
                 },
               ],
             },
@@ -234,7 +234,7 @@ describe("全体図", () => {
                 name: "未分類",
                 subcategoryCount: 0,
                 subcategories: [],
-                ungrouped: [{ id: "loose", name: "Mystery", status: "unrated", memoCount: 1, stars: 0, following: false, favorite: false }],
+                ungrouped: [{ id: "loose", name: "Mystery", status: "unrated", memoCount: 1, stars: 0 }],
               },
             ];
       return Response.json({ success: true, data, error: null });
@@ -540,7 +540,7 @@ function Back() {
 }
 
 function tech(id: string, name: string, status: TechStatus) {
-  return { id, name, status, memoCount: 1, stars: 0, following: false, favorite: false };
+  return { id, name, status, memoCount: 1, stars: 0 };
 }
 
 function category(id: string | null, name: string, techs: ReturnType<typeof tech>[]) {

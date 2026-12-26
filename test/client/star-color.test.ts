@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TECH_STATUSES } from "../../src/shared/labels";
 import { MAX_STARS } from "../../src/shared/marks";
-import { contrast, READABLE_RATIO, STAR_BACKGROUNDS, starStyle, statusTextColor } from "../../src/client/starColor";
+import { contrast, READABLE_RATIO, STAR_BACKGROUNDS, starStyle, statusIconColor } from "../../src/client/starColor";
 
 describe("スターの色", () => {
   it("明暗の比は、黒と白で 21、同じ色で 1 になる", () => {
@@ -16,7 +16,12 @@ describe("スターの色", () => {
     expect(starStyle(0)).toBeUndefined();
   });
 
-  it("どの段階でも、名前と状態の文字が読める", () => {
+  it("文字が白になるのは、一番上の段階だけ", () => {
+    const colors = STAR_BACKGROUNDS.map((_, index) => starStyle(index + 1)?.color);
+    expect(colors.map((color) => color === "#ffffff")).toEqual([false, false, false, false, true]);
+  });
+
+  it("どの段階でも、名前と状態のアイコンが見分けられる", () => {
     for (let stars = 1; stars <= MAX_STARS; stars += 1) {
       const style = starStyle(stars);
       if (style === undefined) {
@@ -24,7 +29,7 @@ describe("スターの色", () => {
       }
       expect(contrast(style.color, style.background)).toBeGreaterThanOrEqual(READABLE_RATIO);
       for (const status of TECH_STATUSES) {
-        expect(contrast(statusTextColor(status, stars), style.background)).toBeGreaterThanOrEqual(READABLE_RATIO);
+        expect(contrast(statusIconColor(status, stars), style.background)).toBeGreaterThanOrEqual(READABLE_RATIO);
       }
     }
   });

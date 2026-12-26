@@ -41,20 +41,17 @@ export async function mergeTech(
              classified_by = ?,
              reason = ?,
              reason_by = ?,
-             stars = MAX(techs.stars, source.stars),
-             following = MAX(techs.following, source.following),
-             favorite = MAX(techs.favorite, source.favorite),
+             stars = MAX(techs.stars, (SELECT stars FROM techs AS source WHERE source.id = ?)),
              updated_at = ?
-         FROM (SELECT stars, following, favorite FROM techs WHERE id = ?) AS source
-         WHERE techs.id = ?`,
+         WHERE id = ?`,
       )
       .bind(
         into.category_id,
         into.classified_by,
         reason.reason,
         reason.reasonBy,
-        input.now,
         source.id,
+        input.now,
         into.id,
       ),
     db

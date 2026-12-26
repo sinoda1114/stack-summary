@@ -14,10 +14,8 @@ const undoSchema = z.object({
     reason: z.string().nullable(),
     reason_by: z.enum(["user", "model"]).nullable(),
     classified_by: z.enum(["user", "model"]).nullable(),
-    // 印が無い版で消した内容も、戻せるようにする。
+    // スターが無い版で消した内容も、戻せるようにする。
     stars: z.number().int().min(0).max(MAX_STARS).default(0),
-    following: z.union([z.literal(0), z.literal(1)]).default(0),
-    favorite: z.union([z.literal(0), z.literal(1)]).default(0),
     prompt_version: z.string().nullable(),
     created_at: z.string(),
     updated_at: z.string(),
@@ -54,7 +52,7 @@ export async function removeTech(db: D1Database, id: string): Promise<RemovedTec
   const [tech, aliases, memos, tags, subcategories, relations, mentions] = await db.batch([
     read(
       `SELECT id, name, name_key, category_id, status, status_by, reason, reason_by,
-              classified_by, stars, following, favorite, prompt_version, created_at, updated_at
+              classified_by, stars, prompt_version, created_at, updated_at
        FROM techs WHERE id = ?`,
     ),
     read("SELECT alias_key, alias, source FROM tech_aliases WHERE tech_id = ?"),
@@ -98,11 +96,11 @@ export async function restoreTech(
     await db.batch([
       write(
         `INSERT INTO techs (id, name, name_key, category_id, status, status_by, reason, reason_by,
-                            classified_by, stars, following, favorite, prompt_version, created_at, updated_at)
+                            classified_by, stars, prompt_version, created_at, updated_at)
          SELECT tech ->> 'id', tech ->> 'name', tech ->> 'name_key', tech ->> 'category_id',
                 tech ->> 'status', tech ->> 'status_by', tech ->> 'reason', tech ->> 'reason_by',
-                tech ->> 'classified_by', tech ->> 'stars', tech ->> 'following', tech ->> 'favorite',
-                tech ->> 'prompt_version', tech ->> 'created_at', tech ->> 'updated_at'
+                tech ->> 'classified_by', tech ->> 'stars', tech ->> 'prompt_version',
+                tech ->> 'created_at', tech ->> 'updated_at'
          FROM (SELECT ?1 -> '$.tech' AS tech)`,
       ),
       write(

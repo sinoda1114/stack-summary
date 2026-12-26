@@ -1,5 +1,4 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import type { TechMarks } from "../../shared/marks";
 import { requestJson, type ApiResult } from "../api";
 import {
   findSubcategory,
@@ -34,6 +33,8 @@ type Edit<T> = {
   preview?: Preview;
   /** 元に戻す保存を待たずに画面へ出す形。 */
   undoPreview?: Preview;
+  /** 画面に出した後も、保存した結果を読み込み直す。 */
+  reloads?: true;
 };
 
 /** 全体図の上での編集。操作の順に 1 つずつ保存し、最後の操作を元に戻せるようにする。 */
@@ -75,7 +76,7 @@ export function useShelfEditor(
       } else {
         setNotice({ text: `保存できませんでした。${saved.error.message}`, failed: true, undo: null });
       }
-      if (!saved.success || preview === undefined) {
+      if (!saved.success || preview === undefined || edit.reloads === true) {
         reload();
       }
     });
@@ -107,6 +108,9 @@ export function useShelfEditor(
       text: `${tech.name} を「${to.name}」へ移しました`,
       request: () => send<Undoable>("POST", `/api/techs/${tech.id}/place`, { fromId, toId: to.id }),
       undo: restore,
+      preview: (current) => withTechMoved(current, { techId: tech.id, fromId, toId: to.id }),
+      // 移した先での順番と、絞り込みに当てはまるかは、サーバーが決める。
+      reloads: true,
     });
   }
 
@@ -126,29 +130,11 @@ export function useShelfEditor(
       placeSubcategory(target.id, target.categoryId, target.afterId);
       return;
     }
-    const { techId, fromId, toId, afterId } = target;
-    const to = findSubcategory(categories, toId)?.subcategory;
-    const name = techsById(categories).get(techId)?.name;
-    if (to === undefined || name === undefined) {
-      return;
+    const to = findSubcategory(categories, target.toId)?.subcategory;
+    const tech = techsById(categories).get(target.techId);
+    if (to !== undefined && tech !== undefined) {
+      moveTech(tech, target.fromId, to);
     }
-    const ids = to.techs.map((tech) => tech.id);
-    const order = insertAfter(ids, techId, afterId);
-    if (fromId === toId && order.join() === ids.join()) {
-      return;
-    }
-    const text =
-      fromId !== toId
-        ? `${name} を「${to.name}」へ移しました`
-        : order[0] === techId
-          ? `${name} を左端にしました`
-          : `「${to.name}」の順番を変えました`;
-    run({
-      text,
-      request: () => send<Undoable>("POST", `/api/techs/${techId}/place`, { fromId, toId, order }),
-      undo: restore,
-      preview: (current) => withTechMoved(current, { techId, fromId, toId, order }),
-    });
   }
 
   function placeSubcategory(id: string, categoryId: string, afterId: string | null): void {
@@ -217,31 +203,31 @@ export function useShelfEditor(
     });
   }
 
-  function mark(tech: OverviewTech, change: Partial<TechMarks>): void {
-    const save = (next: Partial<TechMarks>) => () => send("PATCH", `/api/techs/${tech.id}`, next);
-    const preview: Preview = (current) => withTechChanged(current, tech.id, change);
-    if (change.stars === 0) {
+  function setStars(tech: OverviewTech, stars: number): void {
+    const save = (next: number) => () => send("PATCH", `/api/techs/${tech.id}`, { stars: next });
+    const show = (next: number): Preview => (current) => withTechChanged(current, tech.id, { stars: next });
+    if (stars === 0) {
       // 押しすぎて 0 に戻ったときのために、前の数へ戻せるようにする。
       run({
         text: `${tech.name} のスターを 0 に戻しました`,
         starsOf: tech.id,
-        request: save(change),
-        undo: () => save({ stars: tech.stars }),
+        request: save(0),
+        undo: () => save(tech.stars),
+        preview: show(0),
         // 続けて押したときに、戻した数から数えられるようにする。
-        undoPreview: (current) => withTechChanged(current, tech.id, { stars: tech.stars }),
-        preview,
+        undoPreview: show(tech.stars),
       });
       return;
     }
     // ほかの操作の「元に戻す」は残し、付け直したスターを上書きするものだけを取り下げる。
-    if (change.stars !== undefined && offer.current?.starsOf === tech.id) {
+    if (offer.current?.starsOf === tech.id) {
       offer.current = null;
       setNotice(null);
     }
     setNotice((current) => (current?.failed === true ? null : current));
-    setCategories((current) => (current === null ? null : preview(current)));
+    setCategories((current) => (current === null ? null : show(stars)(current)));
     enqueue(async () => {
-      const saved = await save(change)();
+      const saved = await save(stars)();
       if (!saved.success) {
         setNotice({ text: `保存できませんでした。${saved.error.message}`, failed: true, undo: null });
         reload();
@@ -252,7 +238,7 @@ export function useShelfEditor(
   return {
     notice,
     dismiss,
-    mark,
+    setStars,
     undo,
     drop,
     moveTech,

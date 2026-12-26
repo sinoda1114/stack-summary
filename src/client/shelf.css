@@ -91,8 +91,15 @@
   outline-offset: 1px;
 }
 
-.tech-item svg {
+.status-icon {
   flex: none;
+}
+
+.status-filter button:has(.status-icon),
+.rate-options button:has(.status-icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* 触れた技術の上に出す。名前の幅が変わっても動かないよう、左にそろえる。
@@ -165,12 +172,14 @@
   outline-offset: -2px;
 }
 
-:is(.tech-tools, .star-picker) .mark-following[aria-pressed="true"] {
-  color: var(--mantine-color-accent-6);
-}
-
-:is(.tech-tools, .star-picker) .mark-favorite[aria-pressed="true"] {
-  color: var(--mantine-color-red-8);
+.tech-meaning {
+  display: flex;
+  gap: 8px;
+  padding: 0 4px 0 8px;
+  color: var(--stack-dimmed);
+  font-size: 13px;
+  line-height: 22px;
+  white-space: nowrap;
 }
 
 .tech-place {
@@ -212,28 +221,13 @@
   background: var(--mantine-color-accent-0);
 }
 
-/* 置かれる位置の線。技術は縦、小分類は横に引く。 */
-.tech-item[data-drop]::after,
+/* 小分類が置かれる位置の線。 */
 .shelf-row[data-drop="before"]::after,
 .shelf-row[data-drop="after"]::after {
   content: "";
   position: absolute;
   border-radius: 2px;
   background: var(--mantine-color-accent-6);
-}
-
-.tech-item[data-drop]::after {
-  top: 5px;
-  bottom: 5px;
-  width: 3px;
-}
-
-.tech-item[data-drop="before"]::after {
-  left: -3px;
-}
-
-.tech-item[data-drop="after"]::after {
-  right: -4px;
 }
 
 .shelf-row[data-drop="before"]::after,
@@ -290,7 +284,7 @@
     opacity: 1;
   }
 
-  /* 触れて出すことができないので、「⋯」だけを名前の横にいつも置く。印は「⋯」の窓で付ける。 */
+  /* 触れて出すことができないので、「⋯」だけを名前の横にいつも置く。状態の名前とスターの数も、その窓で見せる。 */
   .tech-cell .tech-tools {
     position: static;
     align-self: center;
@@ -301,7 +295,7 @@
     pointer-events: auto;
   }
 
-  .tech-tools > :is(.mark-following, .mark-favorite) {
+  .tech-meaning {
     display: none;
   }
 

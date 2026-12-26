@@ -1,5 +1,4 @@
 import { isTechStatus, type TechStatus } from "../../shared/labels";
-import type { TechMarks } from "../../shared/marks";
 import { settleCategories } from "./subcategory-admin";
 import { upsertTag } from "./tags";
 
@@ -137,8 +136,9 @@ export async function loadTechDetail(
 export async function patchTech(
   db: D1Database,
   id: string,
-  patch: Partial<TechMarks> & {
+  patch: {
     status?: TechStatus;
+    stars?: number;
     reason?: string | null;
     categoryId?: string | null;
     subcategoryIds?: string[];
@@ -167,8 +167,8 @@ export async function patchTech(
   if (patch.subcategoryIds !== undefined) {
     await assertSubcategories(db, patch.subcategoryIds);
   }
-  // 印だけを変えたときは、最終更新と、それで決まる並びを変えない。
-  const { stars, following, favorite, ...content } = patch;
+  // スターだけを変えたときは、最終更新と、それで決まる並びを変えない。
+  const { stars, ...content } = patch;
   const assignments: string[] = ["updated_at = ?"];
   const values: (string | number | null)[] = [Object.keys(content).length === 0 ? current.updated_at : now];
   if (patch.status !== undefined) {
@@ -178,14 +178,6 @@ export async function patchTech(
   if (stars !== undefined) {
     assignments.push("stars = ?");
     values.push(stars);
-  }
-  if (following !== undefined) {
-    assignments.push("following = ?");
-    values.push(Number(following));
-  }
-  if (favorite !== undefined) {
-    assignments.push("favorite = ?");
-    values.push(Number(favorite));
   }
   if (patch.reason !== undefined) {
     assignments.push("reason = ?", "reason_by = ?");

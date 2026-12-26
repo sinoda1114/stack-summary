@@ -2,8 +2,8 @@ import type { TechStatus } from "../shared/labels";
 import { TECH_STATUS_COLOR } from "./statusColor";
 import { theme } from "./theme";
 
-/** スター 1 から 5 の背景。色を替えるときは、ここだけを変える。文字の色は背景から決まる。 */
-export const STAR_BACKGROUNDS = ["#dbe8ff", "#adc9fb", "#6f9ff0", "#2f6fdc", "#0b3f9e"] as const;
+/** スター 1 から 5 の背景。一番上だけ、文字が白に変わる濃さにする。色を替えるときは、ここだけを変える。文字の色は背景から決まる。 */
+export const STAR_BACKGROUNDS = ["#e3efff", "#bfdbff", "#8fc0ff", "#569dfb", "#1366ee"] as const;
 
 const DARK = "#14181f";
 const LIGHT = "#ffffff";
@@ -17,8 +17,8 @@ export function starStyle(stars: number): StarStyle | undefined {
   return background === undefined ? undefined : { background, color: readableText(background) };
 }
 
-/** 状態の文字の色。背景の上で読めなくなる段階では、名前と同じ色にする。 */
-export function statusTextColor(status: TechStatus, stars: number): string {
+/** 状態のアイコンの色。背景の上で見えにくくなる段階では、名前と同じ色にする。 */
+export function statusIconColor(status: TechStatus, stars: number): string {
   const own = theme.colors?.[TECH_STATUS_COLOR[status]]?.[7] ?? DARK;
   const style = starStyle(stars);
   return style === undefined || contrast(own, style.background) >= READABLE_RATIO ? own : style.color;
