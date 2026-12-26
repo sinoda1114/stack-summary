@@ -62,7 +62,8 @@ function patchTech(body: unknown, bindings: Partial<Env>) {
 }
 
 function call(path: string, bindings: Partial<Env>, init?: RequestInit) {
-  return app.request(path, init, { ...env, OWNER_EMAIL: "", ...bindings } as Env);
+  const open = { PREVIEW_OPEN: "1", ACCESS_TEAM_DOMAIN: "", ACCESS_AUD: "" };
+  return app.request(path, init, { ...env, ...open, ...bindings } as Env);
 }
 
 /** 当てはまる SQL だけを失敗させる DB。 */

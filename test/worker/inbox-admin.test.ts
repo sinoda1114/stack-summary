@@ -104,6 +104,67 @@ describe("未整理と分類の管理", () => {
     }
   });
 
+  it("残す側が未評価で未分類なら、統合元の状態と分類を引き継ぐ", async () => {
+    const hono = await createUserSubcategory(env.DB, { categoryId: "backend", name: "引き継ぐ小分類", now: NOW });
+    if (!hono.ok) throw new Error(hono.code);
+    const intoId = await insertTech("Hono", null, "unrated", null, null);
+    const sourceId = await insertTech("Honojs", hono.id, "adopted", null, "user");
+    await env.DB.batch([
+      env.DB.prepare("UPDATE techs SET status_by = 'user' WHERE id = ?").bind(sourceId),
+      env.DB.prepare("UPDATE tech_subcategories SET sort_order = 3 WHERE tech_id = ?").bind(sourceId),
+    ]);
+
+    expect(await mergeTech(env.DB, { sourceId, intoId, now: NOW })).toEqual({ ok: true });
+
+    expect(await rating(intoId)).toEqual({
+      status: "adopted",
+      own_status: null,
+      status_by: "user",
+      category_id: "backend",
+      classified_by: "user",
+      places: JSON.stringify([[hono.id, 3]]),
+    });
+  });
+
+  it("残す側の状態と分類は別々に見て、決まっている方は変えない", async () => {
+    const kept = await createUserSubcategory(env.DB, { categoryId: "backend", name: "残る小分類", now: NOW });
+    const lost = await createUserSubcategory(env.DB, { categoryId: "frontend", name: "消える小分類", now: NOW });
+    if (!kept.ok || !lost.ok) throw new Error("小分類を作れない");
+    await env.DB.prepare(
+      "INSERT INTO tech_statuses (id, name, icon, sort_order) VALUES ('trial', '検証中', 'clock', 9)",
+    ).run();
+    try {
+      const classified = await insertTech("Hono", kept.id, "unrated", null, "model");
+      const rated = await insertTech("React", null, "unrated", null, null);
+      await env.DB.prepare("UPDATE techs SET own_status = 'trial' WHERE id = ?").bind(rated).run();
+      const first = await insertTech("Honojs", lost.id, "unrated", null, "user");
+      await env.DB.prepare("UPDATE techs SET own_status = 'trial' WHERE id = ?").bind(first).run();
+      const second = await insertTech("Reactjs", lost.id, "rejected", null, "model");
+
+      expect(await mergeTech(env.DB, { sourceId: first, intoId: classified, now: NOW })).toEqual({ ok: true });
+      expect(await mergeTech(env.DB, { sourceId: second, intoId: rated, now: NOW })).toEqual({ ok: true });
+
+      expect(await rating(classified)).toEqual({
+        status: "unrated",
+        own_status: "trial",
+        status_by: "model",
+        category_id: "backend",
+        classified_by: "model",
+        places: JSON.stringify([[kept.id, null]]),
+      });
+      expect(await rating(rated)).toEqual({
+        status: "unrated",
+        own_status: "trial",
+        status_by: "model",
+        category_id: "frontend",
+        classified_by: "model",
+        places: JSON.stringify([[lost.id, null]]),
+      });
+    } finally {
+      await env.DB.prepare("DELETE FROM tech_statuses WHERE id = 'trial'").run();
+    }
+  });
+
   it("衝突する別名とメモとタグは残す側を残し、正式名は別名になる", async () => {
     const importId = await insertImport();
     const intoId = await insertTech("Hono", null, "adopted", null, null);
@@ -386,6 +447,17 @@ async function insertTech(
       .run();
   }
   return id;
+}
+
+async function rating(id: string) {
+  return env.DB.prepare(
+    `SELECT status, own_status, status_by, category_id, classified_by,
+            (SELECT json_group_array(json_array(subcategory_id, sort_order))
+             FROM tech_subcategories WHERE tech_id = techs.id) AS places
+     FROM techs WHERE id = ?`,
+  )
+    .bind(id)
+    .first();
 }
 
 async function insertAlias(techId: string, label: string, source: string): Promise<void> {

@@ -2,7 +2,10 @@
 # 固定ユーザーで JWT を読み替える分岐は、本番の Worker に入れない。
 ACCESS_TEAM_DOMAIN=https://example.cloudflareaccess.com
 ACCESS_AUD=replace-me
+# 空にすると、/api はすべて 403 になる。
 OWNER_EMAIL=owner@example.com
+# Access を通さずに手元で動かすときは、上の ACCESS_TEAM_DOMAIN と ACCESS_AUD を空にして、次の行を有効にする。本番では使わない。
+# PREVIEW_OPEN=1
 APP_ORIGIN=http://localhost:8787
 # 生成の担当。workers-ai、claude、gemini のどれか。
 GENERATION_PROVIDER=workers-ai

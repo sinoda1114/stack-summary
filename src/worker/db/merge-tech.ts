@@ -6,11 +6,16 @@ type TechRow = {
   id: string;
   name: string;
   name_key: string;
-  category_id: string | null;
-  classified_by: string | null;
   reason: string | null;
   reason_by: string | null;
 };
+
+/** 残す側が未評価で、統合元に状態がある。足した状態が付いている間、status は 'unrated' になる。 */
+const INHERITS_STATUS = `(techs.status = 'unrated' AND techs.own_status IS NULL
+  AND (source.status <> 'unrated' OR source.own_status IS NOT NULL))`;
+
+/** 残す側が未分類で、統合元に分類がある。 */
+const INHERITS_CATEGORY = "(techs.category_id IS NULL AND source.category_id IS NOT NULL)";
 
 export async function mergeTech(
   db: D1Database,
@@ -34,29 +39,32 @@ export async function mergeTech(
     return { ok: false, code: "reason_conflict" };
   }
   const statements: D1PreparedStatement[] = [
-    // stars と site_url は、読んだ後に保存された値も失わないよう、ここで読む。
+    // 残す側が未分類かどうかで決めるので、大分類を書く前に移す。
+    db
+      .prepare(
+        `UPDATE OR IGNORE tech_subcategories SET tech_id = ?1
+         WHERE tech_id = ?2
+           AND (SELECT category_id FROM techs WHERE id = ?1) IS NULL`,
+      )
+      .bind(into.id, source.id),
+    // 理由のほかは、読んだ後に保存された値も失わないよう、ここで読む。
     db
       .prepare(
         `UPDATE techs
-         SET category_id = ?,
-             classified_by = ?,
+         SET status = CASE WHEN ${INHERITS_STATUS} THEN source.status ELSE techs.status END,
+             own_status = CASE WHEN ${INHERITS_STATUS} THEN source.own_status ELSE techs.own_status END,
+             status_by = CASE WHEN ${INHERITS_STATUS} THEN source.status_by ELSE techs.status_by END,
+             category_id = COALESCE(techs.category_id, source.category_id),
+             classified_by = CASE WHEN ${INHERITS_CATEGORY} THEN source.classified_by ELSE techs.classified_by END,
              reason = ?,
              reason_by = ?,
-             stars = MAX(techs.stars, (SELECT stars FROM techs AS source WHERE source.id = ?)),
-             site_url = COALESCE(site_url, (SELECT site_url FROM techs WHERE id = ?)),
+             stars = MAX(techs.stars, source.stars),
+             site_url = COALESCE(techs.site_url, source.site_url),
              updated_at = ?
-         WHERE id = ?`,
+         FROM techs AS source
+         WHERE techs.id = ? AND source.id = ?`,
       )
-      .bind(
-        into.category_id,
-        into.classified_by,
-        reason.reason,
-        reason.reasonBy,
-        source.id,
-        source.id,
-        input.now,
-        into.id,
-      ),
+      .bind(reason.reason, reason.reasonBy, input.now, into.id, source.id),
     db
       .prepare(
         `DELETE FROM tech_tags
@@ -174,7 +182,7 @@ function hasText(value: string | null): boolean {
 async function loadTech(db: D1Database, id: string): Promise<TechRow | null> {
   return db
     .prepare(
-      `SELECT id, name, name_key, category_id, classified_by, reason, reason_by
+      `SELECT id, name, name_key, reason, reason_by
        FROM techs WHERE id = ?`,
     )
     .bind(id)

@@ -49,8 +49,9 @@ function authBindings(env: Env): AuthBindings {
 export function decideAuth(env: Env): AuthDecision {
   const bindings = authBindings(env);
   const ownerEmail = readString(bindings.ownerEmail);
+  // だれを通すか決められないので、PREVIEW_OPEN があっても通さない。
   if (ownerEmail.length === 0) {
-    return { kind: "allow" };
+    return { kind: "deny" };
   }
   const teamDomain = readString(bindings.teamDomain).replace(/\/+$/, "");
   const audience = readString(bindings.audience);
