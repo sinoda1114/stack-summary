@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "deploy": "npm run build && wrangler deploy",
+    "check:migrations": "node --experimental-strip-types scripts/check-migrations.ts",
+    "deploy": "npm run check:migrations && npm run build && wrangler deploy",
     "types": "wrangler types --strict-vars false --include-runtime false",
     "typecheck": "wrangler types --strict-vars false --include-runtime false --check && tsc --noEmit && tsc --noEmit -p tsconfig.client.json",
     "test": "vitest run && vitest run --config vitest.client.config.ts",
