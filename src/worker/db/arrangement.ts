@@ -291,15 +291,8 @@ export async function restoreArrangement(
       .bind(JSON.stringify(undo.moved)),
     db
       .prepare(
-        `DELETE FROM tech_subcategories
-         WHERE (tech_id, subcategory_id) IN (
-           SELECT value ->> 'tech_id', value ->> 'subcategory_id' FROM json_each(?)
-         )`,
-      )
-      .bind(JSON.stringify(undo.placed)),
-    db
-      .prepare(
         // 後から大分類だけを選び直した技術には足さない。足すと、選び直した大分類が置き場所に合わせて変わる。
+        // 置き場所の有無で見分けるので、足した置き場所を外す前に行う。
         `INSERT OR IGNORE INTO tech_subcategories (tech_id, subcategory_id, sort_order)
          SELECT t.id, s.id, old.value ->> 'sort_order'
          FROM json_each(?1) AS old
@@ -310,6 +303,14 @@ export async function restoreArrangement(
            OR EXISTS (SELECT 1 FROM tech_subcategories ts WHERE ts.tech_id = t.id)`,
       )
       .bind(JSON.stringify(undo.unplaced), JSON.stringify(undo.techs)),
+    db
+      .prepare(
+        `DELETE FROM tech_subcategories
+         WHERE (tech_id, subcategory_id) IN (
+           SELECT value ->> 'tech_id', value ->> 'subcategory_id' FROM json_each(?)
+         )`,
+      )
+      .bind(JSON.stringify(undo.placed)),
     db
       .prepare(
         `UPDATE tech_subcategories

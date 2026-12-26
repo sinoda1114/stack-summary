@@ -487,6 +487,15 @@ describe("元に戻す前に、別の画面で保存した内容", () => {
     expect(await classifiedBy("alpha")).toBe("user");
   });
 
+  it("技術の移動を戻すと、後から残りの置き場所も同じ移動先へ移していても、元の置き場所に戻る", async () => {
+    await patchTech(env.DB, "alpha", { subcategoryIds: ["backend.api", "backend.auth"] }, NOW);
+    const undo = await send("POST", "/api/techs/alpha/place", { fromId: "backend.api", toId: "frontend.ui" });
+    await send("POST", "/api/techs/alpha/place", { fromId: "backend.auth", toId: "frontend.ui" });
+    await restore(undo);
+    expect((await shelves())["backend.api"]).toContain("alpha");
+    expect(await categoryOf("alpha")).toBe("backend");
+  });
+
   it("小分類の削除を戻しても、後から分類し直した技術は、選んだ置き場所と大分類に残る", async () => {
     const undo = await send("DELETE", "/api/subcategories/backend.api");
     await patchTech(env.DB, "alpha", { subcategoryIds: ["frontend.ui"] }, NOW);
