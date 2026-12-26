@@ -34,6 +34,7 @@ export async function mergeTech(
     return { ok: false, code: "reason_conflict" };
   }
   const statements: D1PreparedStatement[] = [
+    // site_url は、読んだ後に保存された URL も失わないよう、ここで読む。
     db
       .prepare(
         `UPDATE techs

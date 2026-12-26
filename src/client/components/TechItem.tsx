@@ -107,13 +107,15 @@ function RatePanel(props: TechItemProps & { children: ReactNode }) {
       <TechExcerpt note={note} />
       <div className="rate-links">
         <Link to={`/techs/${props.id}`}>詳しく見る</Link>
-        {note === null || note === "failed" || note.siteUrl === null ? null : <SiteLink url={note.siteUrl} />}
+        <SiteLink url={note === null || note === "failed" ? null : note.siteUrl} />
       </div>
       <div className="rate-options">
-        {TECH_STATUSES.map((status) => (
+        {TECH_STATUSES.map((status, index) => (
           <button
             key={status}
             type="button"
+            // 上のリンクではなく評価から始め、開いてすぐ Enter で評価できるようにする。
+            data-autofocus={index === 0 || undefined}
             aria-pressed={status === props.status}
             disabled={saving}
             onClick={() => void rate(status)}

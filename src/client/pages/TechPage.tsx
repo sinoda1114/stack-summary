@@ -45,7 +45,8 @@ function TechView() {
   const [detail, setDetail] = useState<TechDetail | null>(null);
   const [status, setStatus] = useState<TechStatus | null>(null);
   const [reason, setReason] = useState("");
-  const [siteUrl, setSiteUrl] = useState("");
+  // 触るまでは null。ほかの保存のついでに、画面を開いた後で入った URL を消さない。
+  const [siteUrlDraft, setSiteUrlDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -67,7 +68,7 @@ function TechView() {
       setDetail(result.data);
       setStatus(result.data.status);
       setReason(result.data.reason ?? "");
-      setSiteUrl(result.data.siteUrl ?? "");
+      setSiteUrlDraft(null);
     });
     return () => {
       current = false;
@@ -82,7 +83,6 @@ function TechView() {
   }
 
   const selectedStatus = status;
-  const savedSiteUrl = detail.siteUrl ?? "";
   const aliases = detail.aliases.map((alias) => alias.label).filter((label) => label !== detail.name);
 
   async function save(): Promise<void> {
@@ -95,7 +95,7 @@ function TechView() {
       body: JSON.stringify({
         status: selectedStatus,
         reason,
-        siteUrl: siteUrl === savedSiteUrl ? undefined : siteUrl,
+        siteUrl: siteUrlDraft ?? undefined,
       }),
     });
     if (!result.success) {
@@ -104,13 +104,13 @@ function TechView() {
     }
     setNotice(null);
     setDetail(result.data);
-    setSiteUrl(result.data.siteUrl ?? "");
+    setSiteUrlDraft(null);
   }
 
   return (
     <Stack gap="lg">
       <Title order={1}>{detail.name}</Title>
-      {detail.siteUrl === null ? null : <SiteLink url={detail.siteUrl} />}
+      <SiteLink url={detail.siteUrl} />
       {notice === null ? null : <Text className="note">{notice}</Text>}
       <Text className="meta">
         最終更新 {formatDate(detail.updatedAt)}
@@ -140,8 +140,8 @@ function TechView() {
               label="公式サイト"
               type="url"
               placeholder="https://"
-              value={siteUrl}
-              onChange={(event) => setSiteUrl(event.currentTarget.value)}
+              value={siteUrlDraft ?? detail.siteUrl ?? ""}
+              onChange={(event) => setSiteUrlDraft(event.currentTarget.value)}
             />
             <Button variant="filled" onClick={() => void save()}>保存</Button>
           </Stack>

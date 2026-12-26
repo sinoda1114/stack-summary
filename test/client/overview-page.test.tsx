@@ -332,6 +332,8 @@ describe("全体図", () => {
     const link = await screen.findByRole("link", { name: /公式サイト hono\.dev/ });
     expect(link.getAttribute("href")).toBe("https://hono.dev/");
     expect(link.getAttribute("target")).toBe("_blank");
+    const firstRating = document.querySelector(".rate-options button");
+    await waitFor(() => expect(document.activeElement).toBe(firstRating));
   });
 
   it("評価を保存できないときは、元の状態のまま理由を出す", async () => {
