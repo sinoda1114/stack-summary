@@ -160,7 +160,7 @@ describe("全体図の上での編集", () => {
   });
 
   it("2 つの小分類にある技術を、もう片方の小分類へ動かすと、1 つにまとまる", async () => {
-    shown[0]?.subcategories[1]?.techs.push({ id: "bash", name: "Bash", status: "unrated", memoCount: 0, stars: 0 });
+    shown[0]?.subcategories[1]?.techs.push({ id: "bash", name: "Bash", status: "unrated", memoCount: 0, stars: 0, siteUrl: null });
     await renderPage();
     drag(tech("lang", "Bash"), tech("runtime", "Bash"));
     expect(names("runtime")).toEqual(["Bun", "Bash"]);
@@ -474,7 +474,7 @@ describe("全体図の上での編集", () => {
 });
 
 function item(name: string): OverviewTech {
-  return { id: name.toLowerCase(), name, status: "unrated", memoCount: 0, stars: 0 };
+  return { id: name.toLowerCase(), name, status: "unrated", memoCount: 0, stars: 0, siteUrl: null };
 }
 
 function overview(): OverviewCategory[] {

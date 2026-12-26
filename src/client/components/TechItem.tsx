@@ -9,7 +9,7 @@ import { useLongPress } from "../hooks/useLongPress";
 import type { OverviewTech } from "../shelf";
 import { starStyle } from "../starColor";
 import { useStatuses } from "../statuses";
-import { SiteLink } from "./SiteLink";
+import { OpenSiteIcon, SiteLink, siteLinkOf } from "./SiteLink";
 import { StatusIcon } from "./StatusIcon";
 
 type TechItemProps = {
@@ -45,6 +45,7 @@ export function TechItem(props: TechItemProps) {
   }, [opened, onPanel]);
   const longPress = useLongPress(props.onMenu);
   const style = starStyle(tech.stars);
+  const site = siteLinkOf(tech.siteUrl);
   if (onStars === null) {
     return (
       <Link className="tech-item" to={`/techs/${tech.id}`} style={style}>
@@ -71,6 +72,11 @@ export function TechItem(props: TechItemProps) {
           <StatusIcon status={tech.status} />
           <span>{"★".repeat(tech.stars) + "☆".repeat(MAX_STARS - tech.stars)}</span>
         </span>
+        {site === null ? null : (
+          <a className="tech-site" {...site.anchor} aria-label={`${tech.name} の公式サイト`} title={`公式サイト ${site.host}`}>
+            <OpenSiteIcon />
+          </a>
+        )}
         <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md" trapFocus returnFocus>
           <Popover.Target>
             <button type="button" aria-label={`${tech.name} の評価と移動`} onClick={() => setOpened(!opened)}>
