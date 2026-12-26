@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -110,6 +110,18 @@ describe("状態とスターの付け方", () => {
 
     fireEvent.pointerLeave(cell);
     expect(screen.queryByRole("link", { name: "詳しく見る" })).toBeNull();
+  });
+
+  it("メニューの下で説明を読み、詳細へ移り、小分類を移す窓を開ける", async () => {
+    await renderOverview();
+    fireEvent.contextMenu(tech("Hono"));
+    expect(await screen.findByText("軽いから")).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "詳しく見る" }).getAttribute("href")).toBe("/techs/hono");
+    await userEvent.click(screen.getByRole("menuitem", { name: "小分類を移す・消す" }));
+    const panel = await screen.findByRole("dialog", { name: "Hono の評価と移動" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(within(panel).getByRole("combobox", { name: "別の小分類へ移す" })).toBeTruthy();
+    expect(within(panel).queryByRole("button", { name: "採用中" })).toBeNull();
   });
 
   it("状態を付けた直後は、元に戻せる", async () => {

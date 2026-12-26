@@ -10,11 +10,12 @@ export function siteLinkOf(value: string | null) {
   return { anchor: { href: url.href, target: "_blank", rel: "noreferrer" }, host: url.host.replace(/^www\./, "") };
 }
 
-/** 別のタブで開くことを示すアイコン。 */
+/** 公式サイトを示す地球のアイコン。 */
 export function OpenSiteIcon() {
   return (
-    <svg className="open-site-icon" width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
+    <svg className="open-site-icon" width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx={12} cy={12} r={9} />
+      <path d="M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18" />
     </svg>
   );
 }
@@ -27,7 +28,7 @@ export function SiteLink(props: { url: string | null }) {
   }
   return (
     <a className="site-link" {...site.anchor}>
-      公式サイト <small>{site.host} ↗</small>
+      <OpenSiteIcon /> 公式サイト <small>{site.host}</small>
     </a>
   );
 }
