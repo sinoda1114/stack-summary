@@ -364,21 +364,32 @@ describe("全体図", () => {
     expect(screen.getByTestId("url").textContent).toBe("?status=adopted");
   });
 
-  it("多い行は 5 件だけ出し、「ほか」で開く。絞り込み中は全部出す", async () => {
+  it("多い行もはじめから全部出し、「閉じる」で 5 件にする。絞り込み中は閉じた行も全部出す", async () => {
     stubBrowser();
     stubOverview([category("backend", "バックエンド", many(7))]);
     renderPage();
 
-    const more = await screen.findByRole("button", { name: "バックエンド の ほか 2 件" });
+    const close = await screen.findByRole("button", { name: "バックエンド を閉じる" });
+    expect(screen.getByRole("button", { name: "Tech7" })).toBeTruthy();
+    await userEvent.click(close);
+    expect(screen.getByRole("button", { name: "Tech5" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Tech6" })).toBeNull();
-    await userEvent.click(more);
+    await userEvent.click(screen.getByRole("button", { name: "バックエンド の ほか 2 件" }));
     expect(screen.getByRole("button", { name: "Tech7" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "バックエンド を閉じる" }));
-    expect(screen.queryByRole("button", { name: "Tech7" })).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "未評価 7" }));
     expect(screen.getByRole("button", { name: "Tech7" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /ほか/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /ほか|閉じる/ })).toBeNull();
+  });
+
+  it("5 件までの行には「閉じる」を出さない", async () => {
+    stubBrowser();
+    stubOverview([category("backend", "バックエンド", many(5))]);
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Tech5" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /閉じる/ })).toBeNull();
   });
 
   it("「⋯」を押すと、理由を見せる。理由が無ければ最新のメモの出だしを見せる", async () => {
@@ -510,7 +521,7 @@ describe("全体図", () => {
     expect(screen.getByLabelText<HTMLTextAreaElement>("原文").value).toBe("書きかけ");
   });
 
-  it("別の画面から戻ると、開いた行とスクロールの位置が戻る", async () => {
+  it("別の画面から戻ると、閉じた行とスクロールの位置が戻る", async () => {
     stubBrowser();
     const scrollTo = vi.fn();
     vi.stubGlobal("scrollTo", scrollTo);
@@ -527,18 +538,18 @@ describe("全体図", () => {
         </MemoryRouter>
       </MantineProvider>,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "バックエンド の ほか 2 件" }));
+    await userEvent.click(await screen.findByRole("button", { name: "バックエンド を閉じる" }));
     vi.stubGlobal("scrollY", 640);
     await userEvent.click(screen.getByRole("link", { name: "別の画面" }));
     await userEvent.click(screen.getByRole("button", { name: "戻る" }));
 
-    expect(await screen.findByRole("button", { name: "Tech7" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "バックエンド の ほか 2 件" })).toBeTruthy();
     expect(scrollTo).toHaveBeenCalledWith(0, 640);
 
     scrollTo.mockClear();
     await userEvent.click(screen.getByRole("link", { name: "別の画面" }));
     await userEvent.click(screen.getByRole("link", { name: "全体図を開き直す" }));
-    expect(await screen.findByRole("button", { name: "バックエンド の ほか 2 件" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "バックエンド を閉じる" })).toBeTruthy();
     expect(scrollTo).not.toHaveBeenCalled();
   });
 });

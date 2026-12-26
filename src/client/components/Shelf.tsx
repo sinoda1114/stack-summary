@@ -24,7 +24,8 @@ type ShelfProps = {
   category: OverviewCategory;
   rows: Row[];
   filtering: boolean;
-  openRows: readonly string[];
+  /** 既定から切り替えた行。技術の行は開いた状態、空の小分類は隠した状態が既定。 */
+  toggledRows: readonly string[];
   onToggleRow: (key: string) => void;
   onStars: (tech: OverviewTech, stars: number, byKeyboard: boolean) => void;
   onRated: (tech: OverviewTech, status: TechStatus) => void;
@@ -100,7 +101,7 @@ function ShelfRow(
   const { category, row, editor, arranging, filtering, starOrder } = props;
   const { subcategory } = row;
   const rowKey = `${category.id}/${row.key}`;
-  const open = props.openRows.includes(rowKey);
+  const open = !props.toggledRows.includes(rowKey);
   const foldable = !filtering && row.techs.length > ROW_LIMIT;
   const visible = foldable && !open ? row.techs.slice(0, ROW_LIMIT) : row.techs;
   const rowId = subcategory?.id ?? null;
@@ -182,7 +183,7 @@ function ShelfRow(
         {foldable ? (
           <button
             type="button"
-            className="text-button shelf-more"
+            className="text-button shelf-fold"
             aria-expanded={open}
             aria-label={`${row.label ?? category.name} ${open ? "を閉じる" : `の ほか ${row.techs.length - ROW_LIMIT} 件`}`}
             onClick={() => props.onToggleRow(rowKey)}
@@ -267,7 +268,7 @@ function ShelfFoot(props: ShelfProps & { categoryId: string; arranging: ShelfEdi
   const { category, categoryId, arranging } = props;
   const [adding, setAdding] = useState(false);
   const key = emptyKey(categoryId);
-  const showsEmpty = props.openRows.includes(key);
+  const showsEmpty = props.toggledRows.includes(key);
   const empty = category.subcategories.filter((item) => item.techs.length === 0).length;
   if (adding) {
     return (

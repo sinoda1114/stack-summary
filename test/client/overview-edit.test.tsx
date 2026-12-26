@@ -403,7 +403,6 @@ describe("全体図の上での編集", () => {
     for (const name of ["Bend", "Rust", "Go", "Zig"]) {
       fireEvent.click(tech("lang", name));
     }
-    fireEvent.click(within(row("lang")).getByRole("button", { name: /ほか/ }));
     fireEvent.click(tech("lang", "Lua"));
     fireEvent.click(within(row("lang")).getByRole("button", { name: /閉じる/ }));
     tech("lang", "Bash").focus();

@@ -565,7 +565,7 @@ body:has(.sidebar-drawer) {
 
 .shelf {
   break-inside: avoid;
-  padding-bottom: 20px;
+  padding-bottom: 36px;
 }
 
 .text-button {
@@ -581,21 +581,25 @@ body:has(.sidebar-drawer) {
   text-decoration: underline;
 }
 
-.shelf-more {
+.shelf-fold {
   min-height: 38px;
   padding: 0 10px;
   font-size: 14px;
 }
 
-.shelf h2 {
-  padding-bottom: 6px;
+.shelf-fold[aria-expanded="true"] {
   color: var(--stack-dimmed);
-  font-size: 14px;
-  font-weight: 500;
+}
+
+.shelf h2 {
+  padding-bottom: 8px;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 .shelf h2 small {
-  margin-left: 4px;
+  margin-left: 6px;
   color: var(--stack-dimmed);
   font-size: 14px;
   font-weight: 400;
@@ -848,7 +852,7 @@ select,
 
 @media (max-width: 767px) {
   .sheet .tech-item,
-  .shelf-more,
+  .shelf-fold,
   .status-filter button {
     min-height: 44px;
   }

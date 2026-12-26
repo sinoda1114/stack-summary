@@ -50,7 +50,7 @@ export function OverviewPage() {
   // 状態は技術だけが持つので、状態で絞っている間はメモを出さない。
   const searchesMemos = searched.length > 0 && status === null;
   const memoSearch = useMemoSearch(searchesMemos ? { q: searched, tag } : null);
-  const [openRows, setOpenRows] = useKeptView(
+  const [toggledRows, setToggledRows] = useKeptView(
     categories !== null &&
       (!searchesMemos || memoSearch.memos !== null || memoSearch.error !== null),
   );
@@ -119,7 +119,7 @@ export function OverviewPage() {
   }, [tag, searched, attempt]);
 
   function toggleRow(key: string): void {
-    setOpenRows(openRows.includes(key) ? openRows.filter((item) => item !== key) : [...openRows, key]);
+    setToggledRows(toggledRows.includes(key) ? toggledRows.filter((item) => item !== key) : [...toggledRows, key]);
   }
 
   function setStars(tech: OverviewTech, stars: number, byKeyboard: boolean): void {
@@ -157,7 +157,7 @@ export function OverviewPage() {
   const shelves = (categories ?? [])
     .filter((category) => category.id !== null || filtering)
     .map((category) => {
-      const showsEmpty = arrangeable && openRows.includes(emptyKey(category.id));
+      const showsEmpty = arrangeable && toggledRows.includes(emptyKey(category.id));
       return { category, rows: shelfRows(category, status, showsEmpty, starOrder.starsForOrder) };
     })
     .filter((shelf) => shelf.rows.length > 0);
@@ -258,7 +258,7 @@ export function OverviewPage() {
             category={category}
             rows={rows}
             filtering={filtering}
-            openRows={openRows}
+            toggledRows={toggledRows}
             onToggleRow={toggleRow}
             onStars={setStars}
             onRated={setStatus}
