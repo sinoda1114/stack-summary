@@ -95,6 +95,60 @@ describe("取り込み", () => {
     expect(await rows()).toEqual(classified);
   });
 
+  it("後の取り込みで AI が同じ大分類だけを選んでも、前に付いた小分類は残る", async () => {
+    await insertSubcategory("sub-hono", "backend", "Web フレームワーク");
+    const importHono = async (text: string, categoryId: string, subcategoryIds: string[]) =>
+      executeImport(
+        immediateStep(),
+        runner(scripted([splitBody(text, 0), extractBody("Hono", "subject", [], "Cloudflare")]).generator, {
+          version: "test",
+          async classify() {
+            return {
+              categoryId,
+              subcategories: subcategoryIds.map((subcategoryId) => ({ kind: "existing", subcategoryId })),
+              confidence: 1,
+            };
+          },
+        }),
+        await queue(text),
+      );
+    const placed = async () =>
+      (
+        await env.DB.prepare(
+          `SELECT t.category_id, ts.subcategory_id FROM techs t
+           LEFT JOIN tech_subcategories ts ON ts.tech_id = t.id`,
+        ).all()
+      ).results;
+
+    await importHono("Hono がよい", "backend", ["sub-hono"]);
+    await importHono("Hono をまた見た", "backend", []);
+    expect(await placed()).toEqual([{ category_id: "backend", subcategory_id: "sub-hono" }]);
+
+    await importHono("Hono は画面にも使う", "frontend", []);
+    expect(await placed()).toEqual([{ category_id: "frontend", subcategory_id: null }]);
+  });
+
+  it("別の取り込みに正式名だけで出ても、前の別名とタグは残り、略称が二重登録にならない", async () => {
+    const importTechs = async (text: string, name: string, aliases: string[], vendor: string) =>
+      executeImport(
+        immediateStep(),
+        runner(scripted([splitBody(text, 0), extractBody(name, "subject", aliases, vendor)]).generator),
+        await queue(text),
+      );
+    await importTechs("Cloudflare Workers（CFW）を使う", "Cloudflare Workers", ["CFW"], "Cloudflare");
+    await importTechs("Cloudflare Workers をまた見た", "Cloudflare Workers", ["workerd"], "Edge");
+    await importTechs("CFW が速い", "CFW", [], "Cloudflare");
+
+    const techs = await env.DB.prepare("SELECT name FROM techs").all();
+    expect(techs.results).toEqual([{ name: "Cloudflare Workers" }]);
+    const aliases = await env.DB.prepare("SELECT alias FROM tech_aliases ORDER BY alias_key").all();
+    expect(aliases.results).toEqual([{ alias: "CFW" }, { alias: "Cloudflare Workers" }, { alias: "workerd" }]);
+    const tags = await env.DB.prepare(
+      "SELECT g.name FROM tech_tags tt JOIN tags g ON g.id = tt.tag_id ORDER BY g.name",
+    ).all();
+    expect(tags.results).toEqual([{ name: "Cloudflare" }, { name: "Edge" }]);
+  });
+
   it("分類の答えが形に合わない技術があっても、取り込みを終えて名前を残す", async () => {
     const importId = await queue("Hono がよい");
     const step = immediateStep();
