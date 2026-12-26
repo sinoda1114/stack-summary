@@ -8,16 +8,18 @@ import {
   findImportById,
   insertQueuedImport,
   listImports,
+  requeueImport,
   updateImport,
   type ImportRecord,
 } from "../db/imports";
+import type { ImportWorkflowParams } from "../workflows/import-workflow";
 
 const LIST_LIMIT = 50;
 
 export type ImportWorkflowClient = {
   create(options: {
     id?: string;
-    params?: { importId: string };
+    params?: ImportWorkflowParams;
   }): Promise<unknown>;
   get(id: string): Promise<unknown>;
 };
@@ -174,7 +176,7 @@ export async function reprocessImport(input: {
   id: string;
   now: string;
 }): Promise<{
-  status: 202 | 404 | 409;
+  status: 202 | 404 | 409 | 500;
   data: ImportResponse | null;
   error: { code: string; message: string } | null;
 }> {
@@ -186,23 +188,37 @@ export async function reprocessImport(input: {
       error: { code: "not_found", message: "取り込みが見つかりません" },
     };
   }
-  if (existing.status === "queued" || existing.status === "processing") {
+  // 待ちに戻してから起動するまでの間を短くするため、ID は先に決める。
+  const instanceId = await nextWorkflowId(input.workflow, input.id);
+  // 起動より先に待ちへ戻す。後だと、先に終わった処理の結果を待ちで上書きし、同時の再処理も 2 つ動く。
+  if (
+    existing.status === "queued" ||
+    existing.status === "processing" ||
+    !(await requeueImport(input.db, input.id, existing.status, input.now))
+  ) {
     return {
       status: 409,
       data: null,
       error: { code: "in_progress", message: "処理中です" },
     };
   }
-  const instanceId = await nextWorkflowId(input.workflow, input.id);
-  await input.workflow.create({
-    id: instanceId,
-    params: { importId: input.id },
-  });
-  await updateImport(input.db, input.id, {
-    status: "queued",
-    error: null,
-    now: input.now,
-  });
+  try {
+    await input.workflow.create({
+      id: instanceId,
+      params: { importId: input.id, resume: existing.status === "failed" },
+    });
+  } catch {
+    await updateImport(input.db, input.id, {
+      status: existing.status,
+      error: existing.error,
+      now: input.now,
+    });
+    return {
+      status: 500,
+      data: null,
+      error: { code: "workflow", message: "Workflow を起動できませんでした" },
+    };
+  }
   const updated = await findImportById(input.db, input.id);
   if (updated === null) {
     throw new Error("取り込みを読めませんでした");

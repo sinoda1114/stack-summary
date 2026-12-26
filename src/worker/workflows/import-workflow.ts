@@ -16,6 +16,8 @@ import { executeImport, type ImportStepRunner } from "./import-run";
 
 export type ImportWorkflowParams = {
   importId: string;
+  /** 失敗した取り込みのやり直し。保存まで済んでいれば、そのメモから続ける。 */
+  resume?: boolean;
 };
 
 // 仮: Cloudflare Workflows。見込む上限は 1 日 3000 ステップ、呼び出しあたり CPU 10 ミリ秒。Queues は使わない。
@@ -55,6 +57,7 @@ export class ImportWorkflow extends WorkflowEntrypoint<Env, ImportWorkflowParams
         matchNear: nearTechMatcher(decider),
       },
       event.payload.importId,
+      event.payload.resume,
     );
   }
 }

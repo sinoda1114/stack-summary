@@ -90,6 +90,23 @@ export async function insertQueuedImport(
     .run();
 }
 
+/** 終わった取り込みを待ちに戻す。読んだ後に状態が変わっていれば false。 */
+export async function requeueImport(
+  db: D1Database,
+  id: string,
+  from: "done" | "failed",
+  now: string,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE imports SET status = 'queued', error = NULL, updated_at = ?
+       WHERE id = ? AND status = ?`,
+    )
+    .bind(now, id, from)
+    .run();
+  return result.meta.changes > 0;
+}
+
 export async function updateImport(
   db: D1Database,
   id: string,

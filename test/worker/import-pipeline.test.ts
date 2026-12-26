@@ -29,6 +29,7 @@ import {
   type ImportStepRunner,
 } from "../../src/worker/workflows/import-run";
 import type { ImportRunner } from "../../src/worker/workflows/import-steps";
+import type { ImportWorkflowParams } from "../../src/worker/workflows/import-workflow";
 
 const NOW = "2026-10-10T00:00:00.000Z";
 
@@ -484,6 +485,83 @@ describe("取り込み", () => {
     expect(await nextWorkflowId(workflow, importId)).toBe(`${importId}-2`);
   });
 
+  it("再処理は、待ちに戻してから Workflow を起動し、同時に頼んでも 1 つだけ動く", async () => {
+    const importId = await failedImport("前の失敗");
+    const seen: (string | undefined)[] = [];
+    const workflow = fakeWorkflow();
+    const create = workflow.create;
+    workflow.create = async (options) => {
+      seen.push((await findImportById(env.DB, importId))?.status);
+      return create(options);
+    };
+    const reprocess = () => reprocessImport({ db: env.DB, workflow, id: importId, now: NOW });
+
+    const results = await Promise.all([reprocess(), reprocess()]);
+    expect(results.map((result) => result.status).sort()).toEqual([202, 409]);
+    expect(seen).toEqual(["queued"]);
+  });
+
+  it("再処理の Workflow を起動できなければ、前の結果に戻して知らせ、また頼める", async () => {
+    const importId = await failedImport("前の失敗");
+    const workflow = fakeWorkflow();
+    const refused = await reprocessImport({
+      db: env.DB,
+      workflow: {
+        ...workflow,
+        async create() {
+          throw new Error("起動できない");
+        },
+      },
+      id: importId,
+      now: NOW,
+    });
+    expect(refused).toMatchObject({ status: 500, error: { code: "workflow" } });
+    expect(await findImportById(env.DB, importId)).toMatchObject({ status: "failed", error: "前の失敗" });
+    expect((await reprocessImport({ db: env.DB, workflow, id: importId, now: NOW })).status).toBe(202);
+  });
+
+  it("メモの保存後に失敗した取り込みの再処理は、保存したメモから続け、分け直さない", async () => {
+    const importId = await queue("Hono がよい\nVite も見た\n今日は晴れ\nHono がよい");
+    const split = JSON.stringify({
+      memos: [
+        { title: "一つ目", from: 1, to: 1, memoDate: null },
+        { title: "二つ目", from: 2, to: 2, memoDate: null },
+        { title: "一つ目と同じ本文", from: 4, to: 4, memoDate: null },
+      ],
+      skippedCount: 1,
+    });
+    await executeImport(immediateStep(), runner(scripted([split]).generator), importId);
+    expect((await findImportById(env.DB, importId))?.status).toBe("failed");
+
+    const workflow = fakeWorkflow();
+    await reprocessImport({ db: env.DB, workflow, id: importId, now: NOW });
+    const params = workflow.created[0]?.params;
+    const extractions = scripted([extractBody("Hono", "subject", [], "Yusuke"), extractBody("Vite", "subject", [], "Evan")]);
+    await executeImport(immediateStep(), runner(extractions.generator), importId, params?.resume);
+
+    expect(await findImportById(env.DB, importId)).toMatchObject({ status: "done", memoCount: 2, skippedCount: 1 });
+    const attached = await env.DB.prepare(
+      `SELECT m.title, t.name FROM memos m
+       LEFT JOIN memo_techs mt ON mt.memo_id = m.id LEFT JOIN techs t ON t.id = mt.tech_id ORDER BY m.title`,
+    ).all();
+    expect(attached.results).toEqual([
+      { title: "一つ目", name: "Hono" },
+      { title: "二つ目", name: "Vite" },
+    ]);
+  });
+
+  it("メモが揃っていない失敗と、完了した取り込みの再処理は、原文から分け直す", async () => {
+    const importId = await queue("Hono がよい");
+    await executeImport(immediateStep(), runner(scripted([]).generator), importId);
+    const retried = scripted([splitBody("題", 0), emptyExtract()]);
+    await executeImport(immediateStep(), runner(retried.generator), importId, true);
+    expect(await findImportById(env.DB, importId)).toMatchObject({ status: "done", memoCount: 1 });
+
+    const workflow = fakeWorkflow();
+    await reprocessImport({ db: env.DB, workflow, id: importId, now: NOW });
+    expect(workflow.created[0]?.params).toEqual({ importId, resume: false });
+  });
+
   it("Hono から Cloudflare Workers へ runs_on を書き、逆の組は足さない", async () => {
     await insertSubcategory("sub-hono", "backend", "Web フレームワーク");
     await insertSubcategory("sub-workers", "backend", "ランタイム");
@@ -686,6 +764,12 @@ async function queue(text: string): Promise<string> {
   return id;
 }
 
+async function failedImport(error: string): Promise<string> {
+  const id = await queue("本文");
+  await updateImport(env.DB, id, { status: "failed", error, now: NOW });
+  return id;
+}
+
 async function insertSubcategory(
   id: string,
   categoryId: string,
@@ -701,10 +785,10 @@ async function insertSubcategory(
 }
 
 function fakeWorkflow(): ImportWorkflowClient & {
-  created: { id?: string; params?: { importId: string } }[];
+  created: { id?: string; params?: ImportWorkflowParams }[];
 } {
   const ids = new Set<string>();
-  const created: { id?: string; params?: { importId: string } }[] = [];
+  const created: { id?: string; params?: ImportWorkflowParams }[] = [];
   return {
     created,
     async get(id: string): Promise<unknown> {

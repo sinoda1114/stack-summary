@@ -8,10 +8,12 @@ import {
   extractSavedMemo,
   failImport,
   finishImport,
+  loadSavedImport,
   markImportProcessing,
   saveImportMemos,
   splitImport,
   type ImportRunner,
+  type SavedImport,
 } from "./import-steps";
 import { relateSavedMemos } from "./relate-techs";
 
@@ -29,26 +31,16 @@ export async function executeImport(
   step: ImportStepRunner,
   runner: ImportRunner,
   importId: string,
+  resume = false,
 ): Promise<void> {
   try {
     await step.do("start", IMPORT_STEP_RETRY, async () => {
       await markImportProcessing(runner, importId);
     });
-    const splitMemos: SplitMemo[] = [];
-    let skippedCount = 0;
-    let start: number | null = 0;
-    while (start !== null) {
-      const from: number = start;
-      const part: SplitPart = await step.do(`split:${from}`, IMPORT_STEP_RETRY, () =>
-        splitImport(runner, importId, from),
-      );
-      splitMemos.push(...part.memos);
-      skippedCount += part.skippedCount;
-      start = part.next;
-    }
-    const memos = await step.do("save", IMPORT_STEP_RETRY, () =>
-      saveImportMemos(runner, importId, splitMemos),
-    );
+    const saved = resume
+      ? await step.do("resume", IMPORT_STEP_RETRY, () => loadSavedImport(runner, importId))
+      : null;
+    const { memos, skippedCount } = saved ?? (await splitAndSave(step, runner, importId));
     const pairs: { memo: SavedMemo; extracted: ExtractTechOutput }[] = [];
     for (const memo of memos) {
       const extracted = await step.do(
@@ -90,4 +82,27 @@ export async function executeImport(
       await failImport(runner, importId, error);
     });
   }
+}
+
+async function splitAndSave(
+  step: ImportStepRunner,
+  runner: ImportRunner,
+  importId: string,
+): Promise<SavedImport> {
+  const splitMemos: SplitMemo[] = [];
+  let skippedCount = 0;
+  let start: number | null = 0;
+  while (start !== null) {
+    const from: number = start;
+    const part: SplitPart = await step.do(`split:${from}`, IMPORT_STEP_RETRY, () =>
+      splitImport(runner, importId, from),
+    );
+    splitMemos.push(...part.memos);
+    skippedCount += part.skippedCount;
+    start = part.next;
+  }
+  const memos = await step.do("save", IMPORT_STEP_RETRY, () =>
+    saveImportMemos(runner, importId, splitMemos, skippedCount),
+  );
+  return { memos, skippedCount };
 }
