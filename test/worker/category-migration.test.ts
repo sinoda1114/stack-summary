@@ -41,7 +41,7 @@ describe("15 個の大分類への移行", () => {
     const infra = overview.find((category) => category.id === "infra");
     expect(infra?.subcategories.filter((item) => item.name === "ホスティング")).toMatchObject([{ id: "mine" }]);
     const count = await db.prepare("SELECT COUNT(*) AS n FROM subcategories").first<{ n: number }>();
-    expect(count?.n).toBe(152);
+    expect(count?.n).toBe(153);
   });
 
   it("本番に先に入れた見直しと 0004 が重なっても、小分類と利用者が変えた名前は変わらない", async () => {
