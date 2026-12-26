@@ -321,11 +321,7 @@ describe("全体図", () => {
 
   it("押して開いた画面から、公式サイトを別のタブで開ける", async () => {
     stubBrowser();
-    stubOverview([category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])], true, {
-      reason: null,
-      siteUrl: "https://hono.dev/",
-      memos: [],
-    });
+    stubOverview([category("backend", "バックエンド", [{ ...tech("hono", "Hono", "unrated"), siteUrl: "https://hono.dev/" }])]);
     renderPage();
 
     await userEvent.click(await screen.findByRole("button", { name: "Hono の評価と移動" }));
@@ -567,8 +563,8 @@ function Back() {
   );
 }
 
-function tech(id: string, name: string, status: TechStatus) {
-  return { id, name, status, memoCount: 1, stars: 0 };
+function tech(id: string, name: string, status: TechStatus): { id: string; name: string; status: TechStatus; memoCount: number; stars: number; siteUrl: string | null } {
+  return { id, name, status, memoCount: 1, stars: 0, siteUrl: null };
 }
 
 function category(id: string | null, name: string, techs: ReturnType<typeof tech>[]) {

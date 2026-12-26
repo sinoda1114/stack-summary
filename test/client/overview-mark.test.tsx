@@ -29,7 +29,7 @@ beforeEach(() => {
       saved.push({ url: String(input), body: JSON.parse(String(init.body)) });
     }
     const url = String(input);
-    const data = url.startsWith("/api/overview") ? overview() : url.startsWith("/api/techs/") ? { reason: null, siteUrl: null, memos: [] } : [];
+    const data = url.startsWith("/api/overview") ? overview() : url.startsWith("/api/techs/") ? { reason: "軽いから", siteUrl: null, memos: [] } : [];
     return Response.json({ success: true, data, error: null });
   });
 });
@@ -87,6 +87,29 @@ describe("状態とスターの付け方", () => {
     fireEvent.contextMenu(tech("Astro 採用中"));
     await screen.findByRole("menuitem", { name: "スター 1" });
     expect(screen.queryByRole("menuitem", { name: /^公式サイト/ })).toBeNull();
+  });
+
+  it("マウスを置いて待つと、説明と URL の見えるリンクが出る。通り過ぎただけでは出ず、離すと消える", async () => {
+    await renderOverview();
+    const cell = tech("Hono").parentElement as HTMLElement;
+    vi.useFakeTimers();
+    fireEvent.pointerEnter(cell, { pointerType: "mouse" });
+    act(() => void vi.advanceTimersByTime(300));
+    fireEvent.pointerLeave(cell);
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(screen.queryByRole("link", { name: "詳しく見る" })).toBeNull();
+
+    fireEvent.pointerEnter(cell, { pointerType: "mouse" });
+    act(() => void vi.advanceTimersByTime(600));
+    vi.useRealTimers();
+    expect(await screen.findByText("軽いから")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "詳しく見る" }).getAttribute("href")).toBe("/techs/hono");
+    expect(screen.getByRole("link", { name: /公式サイト hono\.dev/ }).getAttribute("href")).toBe("https://www.hono.dev/");
+    fireEvent.click(tech("Hono"));
+    expect(tech("Hono スター 1")).toBeTruthy();
+
+    fireEvent.pointerLeave(cell);
+    expect(screen.queryByRole("link", { name: "詳しく見る" })).toBeNull();
   });
 
   it("状態を付けた直後は、元に戻せる", async () => {
