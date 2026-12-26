@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadOverview } from "../../src/worker/db/overview";
-import { mergeSubcategory } from "../../src/worker/db/subcategory-admin";
+import { mergeSubcategory, patchSubcategory } from "../../src/worker/db/subcategory-admin";
 import { classifyTechRow } from "../../src/worker/db/taxonomy";
 import { loadTechDetail, patchTech } from "../../src/worker/db/tech-detail";
 import { registerArrangementRoutes } from "../../src/worker/routes/arrangement";
@@ -145,6 +145,89 @@ describe("全体図の並べ替えと移動", () => {
       "backend.auth": ["gamma", "late"],
       "frontend.ui": ["late", "react"],
     });
+  });
+
+  it("小分類の並べ替えを取り消しても、その後の改名、移動、削除は残る", async () => {
+    await insertSubcategory("backend.db", "backend", 4);
+    const undo = await send("POST", "/api/subcategories/backend.db/place", {
+      categoryId: "backend",
+      order: ["backend.db", "backend.auth", "backend.api"],
+    });
+    await patchSubcategory(env.DB, "backend.db", { name: "データベース" });
+    await send("POST", "/api/subcategories/backend.auth/place", {
+      categoryId: "frontend",
+      order: ["backend.auth", "frontend.ui"],
+    });
+    await send("DELETE", "/api/subcategories/backend.api?moveTo=backend.db");
+
+    await send("POST", "/api/arrangement/restore", undo);
+    expect(await subcategories()).toEqual([
+      { id: "backend.auth", category_id: "frontend", name: "backend.auth", sort_order: 1 },
+      { id: "backend.db", category_id: "backend", name: "データベース", sort_order: 4 },
+      { id: "frontend.ui", category_id: "frontend", name: "frontend.ui", sort_order: 2 },
+    ]);
+  });
+
+  it("小分類の移動を取り消すと元の大分類と順番に戻り、その後に付けた名前は残る", async () => {
+    const undo = await send("POST", "/api/subcategories/backend.auth/place", {
+      categoryId: "frontend",
+      order: ["backend.auth", "frontend.ui"],
+    });
+    await patchSubcategory(env.DB, "backend.auth", { name: "認証" });
+    await send("POST", "/api/arrangement/restore", undo);
+    expect(await subcategories()).toEqual([
+      { id: "backend.api", category_id: "backend", name: "backend.api", sort_order: 1 },
+      { id: "backend.auth", category_id: "backend", name: "認証", sort_order: 2 },
+      { id: "frontend.ui", category_id: "frontend", name: "frontend.ui", sort_order: 3 },
+    ]);
+  });
+
+  it("移した小分類を、その後また別の大分類へ移していたら、取り消してもそこに残る", async () => {
+    const undo = await send("POST", "/api/subcategories/backend.auth/place", {
+      categoryId: "frontend",
+      order: ["backend.auth", "frontend.ui"],
+    });
+    await send("POST", "/api/subcategories/backend.auth/place", { categoryId: "infra", order: ["backend.auth"] });
+    await send("POST", "/api/arrangement/restore", undo);
+    expect((await subcategories()).find((row) => row.id === "backend.auth")).toMatchObject({
+      category_id: "infra",
+      sort_order: 1,
+    });
+    expect(await classifiedBy("gamma")).toBe("user");
+  });
+
+  it("技術の移動を取り消しても、その後に足した置き場所は残り、利用者の分類のままにする", async () => {
+    const undo = await send("POST", "/api/techs/alpha/place", { fromId: "backend.api", toId: "backend.auth" });
+    await patchTech(env.DB, "alpha", { subcategoryIds: ["backend.auth", "frontend.ui"] }, NOW);
+    await send("POST", "/api/arrangement/restore", undo);
+    expect(await shelves()).toEqual({
+      "backend.api": ["alpha", "beta", "gamma"],
+      "backend.auth": ["gamma"],
+      "frontend.ui": ["alpha", "react"],
+    });
+    expect(await classifiedBy("alpha")).toBe("user");
+  });
+
+  it("小分類の削除を取り消すと中の技術も戻り、その後に選び直した分類は残る", async () => {
+    const undo = await send("DELETE", "/api/subcategories/backend.api");
+    await patchTech(env.DB, "alpha", { subcategoryIds: ["frontend.ui"] }, NOW);
+    await send("POST", "/api/arrangement/restore", undo);
+    expect(await shelves()).toEqual({
+      "backend.api": ["alpha", "beta", "gamma"],
+      "backend.auth": ["gamma"],
+      "frontend.ui": ["alpha", "react"],
+    });
+    expect(await categoryOf("alpha")).toBe("frontend");
+    expect(await classifiedBy("alpha")).toBe("user");
+    expect(await classifiedBy("beta")).toBe("model");
+  });
+
+  it("取り消しを 2 度送っても、1 度目と同じ結果になる", async () => {
+    const undo = await send("DELETE", "/api/subcategories/backend.api?moveTo=frontend.ui");
+    await send("POST", "/api/arrangement/restore", undo);
+    const once = await rows();
+    await send("POST", "/api/arrangement/restore", undo);
+    expect(await rows()).toEqual(once);
   });
 
   it("並べ替えとその取り消しは、技術の最終更新日を変えない", async () => {
@@ -348,6 +431,20 @@ async function rows() {
     env.DB.prepare("SELECT * FROM tech_subcategories ORDER BY tech_id, subcategory_id"),
   ]);
   return [subcategories?.results, techs?.results, links?.results];
+}
+
+async function subcategories() {
+  const listed = await env.DB.prepare("SELECT id, category_id, name, sort_order FROM subcategories ORDER BY id").all();
+  return listed.results;
+}
+
+async function insertSubcategory(id: string, categoryId: string, sortOrder: number): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at)
+     VALUES (?1, ?2, ?1, ?3, 'user', 1, ?4)`,
+  )
+    .bind(id, categoryId, sortOrder, NOW)
+    .run();
 }
 
 async function classifiedBy(id: string): Promise<string | null | undefined> {
