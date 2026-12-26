@@ -87,6 +87,18 @@ describe("メモと書き出しの画面", () => {
     );
   });
 
+  it("URL のすぐ後に続く日本語の区切りから先は、リンクに入れない", () => {
+    render(
+      <MemoText text="「https://example.com/a」、https://example.com/b。次は（https://example.com/c）と https://ja.wikipedia.org/wiki/日本語" />,
+    );
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "https://example.com/a",
+      "https://example.com/b",
+      "https://example.com/c",
+      "https://ja.wikipedia.org/wiki/日本語",
+    ]);
+  });
+
   it("取得に失敗したら日本語の理由を出す", async () => {
     stubMatch(false);
     vi.stubGlobal(

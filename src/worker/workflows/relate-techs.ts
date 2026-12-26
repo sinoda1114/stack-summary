@@ -1,3 +1,4 @@
+import { InvalidModelOutput } from "../ai/model-output";
 import { extractRelationCandidates } from "../ai/relate-candidates";
 import {
   judgeRelationKind,
@@ -12,6 +13,7 @@ import {
 import { aliasKey } from "../ingest/normalize";
 import type { ImportRunner } from "./import-steps";
 
+/** 関係は付け足しの情報なので、出力を読めなかったメモや組は飛ばし、保存済みの取り込みを失敗にしない。 */
 export async function relateSavedMemos(
   runner: ImportRunner,
   fallback: RelationJudge,
@@ -23,11 +25,16 @@ export async function relateSavedMemos(
       continue;
     }
     const context = `${memo.title}\n${memo.body}`;
-    const candidates = await extractRelationCandidates(runner.generator, {
-      model: runner.modelLight,
-      context,
-      techs: techs.map((tech) => ({ name: tech.name })),
-    });
+    const candidates = await nullIfUnreadable(
+      extractRelationCandidates(runner.generator, {
+        model: runner.modelLight,
+        context,
+        techs: techs.map((tech) => ({ name: tech.name })),
+      }),
+    );
+    if (candidates === null) {
+      continue;
+    }
     const allowed = new Map(techs.map((tech) => [tech.id, tech.name]));
     const seen = new Set<string>();
     for (const pair of candidates.pairs) {
@@ -46,12 +53,14 @@ export async function relateSavedMemos(
         seen.add(key);
         continue;
       }
-      const kind = await judgeRelationKind(fallback, {
-        from: { name: fromName },
-        to: { name: toName },
-        context,
-      });
-      if (kind === "none") {
+      const kind = await nullIfUnreadable(
+        judgeRelationKind(fallback, {
+          from: { name: fromName },
+          to: { name: toName },
+          context,
+        }),
+      );
+      if (kind === null || kind === "none") {
         continue;
       }
       if (
@@ -64,6 +73,18 @@ export async function relateSavedMemos(
         seen.add(key);
       }
     }
+  }
+}
+
+/** 通信などほかの失敗は投げたままにし、ステップのやり直しに任せる。 */
+async function nullIfUnreadable<T>(output: Promise<T>): Promise<T | null> {
+  try {
+    return await output;
+  } catch (error) {
+    if (error instanceof InvalidModelOutput) {
+      return null;
+    }
+    throw error;
   }
 }
 

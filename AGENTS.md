@@ -15,14 +15,14 @@ Claude Code / Codex / Cursor 共通の入口です。運用ルールの詳細は
 - 検証は AI 自身が実行して PASS / FAIL を示す。ユーザーをテスターにしない。
 - lockfile をコミットし、依存は lockfile どおりに入れる（`npm ci` / `pnpm install --frozen-lockfile` / `uv sync --frozen` 等）。秘密情報をログ・出力・コミットに出さない。
 
-## このプロジェクト固有の値（TODO: 埋める）
+## このプロジェクト固有の値
 
 | 項目 | 値 |
 |---|---|
-| 目的 | |
-| 技術スタック | |
-| デプロイ先 / 本番 URL | |
-| タスク管理（Project 板） | |
+| 目的 | メモから技術を抽出し、自分の stack の全体図にする（`docs/01_REQUIREMENTS.md`） |
+| 技術スタック | Cloudflare Workers（Hono、D1、Workflows、Workers AI）、React、Mantine、Vite、Vitest |
+| デプロイ先 / 本番 URL | Cloudflare Workers / https://stack-summary.sinoda.workers.dev 。main へのマージでは反映されず、手元の `npm run deploy` と D1 のマイグレーションで出す |
+| タスク管理（Project 板） | GitHub の Issue と PR |
 
 ## ローカルのテストとビルド
 

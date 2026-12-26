@@ -136,6 +136,9 @@ export async function loadTechDetail(
   };
 }
 
+/** 送られた内容の誤り。メッセージはそのまま画面に出す。 */
+export class InvalidTechPatch extends Error {}
+
 export async function patchTech(
   db: D1Database,
   id: string,
@@ -165,11 +168,11 @@ export async function patchTech(
       .bind(patch.categoryId)
       .first();
     if (category === null) {
-      throw new Error("大分類が見つかりません");
+      throw new InvalidTechPatch("大分類が見つかりません");
     }
   }
   if (patch.status !== undefined && !(await statusExists(db, patch.status))) {
-    throw new Error("状態が見つかりません");
+    throw new InvalidTechPatch("状態が見つかりません");
   }
   if (patch.subcategoryIds !== undefined) {
     await assertSubcategories(db, patch.subcategoryIds);
@@ -281,7 +284,7 @@ async function assertSubcategories(db: D1Database, subcategoryIds: readonly stri
     .bind(...subcategoryIds)
     .all<{ id: string }>();
   if (found.results.length !== new Set(subcategoryIds).size) {
-    throw new Error("小分類が見つかりません");
+    throw new InvalidTechPatch("小分類が見つかりません");
   }
 }
 

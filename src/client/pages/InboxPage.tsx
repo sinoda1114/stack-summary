@@ -1,5 +1,5 @@
 import { Button, Kbd, Select, Stack, Tabs, Text, TextInput, Title } from "@mantine/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { type TechStatus } from "../../shared/labels";
 import { requestJson } from "../api";
@@ -36,6 +36,8 @@ export function InboxPage() {
   const [rename, setRename] = useState("");
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [intoId, setIntoId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
 
   useEffect(() => {
     void reload();
@@ -63,6 +65,8 @@ export function InboxPage() {
     setMergeTargets(targets.data);
     setCategories(categoryBody.data);
     setLoaded(true);
+    // 統合は元に戻せないので、前の小分類で選んだ統合先を次へ引き継がない。
+    setIntoId(null);
     const first = review.data[0];
     if (first !== undefined) {
       setRename(first.name);
@@ -73,49 +77,41 @@ export function InboxPage() {
   const tabCount = (items: unknown[]) => (loaded ? ` ${items.length}` : "");
   const current = unrated[0];
 
-  async function saveStatus(): Promise<void> {
-    if (current === undefined || status === null) {
+  /** 一覧を取り直すまで次の保存を受けない。続けて押すと、同じ項目へ 2 回送ってしまう。 */
+  async function save(path: string, method: "PATCH" | "POST", body: Record<string, unknown>): Promise<void> {
+    if (busy.current) {
       return;
     }
-    const saved = await requestJson<unknown>(`/api/techs/${current.id}`, {
-      method: "PATCH",
+    busy.current = true;
+    setSaving(true);
+    const saved = await requestJson<unknown>(path, {
+      method,
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(body),
     });
-    if (!saved.success) {
-      setNotice(saved.error?.message ?? "状態を保存できませんでした");
-      return;
+    if (saved.success) {
+      await reload();
+    } else {
+      setNotice(saved.error.message);
     }
-    await reload();
+    busy.current = false;
+    setSaving(false);
+  }
+
+  async function saveStatus(): Promise<void> {
+    if (current !== undefined && status !== null) {
+      await save(`/api/techs/${current.id}`, "PATCH", { status });
+    }
   }
 
   async function confirm(id: string, patch: Record<string, unknown>): Promise<void> {
-    const saved = await requestJson<unknown>(`/api/subcategories/${id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    if (!saved.success) {
-      setNotice(saved.error?.message ?? "小分類を更新できませんでした");
-      return;
-    }
-    await reload();
+    await save(`/api/subcategories/${id}`, "PATCH", patch);
   }
 
   async function mergeFresh(id: string): Promise<void> {
-    if (intoId === null) {
-      return;
+    if (intoId !== null) {
+      await save(`/api/subcategories/${id}/merge`, "POST", { intoId });
     }
-    const saved = await requestJson<unknown>(`/api/subcategories/${id}/merge`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ intoId }),
-    });
-    if (!saved.success) {
-      setNotice(saved.error?.message ?? "小分類を統合できませんでした");
-      return;
-    }
-    await reload();
   }
 
   const firstFresh = fresh[0];
@@ -149,7 +145,7 @@ export function InboxPage() {
                     value={status}
                     onChange={setStatus}
                   />
-                  <Button variant="filled" onClick={() => void saveStatus()}>保存して次へ</Button>
+                  <Button variant="filled" loading={saving} onClick={() => void saveStatus()}>保存して次へ</Button>
                 </Stack>
               )}
             </Stack>
@@ -181,7 +177,7 @@ export function InboxPage() {
               <div className="section-card">
                 <Stack className="form">
                   <TextInput label="改名" value={rename} onChange={(event) => setRename(event.currentTarget.value)} />
-                  <Button onClick={() => void confirm(firstFresh.id, { name: rename })}>改名</Button>
+                  <Button disabled={saving} onClick={() => void confirm(firstFresh.id, { name: rename })}>改名</Button>
                   <Select
                     label="移動先の大分類"
                     data={categories.map((category) => ({ value: category.id, label: category.name }))}
@@ -189,6 +185,7 @@ export function InboxPage() {
                     onChange={setCategoryId}
                   />
                   <Button
+                    disabled={saving}
                     onClick={() => {
                       if (categoryId !== null) {
                         void confirm(firstFresh.id, { categoryId });
@@ -201,12 +198,12 @@ export function InboxPage() {
                     label="統合先"
                     data={mergeTargets
                       .filter((item) => item.id !== firstFresh.id)
-                      .map((item) => ({ value: item.id, label: item.name }))}
+                      .map((item) => ({ value: item.id, label: `${item.categoryName} / ${item.name}` }))}
                     value={intoId}
                     onChange={setIntoId}
                   />
-                  <Button onClick={() => void mergeFresh(firstFresh.id)}>統合</Button>
-                  <Button onClick={() => void confirm(firstFresh.id, { reviewed: true })}>確認済み</Button>
+                  <Button disabled={saving || intoId === null} onClick={() => void mergeFresh(firstFresh.id)}>統合</Button>
+                  <Button disabled={saving} onClick={() => void confirm(firstFresh.id, { reviewed: true })}>確認済み</Button>
                 </Stack>
               </div>
             )}

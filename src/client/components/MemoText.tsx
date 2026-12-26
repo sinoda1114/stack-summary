@@ -1,4 +1,5 @@
-const HTTP_URL = /https?:\/\/[^\s<>]+/gi;
+// 日本語の文では、URL のすぐ後に空白なしで句読点やかっこが続く。
+const HTTP_URL = /https?:\/\/[^\s<>、。，．！？「」『』（）【】［］〈〉《》]+/gi;
 
 export function MemoText(props: { text: string }) {
   const parts: { text: string; href: string | null }[] = [];

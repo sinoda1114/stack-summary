@@ -47,6 +47,14 @@ registerStatusRoutes(app);
 registerTechRoutes(app);
 registerSubcategoryRoutes(app);
 
+app.onError((error, c) => {
+  console.error(error);
+  return c.json(
+    fail("internal", "サーバーで問題が起きました。少し待ってからもう一度お試しください"),
+    500,
+  );
+});
+
 app.notFound(async (c) => {
   if (
     isDocumentMethod(c.req.method) &&

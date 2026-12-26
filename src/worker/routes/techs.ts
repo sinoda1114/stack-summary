@@ -5,7 +5,7 @@ import { isStars } from "../../shared/stars";
 import { addUserAlias, deleteUserAlias } from "../db/aliases";
 import { mergeTech } from "../db/merge-tech";
 import { parseRemovedTech, removeTech, restoreTech } from "../db/remove-tech";
-import { listTechSummaries, loadTechDetail, patchTech } from "../db/tech-detail";
+import { InvalidTechPatch, listTechSummaries, loadTechDetail, patchTech } from "../db/tech-detail";
 import { fail, ok, readRecord } from "../http";
 
 type TechPatch = {
@@ -49,8 +49,10 @@ export function registerTechRoutes(app: Hono<{ Bindings: Env }>): void {
         return c.json(fail("not_found", "技術が見つかりません"), 404);
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "更新できませんでした";
-      return c.json(fail("invalid", message), 400);
+      if (!(error instanceof InvalidTechPatch)) {
+        throw error;
+      }
+      return c.json(fail("invalid", error.message), 400);
     }
     const detail = await loadTechDetail(c.env.DB, c.req.param("id"));
     return c.json(ok(detail));

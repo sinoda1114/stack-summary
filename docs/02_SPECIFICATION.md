@@ -518,7 +518,7 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 
 ## 7. JSON API
 
-レスポンスは `{ success, data, error }` の共通の形にする。認証失敗は `{ success: false, data: null, error: { code: "forbidden", message: "認証に失敗しました" } }` と 403。
+レスポンスは `{ success, data, error }` の共通の形にする。認証失敗は `{ success: false, data: null, error: { code: "forbidden", message: "認証に失敗しました" } }` と 403。想定外の失敗も同じ形で、`code` は `internal`、500 とする。中の文はログにだけ残す。
 
 | メソッド・パス | 内容 |
 | --- | --- |
@@ -598,7 +598,7 @@ Markdown は同じ表と同じ列を、見出しと行で書く。
 | 環境 | 配置先 | 反映方法 |
 | --- | --- | --- |
 | ローカル | `vite dev` + ローカル D1。固定ユーザーを使う場合も、本番エントリのモジュールには入れない | 手動 |
-| Production | workers.dev の Workers + Access | `vite build` のあと deploy。main マージで自動デプロイ（NFR-12）。workflow は段階 10 で足す |
+| Production | workers.dev の Workers + Access | 手元で `npm run deploy`。main マージでの自動デプロイ（NFR-12）の workflow は、まだ無い |
 
 Preview URL は無効にするため（§2）、確認はローカルで行う。公開ホストは workers.dev である。`OWNER_EMAIL` があるとき、Preview URL を無効化しても JWT が無い `/api` は 403 のままである。
 
