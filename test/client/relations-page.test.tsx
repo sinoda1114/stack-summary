@@ -91,7 +91,7 @@ describe("関係", () => {
     renderPage();
 
     await user.click(await screen.findByRole("button", { name: /バックエンド/ }));
-    expect(screen.getByTestId("2d").textContent).toBe("Hono,Zod");
+    expect((await screen.findByTestId("2d")).textContent).toBe("Hono,Zod");
     await user.type(screen.getByRole("textbox", { name: "技術を探す" }), "zo");
     expect(screen.getByTestId("2d").textContent).toBe("Zod");
     await user.clear(screen.getByRole("textbox", { name: "技術を探す" }));
