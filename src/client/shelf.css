@@ -152,7 +152,8 @@
   font-size: 14px;
 }
 
-.tech-card .tech-excerpt {
+.tech-card .tech-excerpt,
+.mark-menu-about .tech-excerpt {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -164,6 +165,16 @@
 .tech-tools:has([aria-expanded="true"]) {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* マウスでは右クリックのメニューで同じことができる。キーボードで来たときと、窓が開いている間だけ見せる。
+   display: none にすると、Tab で移る途中に消えて、キーボードの位置を失う。 */
+@media (hover: hover) {
+  .tech-cell:not(:has(:focus-visible)) .tech-more:not([aria-expanded="true"]) {
+    position: absolute;
+    clip-path: inset(50%);
+    pointer-events: none;
+  }
 }
 
 /* つかんで動かしている間は、置き場所を隠さない。 */
@@ -429,6 +440,11 @@
   grid-template-columns: repeat(6, 1fr);
   gap: 4px;
   padding: 4px 8px 8px;
+}
+
+.mark-menu-about {
+  padding: 6px 12px 4px;
+  font-size: 14px;
 }
 
 .mark-menu-star {

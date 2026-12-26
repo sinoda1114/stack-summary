@@ -657,6 +657,7 @@ body:has(.sidebar-drawer) {
 
 .rate-panel {
   display: grid;
+  outline: none;
   gap: 10px;
   font-size: 14px;
 }
@@ -684,6 +685,10 @@ body:has(.sidebar-drawer) {
   width: fit-content;
   color: var(--mantine-color-accent-6);
   overflow-wrap: anywhere;
+}
+
+.site-link .open-site-icon {
+  vertical-align: -3px;
 }
 
 .site-link small {

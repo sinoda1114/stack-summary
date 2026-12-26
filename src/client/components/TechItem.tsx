@@ -1,16 +1,15 @@
-import { Popover, Text, VisuallyHidden } from "@mantine/core";
+import { Popover, VisuallyHidden } from "@mantine/core";
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { TechStatus } from "../../shared/labels";
 import { MAX_STARS, nextStars } from "../../shared/stars";
-import { requestJson } from "../api";
-import { shorten } from "../format";
 import { useLongPress } from "../hooks/useLongPress";
 import type { OverviewTech } from "../shelf";
 import { starStyle } from "../starColor";
 import { useStatuses } from "../statuses";
 import { OpenSiteIcon, SiteLink, siteLinkOf } from "./SiteLink";
 import { StatusIcon } from "./StatusIcon";
+import { TechExcerpt } from "./TechExcerpt";
 
 type TechItemProps = {
   tech: OverviewTech;
@@ -19,15 +18,10 @@ type TechItemProps = {
   /** 「⋯」の窓を開いたときと閉じたとき。描くたびに変わらない関数を渡す。 */
   onPanel: (open: boolean) => void;
   onRated: (status: TechStatus) => void;
-  /** 右クリックか長押しをした位置。 */
-  onMenu: (at: { x: number; y: number }) => void;
+  /** 右クリックか長押しをした位置と、この行での移動の窓を開く関数。 */
+  onMenu: (at: { x: number; y: number }, openPlace: () => void) => void;
   /** 評価の下に足す操作。終わったら close で閉じる。 */
   actions?: (close: () => void) => ReactNode;
-};
-
-type TechNote = {
-  reason: string | null;
-  memos: { title: string; body: string; memoDate: string | null }[];
 };
 
 /** 触れてから説明を出すまでの時間。通り過ぎただけでは出さず、上の技術を隠さない。 */
@@ -38,10 +32,12 @@ const CARD_WIDTH = 330;
 
 type CardSide = { below: boolean; left: boolean };
 
-/** 全体図の技術 1 件。押すたびにスターが増える。評価と移動は「⋯」から開く。閲覧だけの幅では詳細へ移る。 */
+/** 全体図の技術 1 件。押すたびにスターが増える。評価と移動は右クリックのメニューか「⋯」から開く。閲覧だけの幅では詳細へ移る。 */
 export function TechItem(props: TechItemProps) {
   const { tech, onStars, onPanel } = props;
   const [opened, setOpened] = useState(false);
+  // 右クリックのメニューから開いたときは、メニューで済む評価を出さず、移動だけにする。
+  const [placeOnly, setPlaceOnly] = useState(false);
   // 開いたまま、絞り込みなどで技術ごと消えたときも、閉じたことを伝える。
   useEffect(() => {
     if (!opened) {
@@ -50,12 +46,19 @@ export function TechItem(props: TechItemProps) {
     onPanel(true);
     return () => onPanel(false);
   }, [opened, onPanel]);
-  const longPress = useLongPress(props.onMenu);
+  const longPress = useLongPress((at) => {
+    closeCard();
+    props.onMenu(at, () => {
+      setPlaceOnly(true);
+      setOpened(true);
+    });
+  });
   const [card, setCard] = useState<CardSide | null>(null);
   const waiting = useRef(0);
   useEffect(() => () => window.clearTimeout(waiting.current), []);
   function openCardSoon(event: PointerEvent<HTMLElement>): void {
-    if (event.pointerType !== "mouse") {
+    // 「⋯」の窓に入ったときも、React の木の上では中なのでここへ来る。
+    if (event.pointerType !== "mouse" || opened) {
       return;
     }
     const cell = event.currentTarget;
@@ -109,24 +112,34 @@ export function TechItem(props: TechItemProps) {
           )}
           <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md" trapFocus returnFocus>
             <Popover.Target>
-              <button type="button" aria-label={`${tech.name} の評価と移動`} onClick={() => {
+              <button
+                type="button"
+                className="tech-more"
+                aria-label={`${tech.name} の評価と移動`}
+                onClick={() => {
                   closeCard();
+                  setPlaceOnly(false);
                   setOpened(!opened);
-                }}>
+                }}
+              >
                 ⋯
               </button>
             </Popover.Target>
             <Popover.Dropdown aria-label={`${tech.name} の評価`}>
-              <RatePanel
-                {...props}
-                onStars={onStars}
-                onRated={(status) => {
-                  setOpened(false);
-                  props.onRated(status);
-                }}
-              >
+              {/* 移動だけのときは、読み込み中の欄を飛ばして「外す」に合わないよう、窓そのものから始める。 */}
+              <div className="rate-panel" tabIndex={-1} data-autofocus={placeOnly || undefined}>
+                {placeOnly ? null : (
+                  <RateChoices
+                    tech={tech}
+                    onStars={onStars}
+                    onRated={(status) => {
+                      setOpened(false);
+                      props.onRated(status);
+                    }}
+                  />
+                )}
                 {props.actions?.(() => setOpened(false))}
-              </RatePanel>
+              </div>
             </Popover.Dropdown>
           </Popover>
         </span>
@@ -174,23 +187,9 @@ function StarPicker(props: { tech: OverviewTech; onStars: (stars: number, byKeyb
 
 /** 説明と、詳細と公式サイトへのリンク。 */
 function TechAbout({ tech }: { tech: OverviewTech }) {
-  const [note, setNote] = useState<TechNote | "failed" | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    void requestJson<TechNote>(`/api/techs/${tech.id}`).then((result) => {
-      if (current) {
-        setNote(result.success ? result.data : "failed");
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [tech.id]);
-
   return (
     <>
-      <TechExcerpt note={note} />
+      <TechExcerpt techId={tech.id} />
       <div className="rate-links">
         <Link to={`/techs/${tech.id}`}>詳しく見る</Link>
         <SiteLink url={tech.siteUrl} />
@@ -199,17 +198,16 @@ function TechAbout({ tech }: { tech: OverviewTech }) {
   );
 }
 
-function RatePanel(props: {
+function RateChoices(props: {
   tech: OverviewTech;
   onStars: (stars: number, byKeyboard: boolean) => void;
   onRated: (status: TechStatus) => void;
-  children: ReactNode;
 }) {
   const { tech } = props;
   const { choices } = useStatuses();
 
   return (
-    <div className="rate-panel">
+    <>
       <TechAbout tech={tech} />
       <StarPicker tech={tech} onStars={props.onStars} />
       <div className="rate-options">
@@ -227,30 +225,6 @@ function RatePanel(props: {
           </button>
         ))}
       </div>
-      {props.children}
-    </div>
-  );
-}
-
-/** 自分が書いた理由を先に見せ、無ければ最新のメモの出だしを見せる。 */
-function TechExcerpt({ note }: { note: TechNote | "failed" | null }) {
-  if (note === null) {
-    return <Text className="meta">読み込み中</Text>;
-  }
-  if (note === "failed") {
-    return <Text className="meta">メモを読み込めませんでした</Text>;
-  }
-  if (note.reason !== null && note.reason.length > 0) {
-    return <p className="tech-excerpt">{shorten(note.reason)}</p>;
-  }
-  const memo = note.memos[0];
-  if (memo === undefined) {
-    return <Text className="meta">メモはまだありません</Text>;
-  }
-  return (
-    <p className="tech-excerpt">
-      {shorten(memo.body.length > 0 ? memo.body : memo.title)}
-      <small>{memo.memoDate === null ? "最新のメモから" : `${memo.memoDate} のメモから`}</small>
-    </p>
+    </>
   );
 }

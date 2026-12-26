@@ -8,10 +8,11 @@ import { useStatuses } from "../statuses";
 import type { Mark } from "./MarkBar";
 import { OpenSiteIcon, siteLinkOf } from "./SiteLink";
 import { StatusIcon } from "./StatusIcon";
+import { TechExcerpt } from "./TechExcerpt";
 
 const STARS = Array.from({ length: MAX_STARS + 1 }, (_, index) => index);
 
-/** 状態を増やしても画面からはみ出さないよう、開いた側の空きに収め、中を動かせるようにする。 */
+/** 状態を増やしても画面からはみ出さないよう、空きの広い側へ開いて収め、中を動かせるようにする。 */
 const MIDDLEWARES = {
   shift: true,
   flip: true,
@@ -30,12 +31,15 @@ export function MarkMenu(props: {
   /** 開いたときと閉じたとき。描くたびに変わらない関数を渡す。 */
   onPanel: (open: boolean) => void;
   onMark: (mark: Mark) => void;
+  /** 別の小分類への移動と、消す操作の窓を開く。 */
+  onPlace: () => void;
   onClose: () => void;
 }) {
-  const { tech, at, onPanel, onMark, onClose } = props;
+  const { tech, at, onPanel, onMark, onPlace, onClose } = props;
   const { choices } = useStatuses();
   const site = siteLinkOf(tech.siteUrl);
   const pressed = useRef(false);
+  const [side] = useState(() => (at.y > window.innerHeight / 2 ? ("top-start" as const) : ("bottom-start" as const)));
   const [openedFrom] = useState(() => document.activeElement);
   useEffect(() => {
     onPanel(true);
@@ -72,7 +76,7 @@ export function MarkMenu(props: {
           }
         }}
       />
-      <Menu opened onClose={onClose} position="bottom-start" shadow="md" width={228} withinPortal closeOnClickOutside={false} middlewares={MIDDLEWARES}>
+      <Menu opened onClose={onClose} position={side} shadow="md" width={260} withinPortal closeOnClickOutside={false} middlewares={MIDDLEWARES}>
         <Menu.Target>
           {/* メニューの名前は、この要素の名前から取られる。 */}
           <span className="mark-menu-point" role="img" aria-label={`${tech.name} の状態とスター`} style={{ left: at.x, top: at.y }} />
@@ -114,6 +118,14 @@ export function MarkMenu(props: {
               </Menu.Item>
             );
           })}
+          <Menu.Divider />
+          <div className="mark-menu-about">
+            <TechExcerpt techId={tech.id} />
+          </div>
+          <Menu.Item component={Link} to={`/techs/${tech.id}`}>
+            詳しく見る
+          </Menu.Item>
+          <Menu.Item onClick={onPlace}>小分類を移す・消す</Menu.Item>
           <Menu.Divider />
           <Menu.Item component={Link} to="/settings">
             状態を編集

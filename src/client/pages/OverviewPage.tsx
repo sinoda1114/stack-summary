@@ -40,7 +40,7 @@ export function OverviewPage() {
   const editor = useShelfEditor(categories, setCategories, () => setAttempt((count) => count + 1));
   const { settled, editCount } = editor;
   const starOrder = useStarOrder();
-  const [menu, setMenu] = useState<{ techId: string; at: { x: number; y: number } } | null>(null);
+  const [menu, setMenu] = useState<{ techId: string; at: { x: number; y: number }; openPlace: () => void } | null>(null);
   const techs = techsById(categories ?? []);
   const menuTech = menu === null ? undefined : techs.get(menu.techId);
   const startDrag = useShelfDrag(editor.drop);
@@ -262,7 +262,7 @@ export function OverviewPage() {
             onToggleRow={toggleRow}
             onStars={setStars}
             onRated={setStatus}
-            onMenu={(techId, at) => setMenu({ techId, at })}
+            onMenu={(techId, at, openPlace) => setMenu({ techId, at, openPlace })}
             starOrder={starOrder}
             editor={mobile ? null : editor}
             arrangeable={arrangeable}
@@ -284,6 +284,7 @@ export function OverviewPage() {
           at={menu.at}
           onPanel={starOrder.onPanel}
           onMark={(mark) => applyMark(menuTech.id, mark)}
+          onPlace={menu.openPlace}
           onClose={() => setMenu(null)}
         />
       )}
