@@ -50,6 +50,7 @@ function TechView() {
   const [reasonDraft, setReasonDraft] = useState<string | null>(null);
   const [siteUrlDraft, setSiteUrlDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (params.id === undefined) {
@@ -91,6 +92,7 @@ function TechView() {
     if (params.id === undefined) {
       return;
     }
+    setSaving(true);
     const result = await requestJson<TechDetail>(`/api/techs/${params.id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
@@ -100,16 +102,25 @@ function TechView() {
         siteUrl: edited(siteUrlDraft, saved.siteUrl),
       }),
     });
+    setSaving(false);
     if (!result.success) {
       setNotice(result.error?.message ?? "保存に失敗しました");
       return;
     }
     setNotice(null);
-    setDetail(result.data);
-    // 応答を待つ間に書き足した入力は残す。
-    setStatusDraft((draft) => (draft === statusDraft ? null : draft));
-    setReasonDraft((draft) => (draft === reasonDraft ? null : draft));
-    setSiteUrlDraft((draft) => (draft === siteUrlDraft ? null : draft));
+    show(result.data, {
+      status: statusDraft ?? saved.status,
+      reason: reasonDraft ?? saved.reason,
+      siteUrl: siteUrlDraft ?? saved.siteUrl,
+    });
+  }
+
+  /** 保存した結果を出す。settled と同じ入力は用が済んだので捨て、応答を待つ間に書き足した入力は残す。 */
+  function show(next: TechDetail, settled: typeof saved): void {
+    setDetail(next);
+    setStatusDraft((draft) => (draft === settled.status ? null : draft));
+    setReasonDraft((draft) => (draft === settled.reason ? null : draft));
+    setSiteUrlDraft((draft) => (draft === settled.siteUrl ? null : draft));
   }
 
   return (
@@ -144,7 +155,7 @@ function TechView() {
               value={siteUrlDraft ?? saved.siteUrl}
               onChange={(event) => setSiteUrlDraft(event.currentTarget.value)}
             />
-            <Button variant="filled" onClick={() => void save()}>保存</Button>
+            <Button variant="filled" disabled={saving} onClick={() => void save()}>保存</Button>
           </Stack>
         </div>
       )}
@@ -157,7 +168,7 @@ function TechView() {
           分類とタグ
         </Title>
         <div className="section-card">
-          <TechClassification key={detail.id} tech={detail} readOnly={mobile} onSaved={setDetail} />
+          <TechClassification key={detail.id} tech={detail} readOnly={mobile} onSaved={(next) => show(next, saved)} />
         </div>
       </section>
       {mobile ? null : (
