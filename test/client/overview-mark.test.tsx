@@ -123,6 +123,17 @@ describe("状態とスターの付け方", () => {
     await waitFor(() => expect(saved.map((call) => call.body)).toEqual([{ status: "want_to_try" }, { stars: 5 }]));
   });
 
+  it("運んでいる間に別の指を動かして離しても、付かない", async () => {
+    await renderOverview();
+    pick("5", tech("Hono"));
+    document.elementFromPoint = () => tech("Astro 採用中");
+    fireEvent(window, new PointerEvent("pointermove", { pointerId: 7, clientX: 50, clientY: 50 }));
+    fireEvent(window, new PointerEvent("pointerup", { pointerId: 7 }));
+    expect(saved).toEqual([]);
+    fireEvent.pointerUp(window);
+    await waitFor(() => expect(saved).toEqual([{ url: "/api/techs/hono", body: { stars: 5 } }]));
+  });
+
   it("× でバーが丸いボタンになり、開き直しても覚えている。押すと元に戻る", async () => {
     await renderOverview();
     await userEvent.click(screen.getByRole("button", { name: "バーを小さくする" }));
