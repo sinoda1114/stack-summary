@@ -183,7 +183,7 @@
   pointer-events: none;
 }
 
-.tech-tools button,
+.tech-strip button,
 .tech-site,
 .star-picker button {
   display: grid;
@@ -199,7 +199,7 @@
   cursor: pointer;
 }
 
-.tech-tools button,
+.tech-strip button,
 .tech-site {
   width: 32px;
   height: 22px;
@@ -216,13 +216,13 @@
   font-size: 20px;
 }
 
-.tech-tools button:hover,
+.tech-strip button:hover,
 .tech-site:hover,
 .star-picker button:hover {
   background: var(--stack-chip);
 }
 
-.tech-tools button:focus-visible,
+.tech-strip button:focus-visible,
 .tech-site:focus-visible,
 .star-picker button:focus-visible {
   outline: 2px solid var(--mantine-color-accent-6);
@@ -566,7 +566,7 @@
     display: none;
   }
 
-  .tech-tools button {
+  .tech-strip button {
     height: 38px;
   }
 }

@@ -9,13 +9,24 @@ export function useTechNote(techId: string): LoadedNote {
   const [note, setNote] = useState<LoadedNote>(null);
   useEffect(() => {
     let current = true;
-    void requestJson<TechNote>(`/api/techs/${techId}`).then((result) => {
-      if (current) {
-        setNote(result.success ? result.data : "failed");
+    const load = () => {
+      void requestJson<TechNote>(`/api/techs/${techId}`).then((result) => {
+        if (current) {
+          setNote((shown) => (result.success ? result.data : (shown ?? "failed")));
+        }
+      });
+    };
+    // 新しいタブで開いた詳細で直した内容を、戻ったときに取り込む。
+    const refresh = () => {
+      if (document.visibilityState === "visible") {
+        load();
       }
-    });
+    };
+    load();
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       current = false;
+      document.removeEventListener("visibilitychange", refresh);
     };
   }, [techId]);
   return note;

@@ -33,6 +33,8 @@ export function MarkMenu(props: {
   /** 開いたときと閉じたとき。描くたびに変わらない関数を渡す。 */
   onPanel: (open: boolean) => void;
   onMark: (mark: Mark) => void;
+  /** 詳細を開いた形で出す。 */
+  startsWithDetail: boolean;
   /** 別の小分類への移動と、消す操作の窓を開く。 */
   onPlace: () => void;
   onClose: () => void;
@@ -42,7 +44,18 @@ export function MarkMenu(props: {
   const site = siteLinkOf(tech.siteUrl);
   const note = useTechNote(tech.id);
   const dropdown = useRef<HTMLDivElement>(null);
-  const [detail, setDetail] = useState<CSSProperties | null>(null);
+  const [detailOpen, setDetailOpen] = useState(props.startsWithDetail);
+  const [place, setPlace] = useState<CSSProperties | null>(null);
+  // メニューの位置が決まってから測る。説明が読み込まれるとメニューの高さが変わるので、測り直す。
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const menu = dropdown.current?.getBoundingClientRect();
+      if (menu !== undefined) {
+        setPlace(detailPlace(menu, { width: document.documentElement.clientWidth, height: window.innerHeight }));
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [detailOpen, note]);
   const pressed = useRef(false);
   const [side] = useState(() => (at.y > window.innerHeight / 2 ? ("top-start" as const) : ("bottom-start" as const)));
   const [openedFrom] = useState(() => document.activeElement);
@@ -130,17 +143,10 @@ export function MarkMenu(props: {
             </div>
             <Menu.Item
               closeMenuOnClick={false}
-              aria-expanded={detail !== null}
-              onClick={() => {
-                const menu = dropdown.current?.getBoundingClientRect();
-                setDetail(
-                  detail !== null || menu === undefined
-                    ? null
-                    : detailPlace(menu, { width: document.documentElement.clientWidth, height: window.innerHeight }),
-                );
-              }}
+              aria-expanded={detailOpen}
+              onClick={() => setDetailOpen(!detailOpen)}
             >
-              {detail === null ? "詳しく見る" : "詳細を閉じる"}
+              {detailOpen ? "詳細を閉じる" : "詳しく見る"}
             </Menu.Item>
             <Menu.Item onClick={onPlace}>小分類を移す・消す</Menu.Item>
             <Menu.Divider />
@@ -148,7 +154,7 @@ export function MarkMenu(props: {
               状態を編集
             </Menu.Item>
           </div>
-          {detail === null ? null : <TechDetailPane tech={tech} note={note} place={detail} />}
+          {detailOpen && place !== null ? <TechDetailPane tech={tech} note={note} place={place} /> : null}
         </Menu.Dropdown>
       </Menu>
     </>

@@ -97,32 +97,47 @@ describe("状態とスターの付け方", () => {
     act(() => void vi.advanceTimersByTime(300));
     fireEvent.pointerLeave(cell);
     act(() => void vi.advanceTimersByTime(1000));
-    expect(screen.queryByRole("link", { name: "詳しく見る" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "詳しく見る" })).toBeNull();
 
     fireEvent.pointerEnter(cell, { pointerType: "mouse" });
     act(() => void vi.advanceTimersByTime(600));
     vi.useRealTimers();
     expect(await screen.findByText("軽いから")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "詳しく見る" }).getAttribute("href")).toBe("/techs/hono");
+    expect(screen.getByRole("button", { name: "詳しく見る" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /公式サイト hono\.dev/ }).getAttribute("href")).toBe("https://www.hono.dev/");
     fireEvent.click(tech("Hono"));
     expect(tech("Hono スター 1")).toBeTruthy();
 
     fireEvent.pointerLeave(cell);
-    expect(screen.queryByRole("link", { name: "詳しく見る" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "詳しく見る" })).toBeNull();
   });
 
   it("「詳しく見る」で、メニューを開いたまま詳細を見せ、別ページは新しいタブで開く。もう一度押すと閉じる", async () => {
     await renderOverview();
     fireEvent.contextMenu(tech("Hono"));
     await userEvent.click(await screen.findByRole("menuitem", { name: "詳しく見る" }));
-    const detail = screen.getByRole("group", { name: "Hono の詳細" });
+    const detail = await screen.findByRole("group", { name: "Hono の詳細" });
     expect(await within(detail).findByText("軽いから")).toBeTruthy();
     const page = within(detail).getByRole("menuitem", { name: "別ページで開く" });
     expect([page.getAttribute("href"), page.getAttribute("target")]).toEqual(["/techs/hono", "_blank"]);
     await userEvent.click(screen.getByRole("menuitem", { name: "詳細を閉じる" }));
     expect(screen.queryByRole("group", { name: "Hono の詳細" })).toBeNull();
     expect(screen.getByRole("menu")).toBeTruthy();
+  });
+
+  it("「⋯」の窓の「詳しく見る」も、ページを移らずに詳細を開く。別のタブで直した内容は、戻ると出る", async () => {
+    await renderOverview();
+    await userEvent.click(screen.getByRole("button", { name: "Hono の評価と移動" }));
+    await userEvent.click(await screen.findByRole("button", { name: "詳しく見る" }));
+    const detail = await screen.findByRole("group", { name: "Hono の詳細" });
+    expect(await within(detail).findByText("軽いから")).toBeTruthy();
+    expect(tech("Hono")).toBeTruthy();
+
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ success: true, data: { name: "Hono", aliases: [], reason: "保守しやすいから", siteUrl: null, memos: [] }, error: null }),
+    );
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(await within(detail).findByText("保守しやすいから")).toBeTruthy();
   });
 
   it("メニューの下で説明を読み、小分類を移す窓を開ける", async () => {
