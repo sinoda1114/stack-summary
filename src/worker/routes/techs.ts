@@ -57,7 +57,7 @@ export function registerTechRoutes(app: Hono<{ Bindings: Env }>): void {
   });
 
   app.delete("/api/techs/:id", async (c) => {
-    const removed = await removeTech(c.env.DB, c.req.param("id"));
+    const removed = await removeTech(c.env.DB, c.req.param("id"), new Date().toISOString());
     if (removed === null) {
       return c.json(fail("not_found", "技術が見つかりません"), 404);
     }

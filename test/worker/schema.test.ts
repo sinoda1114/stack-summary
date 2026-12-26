@@ -12,6 +12,7 @@ const TABLES = [
   "memo_techs",
   "memo_urls",
   "memos",
+  "skipped_tech_names",
   "subcategories",
   "tags",
   "tech_aliases",
