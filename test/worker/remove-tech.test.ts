@@ -65,17 +65,31 @@ describe("技術を消す", () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it("消した名前は、取り込みで主題に出ても言及に留め、メモから登録し直すとまた技術になる", async () => {
+  it("消した名前は、取り込みで主題や比較に出ても言及に留め、メモから登録し直すとその名前はまた技術になる", async () => {
     await call("DELETE", "/api/techs/ses");
     const resolved = await resolveExtractedTech(env.DB, {
       memoId: "one",
-      name: "Amazon Simple Email Service",
+      name: "SES",
+      aliases: ["Simple Email Service"],
+      relation: "comparison",
+      now: NOW,
+      // 近い技術が選ばれていても、消した名前はその技術の別名にしない。
+      nearTechId: "resend",
+    });
+    expect(resolved).toEqual({ kind: "mention", name: "SES", discarded: [] });
+    const kept = await snapshot();
+    expect(kept.techs?.map((row) => row.id)).toEqual(["resend"]);
+    expect(kept.tech_aliases).toEqual([]);
+
+    // 別名が当たるだけの別の名前は、新しい技術として作る。
+    const other = await resolveExtractedTech(env.DB, {
+      memoId: "one",
+      name: "Amazon Simple Email Service v2",
       aliases: ["SES"],
       relation: "subject",
       now: NOW,
     });
-    expect(resolved).toEqual({ kind: "mention", name: "Amazon Simple Email Service", discarded: [] });
-    expect((await snapshot()).techs?.map((row) => row.id)).toEqual(["resend"]);
+    expect(other.kind).toBe("attached");
 
     const promoted = await promoteMention(env.DB, { memoId: "one", name: "Amazon SES", now: NOW });
     expect(promoted.ok).toBe(true);

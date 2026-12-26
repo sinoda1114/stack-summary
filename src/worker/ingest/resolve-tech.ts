@@ -175,17 +175,14 @@ async function recordMention(
   return { kind: "mention", name, discarded };
 }
 
-/** 利用者が消した技術の名前か。正式名と別名のどれかが当たれば、消した技術とみなす。 */
-async function isSkippedName(
-  db: D1Database,
-  entries: readonly AliasEntry[],
-): Promise<boolean> {
-  const placeholders = entries.map(() => "?").join(", ");
+/**
+ * 利用者が消した技術の名前か。正式名のキーだけを見る。
+ * 別名まで見ると、Opus を消したあとの「Claude Opus 5（別名 Opus）」のような別の技術まで止めてしまう。
+ */
+export async function isSkippedName(db: D1Database, nameKey: string): Promise<boolean> {
   const hit = await db
-    .prepare(
-      `SELECT 1 FROM skipped_tech_names WHERE name_key IN (${placeholders}) LIMIT 1`,
-    )
-    .bind(...entries.map((entry) => entry.key))
+    .prepare("SELECT 1 FROM skipped_tech_names WHERE name_key = ?")
+    .bind(nameKey)
     .first();
   return hit !== null;
 }
@@ -224,10 +221,11 @@ async function attachTech(
         return { kind: "conflict", techIds: plan.techIds, discarded };
       case "create":
       case "attach": {
-        const planned = pinNearTech(plan, input.nearTechId);
-        if (planned.kind === "create" && (await isSkippedName(db, entries))) {
+        // 消した技術は作り直さず、近い技術にも寄せない。寄せると、消した名前がその技術の別名になる。
+        if (plan.kind === "create" && (await isSkippedName(db, canonical.key))) {
           return recordMention(db, input.memoId, input.name, discarded);
         }
+        const planned = pinNearTech(plan, input.nearTechId);
         const attached = await commitAttachment(db, {
           memoId: input.memoId,
           now: input.now,

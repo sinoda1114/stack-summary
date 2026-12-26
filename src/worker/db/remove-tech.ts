@@ -50,7 +50,7 @@ export function parseRemovedTech(value: unknown): RemovedTech | null {
   return parsed.success ? parsed.data : null;
 }
 
-/** 技術を消す。メモは残し、技術の名前を言及として書くので、メモの画面から登録し直せる。 */
+/** 技術を消す。メモは残し、技術の名前を言及として書くので、メモの画面から登録し直せる。名前と別名は控え、取り込みで作り直さない。 */
 export async function removeTech(db: D1Database, id: string, now: string): Promise<RemovedTech | null> {
   const read = (sql: string) => db.prepare(sql).bind(id);
   // 別名や紐づけの行は、技術を消すと外部キーで一緒に消える。
@@ -76,6 +76,7 @@ export async function removeTech(db: D1Database, id: string, now: string): Promi
     db
       .prepare(
         `INSERT INTO skipped_tech_names (name_key, name, created_at)
+         -- 正式名のキーが別名の表に無い技術もあるので、両方から集める。
          SELECT name_key, name, ?2 FROM techs WHERE id = ?1
          UNION
          SELECT alias_key, alias, ?2 FROM tech_aliases WHERE tech_id = ?1
@@ -150,6 +151,7 @@ export async function restoreTech(
          JOIN techs t ON t.id = old.value ->> 'to_tech_id'`,
       ),
       settleCategories(db, now),
+      // 戻した技術の名前と別名は、取り込みでもまた技術として扱う。
       write(
         `DELETE FROM skipped_tech_names
          WHERE name_key = ?1 ->> '$.tech.name_key'
