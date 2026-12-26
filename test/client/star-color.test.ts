@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TECH_STATUSES } from "../../src/shared/labels";
-import { MAX_STARS } from "../../src/shared/marks";
+import { MAX_STARS } from "../../src/shared/stars";
 import { contrast, READABLE_RATIO, STAR_BACKGROUNDS, starStyle, statusIconColor } from "../../src/client/starColor";
 
 describe("スターの色", () => {

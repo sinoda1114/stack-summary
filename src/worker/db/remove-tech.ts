@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TECH_STATUSES } from "../../shared/labels";
-import { MAX_STARS } from "../../shared/marks";
+import { MAX_STARS } from "../../shared/stars";
 import { isUnique, settleCategories } from "./subcategory-admin";
 
 const undoSchema = z.object({

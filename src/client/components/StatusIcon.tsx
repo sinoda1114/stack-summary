@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { TECH_STATUS_LABELS, type TechStatus } from "../../shared/labels";
+import { statusIconColor } from "../starColor";
 
-export type RatedStatus = Exclude<TechStatus, "unrated">;
+type RatedStatus = Exclude<TechStatus, "unrated">;
 
 const SHAPES: Record<RatedStatus, ReactNode> = {
   adopted: <path d="M4 12.5l5.5 5.5L20 6.5" />,
@@ -22,9 +23,12 @@ const SHAPES: Record<RatedStatus, ReactNode> = {
   ),
 };
 
-/** 状態のアイコン。横に状態の名前を文字で出すときは labelled を付けない。 */
-export function StatusIcon(props: { status: RatedStatus; color: string; labelled?: boolean }) {
-  const { status, color, labelled = false } = props;
+/** 状態のアイコン。未評価には何も出さない。stars は、下に敷いた背景のスターの数。横に状態の名前を文字で出すときは labelled を付けない。 */
+export function StatusIcon(props: { status: TechStatus; stars?: number; labelled?: boolean }) {
+  const { status, stars = 0, labelled = false } = props;
+  if (status === "unrated") {
+    return null;
+  }
   return (
     <svg
       className="status-icon"
@@ -32,7 +36,7 @@ export function StatusIcon(props: { status: RatedStatus; color: string; labelled
       height={17}
       viewBox="0 0 24 24"
       fill="none"
-      stroke={color}
+      stroke={statusIconColor(status, stars)}
       strokeWidth={2.4}
       strokeLinecap="round"
       strokeLinejoin="round"

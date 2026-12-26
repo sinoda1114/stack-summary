@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 import type { TechStatus } from "../../shared/labels";
-import { isStars } from "../../shared/marks";
+import { isStars } from "../../shared/stars";
 import { addUserAlias, deleteUserAlias } from "../db/aliases";
 import { mergeTech } from "../db/merge-tech";
 import { parseRemovedTech, removeTech, restoreTech } from "../db/remove-tech";

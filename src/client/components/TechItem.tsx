@@ -2,18 +2,18 @@ import { Popover, Text, VisuallyHidden } from "@mantine/core";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { TECH_STATUS_LABELS, TECH_STATUSES, type TechStatus } from "../../shared/labels";
-import { MAX_STARS, nextStars } from "../../shared/marks";
+import { MAX_STARS, nextStars } from "../../shared/stars";
 import { requestJson } from "../api";
 import { shorten } from "../format";
 import type { OverviewTech } from "../shelf";
-import { starStyle, statusIconColor } from "../starColor";
+import { starStyle } from "../starColor";
 import { StatusIcon } from "./StatusIcon";
 
 type TechItemProps = {
   tech: OverviewTech;
   /** スターの数を変える。閲覧だけの幅では null。 */
   onStars: ((stars: number, byKeyboard: boolean) => void) | null;
-  /** 「⋯」の窓を開いたときと閉じたとき。 */
+  /** 「⋯」の窓を開いたときと閉じたとき。描くたびに変わらない関数を渡す。 */
   onPanel: (open: boolean) => void;
   onRated: (status: TechStatus) => void;
   /** 評価の下に足す操作。終わったら close で閉じる。 */
@@ -27,12 +27,16 @@ type TechNote = {
 
 /** 全体図の技術 1 件。押すたびにスターが増える。評価と移動は「⋯」から開く。閲覧だけの幅では詳細へ移る。 */
 export function TechItem(props: TechItemProps) {
-  const { tech, onStars } = props;
-  const [opened, setOpenedState] = useState(false);
-  const setOpened = (open: boolean) => {
-    setOpenedState(open);
-    props.onPanel(open);
-  };
+  const { tech, onStars, onPanel } = props;
+  const [opened, setOpened] = useState(false);
+  // 開いたまま、絞り込みなどで技術ごと消えたときも、閉じたことを伝える。
+  useEffect(() => {
+    if (!opened) {
+      return;
+    }
+    onPanel(true);
+    return () => onPanel(false);
+  }, [opened, onPanel]);
   const style = starStyle(tech.stars);
   if (onStars === null) {
     return (
@@ -88,12 +92,8 @@ function TechName(props: { tech: OverviewTech }) {
   return (
     <>
       <span>{name}</span>
-      {status === "unrated" ? null : (
-        <>
-          {" "}
-          <StatusIcon status={status} color={statusIconColor(status, stars)} labelled />
-        </>
-      )}
+      {" "}
+      <StatusIcon status={status} stars={stars} labelled />
       {stars === 0 ? null : (
         <>
           {" "}
@@ -163,7 +163,7 @@ function RatePanel(props: {
             disabled={saving}
             onClick={() => void rate(status)}
           >
-            {status === "unrated" ? null : <StatusIcon status={status} color={statusIconColor(status, 0)} />}
+            <StatusIcon status={status} />
             {TECH_STATUS_LABELS[status]}
           </button>
         ))}

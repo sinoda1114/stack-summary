@@ -147,9 +147,9 @@ export async function patchTech(
   now: string,
 ): Promise<boolean> {
   const current = await db
-    .prepare("SELECT id, category_id, updated_at FROM techs WHERE id = ?")
+    .prepare("SELECT id, category_id FROM techs WHERE id = ?")
     .bind(id)
-    .first<{ id: string; category_id: string | null; updated_at: string }>();
+    .first<{ id: string; category_id: string | null }>();
   if (current === null) {
     return false;
   }
@@ -169,8 +169,8 @@ export async function patchTech(
   }
   // スターだけを変えたときは、最終更新と、それで決まる並びを変えない。
   const { stars, ...content } = patch;
-  const assignments: string[] = ["updated_at = ?"];
-  const values: (string | number | null)[] = [Object.keys(content).length === 0 ? current.updated_at : now];
+  const assignments: string[] = ["updated_at = COALESCE(?, updated_at)"];
+  const values: (string | number | null)[] = [Object.keys(content).length === 0 ? null : now];
   if (patch.status !== undefined) {
     assignments.push("status = ?", "status_by = 'user'");
     values.push(patch.status);

@@ -17,7 +17,6 @@ import { useShelfEditor } from "../hooks/useShelfEditor";
 import { useStarOrder } from "../hooks/useStarOrder";
 import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
 import { emptyKey, shelfRows, techsById, withTechChanged, type OverviewCategory } from "../shelf";
-import { statusIconColor } from "../starColor";
 
 export function OverviewPage() {
   const mobile = useIsMobile();
@@ -190,7 +189,7 @@ export function OverviewPage() {
             aria-pressed={status === item}
             onClick={() => update({ status: item })}
           >
-            {item === "unrated" ? null : <StatusIcon status={item} color={statusIconColor(item, 0)} />}
+            <StatusIcon status={item} />
             {TECH_STATUS_LABELS[item]} {counts[item]}
           </button>
         ))}

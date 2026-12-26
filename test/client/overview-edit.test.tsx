@@ -355,8 +355,60 @@ describe("全体図の上での編集", () => {
     await waitFor(() => expect(calls.map((call) => call.body)).toEqual([{ stars: 4 }]));
     await user.hover(tech("cms", "WordPress"));
     expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]);
+    await user.unhover(tech("cms", "WordPress"));
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(names("lang")).toEqual(["Bend", "Bash", "Rust"]));
+    await waitFor(() => expect(names("lang")).toEqual(["Bend", "Bash", "Rust"]), { timeout: STAR_ORDER_PAUSE_MS + 1000 });
+  });
+
+  it("「⋯」の窓を開いたまま別の技術を押しても、押した技術にスターが付く", async () => {
+    await renderPage();
+    await openPanel("lang", "Rust");
+    await userEvent.click(await screen.findByRole("button", { name: "スター 5" }));
+    const bash = tech("lang", "Bash");
+    fireEvent.touchStart(bash);
+    expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]);
+    fireEvent.click(bash);
+    await waitFor(() =>
+      expect(calls.map(({ url, body }) => ({ url, body }))).toEqual([
+        { url: "/api/techs/rust", body: { stars: 5 } },
+        { url: "/api/techs/bash", body: { stars: 1 } },
+      ]),
+    );
+  });
+
+  it("窓を開いたまま絞り込みで技術が消えても、その後の並べ直しは止まらない", async () => {
+    await renderPage();
+    await openPanel("lang", "Rust");
+    await screen.findByRole("button", { name: "スター 5" });
+    const all = shown;
+    shown = overview().map((category) => ({
+      ...category,
+      subcategories: category.subcategories.map((sub) => ({ ...sub, techs: sub.techs.filter((item) => item.id === "bash") })),
+    }));
+    fireEvent.change(screen.getByLabelText("探す"), { target: { value: "bash" } });
+    await waitFor(() => expect(names("lang")).toEqual(["Bash"]));
+    shown = all;
+    fireEvent.change(screen.getByLabelText("探す"), { target: { value: "" } });
+    await waitFor(() => expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]));
+    fireEvent.click(tech("lang", "Rust"));
+    await waitFor(() => expect(names("lang")).toEqual(["Rust", "Bash", "Bend"]), { timeout: STAR_ORDER_PAUSE_MS + 1000 });
+  });
+
+  it("並べ直して「ほか」の中へ下がったら、キーボードの位置を「ほか」へ移す", async () => {
+    shown[0]?.subcategories[0]?.techs.splice(0, 3, { ...item("Bash"), stars: 5 }, ...["Bend", "Rust", "Go", "Zig", "Lua"].map(item));
+    await renderPage("", "Bash スター 5");
+    tech("lang", "Bash スター 5").focus();
+    await userEvent.keyboard("{Enter}");
+    // 同じ数の中では受け取った順なので、後ろの 5 件にスターを付けて Bash を下げる。
+    for (const name of ["Bend", "Rust", "Go", "Zig"]) {
+      fireEvent.click(tech("lang", name));
+    }
+    fireEvent.click(within(row("lang")).getByRole("button", { name: /ほか/ }));
+    fireEvent.click(tech("lang", "Lua"));
+    fireEvent.click(within(row("lang")).getByRole("button", { name: /閉じる/ }));
+    tech("lang", "Bash").focus();
+    await waitFor(() => expect(names("lang")).not.toContain("Bash"), { timeout: STAR_ORDER_PAUSE_MS + 1000 });
+    expect(document.activeElement).toBe(within(row("lang")).getByRole("button", { name: /ほか/ }));
   });
 
   it("スターを保存できなければ理由を出し、元の数に戻す", async () => {
@@ -457,7 +509,7 @@ function choices() {
   );
 }
 
-async function renderPage(search = ""): Promise<void> {
+async function renderPage(search = "", first = "Bash"): Promise<void> {
   // 開いた行は履歴の key ごとに覚えるので、テストごとに変える。
   const entry = { pathname: "/", search, key: crypto.randomUUID() };
   render(
@@ -467,7 +519,7 @@ async function renderPage(search = ""): Promise<void> {
       </MemoryRouter>
     </MantineProvider>,
   );
-  await screen.findAllByRole("button", { name: "Bash" });
+  await screen.findAllByRole("button", { name: first });
 }
 
 async function choose(menu: string, item: string): Promise<void> {
