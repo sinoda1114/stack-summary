@@ -1,14 +1,11 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { followPointer } from "../pointerDrag";
 
 export type ShelfDrop =
   | { kind: "tech"; techId: string; fromId: string | null; toId: string }
   | { kind: "subcategory"; id: string; categoryId: string; afterId: string | null };
 
 type Held = { kind: "tech" | "subcategory"; id: string; fromId: string | null; label: string; element: HTMLElement };
-
-const START_DISTANCE = 5;
-const SCROLL_EDGE = 64;
-const SCROLL_STEP = 14;
 
 /**
  * 棚の中の技術([data-tech])と小分類の取っ手([data-grip])を、マウスでつかんで動かす。
@@ -31,12 +28,17 @@ export function useShelfDrag(onDrop: (drop: ShelfDrop) => void): (event: ReactPo
     if (held === null) {
       return;
     }
-    stop.current = follow(event.currentTarget, held, event.clientX, event.clientY, (result) => {
-      stop.current = null;
-      if (result !== null) {
-        drop.current(result);
-      }
-    });
+    const shelves = event.currentTarget;
+    stop.current = followPointer(
+      event,
+      { element: held.element, ghost: held.label, locate: (x, y) => locate(shelves, held, x, y) },
+      (result) => {
+        stop.current = null;
+        if (result !== null) {
+          drop.current(result);
+        }
+      },
+    );
   };
 }
 
@@ -65,102 +67,6 @@ function heldBy(target: Element): Held | null {
     label: row.querySelector(".shelf-label")?.textContent ?? "",
     element: row,
   };
-}
-
-function follow(
-  shelves: HTMLElement,
-  held: Held,
-  startX: number,
-  startY: number,
-  finish: (drop: ShelfDrop | null) => void,
-): () => void {
-  const listeners = new AbortController();
-  let x = startX;
-  let y = startY;
-  let ghost: HTMLElement | null = null;
-  let target: ShelfDrop | null = null;
-  let frame = 0;
-
-  function clearMarks(): void {
-    for (const element of shelves.querySelectorAll("[data-drop]")) {
-      element.removeAttribute("data-drop");
-    }
-  }
-
-  function update(): void {
-    if (ghost === null) {
-      return;
-    }
-    ghost.style.transform = `translate(${x + 12}px, ${y + 12}px)`;
-    clearMarks();
-    target = locate(shelves, held, x, y);
-  }
-
-  function tick(): void {
-    const step = y < SCROLL_EDGE ? -SCROLL_STEP : y > window.innerHeight - SCROLL_EDGE ? SCROLL_STEP : 0;
-    if (step !== 0) {
-      window.scrollBy(0, step);
-      update();
-    }
-    frame = requestAnimationFrame(tick);
-  }
-
-  function end(result: ShelfDrop | null): void {
-    listeners.abort();
-    cancelAnimationFrame(frame);
-    clearMarks();
-    ghost?.remove();
-    held.element.removeAttribute("data-held");
-    finish(result);
-  }
-
-  const options = { signal: listeners.signal };
-  window.addEventListener(
-    "pointermove",
-    (event) => {
-      x = event.clientX;
-      y = event.clientY;
-      if (ghost === null) {
-        if (Math.hypot(x - startX, y - startY) < START_DISTANCE) {
-          return;
-        }
-        ghost = document.createElement("div");
-        ghost.className = "shelf-ghost";
-        ghost.textContent = held.label;
-        document.body.append(ghost);
-        held.element.setAttribute("data-held", "");
-        frame = requestAnimationFrame(tick);
-      }
-      update();
-    },
-    options,
-  );
-  window.addEventListener(
-    "pointerup",
-    () => {
-      if (ghost !== null) {
-        ignoreNextClick();
-      }
-      end(target);
-    },
-    options,
-  );
-  window.addEventListener("pointercancel", () => end(null), options);
-  window.addEventListener("scroll", update, options);
-  window.addEventListener(
-    "keydown",
-    (event) => {
-      if (event.key === "Escape") {
-        if (ghost !== null) {
-          // やめた後にボタンを放しても、技術を押したことにしない。
-          window.addEventListener("pointerup", ignoreNextClick, { once: true });
-        }
-        end(null);
-      }
-    },
-    options,
-  );
-  return () => end(null);
 }
 
 /** 今の位置で放したときの置き場所。置けるときは、そこに印を付ける。 */
@@ -203,14 +109,4 @@ function mark(after: HTMLElement | undefined, first: HTMLElement | undefined): v
   } else {
     after.setAttribute("data-drop", "after");
   }
-}
-
-/** 放した所のボタンが、続く click で開かないようにする。 */
-function ignoreNextClick(): void {
-  const ignore = (event: Event) => {
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  window.addEventListener("click", ignore, { capture: true, once: true });
-  setTimeout(() => window.removeEventListener("click", ignore, { capture: true }));
 }

@@ -1,0 +1,195 @@
+import { MantineProvider } from "@mantine/core";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OverviewPage } from "../../src/client/pages/OverviewPage";
+import { SettingsPage } from "../../src/client/pages/SettingsPage";
+import type { TechStatus } from "../../src/shared/labels";
+
+let saved: { url: string; body: unknown }[];
+
+beforeEach(() => {
+  saved = [];
+  window.localStorage.clear();
+  vi.stubGlobal("scrollTo", () => undefined);
+  vi.stubGlobal("scrollBy", () => undefined);
+  vi.stubGlobal("ResizeObserver", class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  });
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "PATCH") {
+      saved.push({ url: String(input), body: JSON.parse(String(init.body)) });
+    }
+    return Response.json({ success: true, data: String(input).startsWith("/api/overview") ? overview() : [], error: null });
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, "elementFromPoint");
+});
+
+describe("状態とスターの付け方", () => {
+  it("技術を右クリックすると、スターと状態を続けて選べる。状態を選ぶと閉じる", async () => {
+    await renderOverview();
+    fireEvent.contextMenu(tech("Hono"), { clientX: 10, clientY: 10 });
+    await userEvent.click(await screen.findByRole("menuitem", { name: "スター 4" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "様子見" }));
+    expect(tech("Hono 様子見 スター 4")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(saved).toEqual([
+      { url: "/api/techs/hono", body: { stars: 4 } },
+      { url: "/api/techs/hono", body: { status: "watching" } },
+    ]);
+  });
+
+  it("状態を付けた直後は、元に戻せる", async () => {
+    await renderOverview();
+    fireEvent.contextMenu(tech("Astro 採用中"));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "見送り" }));
+    await screen.findByText("Astro を「見送り」にしました");
+    await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    await waitFor(() => expect(saved.at(-1)?.body).toEqual({ status: "adopted" }));
+  });
+
+  it("指の長押しでもメニューが開き、離してもスターは付かない。動かしたときは開かない", async () => {
+    await renderOverview();
+    vi.useFakeTimers();
+    touch("pointerdown", tech("Hono"), 10);
+    touch("pointermove", tech("Hono"), 40);
+    act(() => void vi.advanceTimersByTime(600));
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    touch("pointerdown", tech("Hono"), 10);
+    act(() => void vi.advanceTimersByTime(600));
+    touch("pointerup", tech("Hono"), 10);
+    fireEvent.click(tech("Hono"));
+    vi.useRealTimers();
+    expect(await screen.findByRole("menu", { name: "Hono の状態とスター" })).toBeTruthy();
+    expect(saved).toEqual([]);
+  });
+
+  it("長押しの後に指がずれても、遅れて contextmenu が届いても、次に押した状態が付く", async () => {
+    await renderOverview();
+    vi.useFakeTimers();
+    touch("pointerdown", tech("Hono"), 10);
+    act(() => void vi.advanceTimersByTime(600));
+    vi.useRealTimers();
+    touch("pointercancel", tech("Hono"), 10);
+    fireEvent.contextMenu(document.querySelector(".mark-menu-back") as HTMLElement);
+    const item = await screen.findByRole("menuitem", { name: "様子見" });
+    touch("pointerdown", item, 10);
+    touch("pointerup", item, 10);
+    fireEvent.click(item);
+    await waitFor(() => expect(saved.map((call) => call.body)).toEqual([{ status: "watching" }]));
+  });
+
+  it("キーボードで開いたメニューを閉じると、技術に戻る", async () => {
+    await renderOverview();
+    tech("Hono").focus();
+    fireEvent.contextMenu(tech("Hono"));
+    const first = await screen.findByRole("menuitem", { name: "スターなし" });
+    first.focus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(document.activeElement).toBe(tech("Hono")));
+  });
+
+  it("バーのアイコンを技術の上で放すと付く。重ねた技術に印が付き、外で放すと何もしない", async () => {
+    await renderOverview();
+    pick("want_to_try", tech("Hono"));
+    expect(tech("Hono").dataset.drop).toBe("over");
+    fireEvent.pointerUp(window);
+    expect(tech("Hono 試したい").dataset.drop).toBeUndefined();
+
+    pick("5", tech("Hono 試したい"));
+    fireEvent.pointerUp(window);
+    expect(tech("Hono 試したい スター 5")).toBeTruthy();
+
+    pick("rejected", document.body);
+    fireEvent.pointerUp(window);
+    pick("rejected", tech("Astro 採用中"));
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(window);
+    await waitFor(() => expect(saved.map((call) => call.body)).toEqual([{ status: "want_to_try" }, { stars: 5 }]));
+  });
+
+  it("× でバーが丸いボタンになり、開き直しても覚えている。押すと元に戻る", async () => {
+    await renderOverview();
+    await userEvent.click(screen.getByRole("button", { name: "バーを小さくする" }));
+    expect(bar()).toBeNull();
+    cleanup();
+    await renderOverview();
+    expect(bar()).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "状態とスターのバーを出す" }));
+    expect(bar()).toBeTruthy();
+  });
+
+  it("設定で表示しないにすると、バーも丸いボタンも出ない", async () => {
+    render(<MantineProvider env="test"><SettingsPage /></MantineProvider>);
+    await userEvent.click(screen.getByRole("switch", { name: /^状態とスターのバーを表示しない/ }));
+    cleanup();
+    await renderOverview();
+    expect(bar()).toBeNull();
+    expect(screen.queryByRole("button", { name: "状態とスターのバーを出す" })).toBeNull();
+  });
+});
+
+function overview() {
+  const item = (id: string, name: string, status: TechStatus) => ({ id, name, status, stars: 0, memoCount: 0 });
+  return [
+    {
+      id: "web",
+      name: "Web",
+      subcategoryCount: 2,
+      subcategories: [
+        { id: "server", name: "サーバー", techs: [item("hono", "Hono", "unrated")] },
+        { id: "site", name: "サイト", techs: [item("astro", "Astro", "adopted")] },
+      ],
+      ungrouped: [],
+    },
+  ];
+}
+
+async function renderOverview(): Promise<void> {
+  render(
+    <MantineProvider env="test">
+      <MemoryRouter initialEntries={[{ pathname: "/", key: crypto.randomUUID() }]}>
+        <OverviewPage />
+      </MemoryRouter>
+    </MantineProvider>,
+  );
+  await screen.findByRole("button", { name: "Hono" });
+}
+
+function tech(name: string): HTMLElement {
+  return screen.getByRole("button", { name });
+}
+
+function bar(): HTMLElement | null {
+  return screen.queryByRole("group", { name: "状態とスターのバー" });
+}
+
+function touch(type: string, target: HTMLElement, clientX: number): void {
+  fireEvent(target, new PointerEvent(type, { bubbles: true, pointerType: "touch", clientX, clientY: 10 }));
+}
+
+/** jsdom は配置を計算しない。どこを指しても over に当たることにする。 */
+function pick(mark: string, over: HTMLElement): void {
+  const item = document.querySelector(`[data-mark="${mark}"]`);
+  if (item === null) {
+    throw new Error(`${mark} がバーにありません`);
+  }
+  document.elementFromPoint = () => over;
+  fireEvent.pointerDown(item, { button: 0, clientX: 300, clientY: 300 });
+  fireEvent.pointerMove(window, { clientX: 100, clientY: 100 });
+}

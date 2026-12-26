@@ -5,7 +5,7 @@ import { onDataChanged, requestJson } from "../api";
 
 const NARROW_NAV_QUERY = "(max-width: 768px)";
 
-type NavIconName = "grid" | "relations" | "import" | "memo" | "inbox" | "taxonomy" | "export";
+type NavIconName = "grid" | "relations" | "import" | "memo" | "inbox" | "taxonomy" | "settings" | "export";
 
 type NavScreen = { label: string; to: string; icon: NavIconName };
 
@@ -20,6 +20,7 @@ const VIEW_SCREENS: NavScreen[] = [
 
 const SETTING_SCREENS: NavScreen[] = [
   { label: "分類の設定", to: "/taxonomy", icon: "taxonomy" },
+  { label: "全体図の設定", to: "/settings", icon: "settings" },
   { label: "書き出し", to: "/export", icon: "export" },
 ];
 
@@ -311,6 +312,14 @@ function NavIcon(props: { name: NavIconName }): ReactNode {
           <path d="M9 14.5h6v5H9z" />
           <path d="M8 11v1.8h8" />
           <path d="M12 12.8v1.7" />
+        </svg>
+      );
+    case "settings":
+      return (
+        <svg {...common}>
+          <path d="M4 7.5h7M15 7.5h5M4 16.5h4M12 16.5h8" />
+          <circle cx="13" cy="7.5" r="2" />
+          <circle cx="10" cy="16.5" r="2" />
         </svg>
       );
     case "export":

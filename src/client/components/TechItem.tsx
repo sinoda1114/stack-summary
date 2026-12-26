@@ -5,6 +5,7 @@ import { TECH_STATUS_LABELS, TECH_STATUSES, type TechStatus } from "../../shared
 import { MAX_STARS, nextStars } from "../../shared/stars";
 import { requestJson } from "../api";
 import { shorten } from "../format";
+import { useLongPress } from "../hooks/useLongPress";
 import type { OverviewTech } from "../shelf";
 import { starStyle } from "../starColor";
 import { SiteLink } from "./SiteLink";
@@ -17,6 +18,8 @@ type TechItemProps = {
   /** 「⋯」の窓を開いたときと閉じたとき。描くたびに変わらない関数を渡す。 */
   onPanel: (open: boolean) => void;
   onRated: (status: TechStatus) => void;
+  /** 右クリックか長押しをした位置。 */
+  onMenu: (at: { x: number; y: number }) => void;
   /** 評価の下に足す操作。終わったら close で閉じる。 */
   actions?: (close: () => void) => ReactNode;
 };
@@ -39,6 +42,7 @@ export function TechItem(props: TechItemProps) {
     onPanel(true);
     return () => onPanel(false);
   }, [opened, onPanel]);
+  const longPress = useLongPress(props.onMenu);
   const style = starStyle(tech.stars);
   if (onStars === null) {
     return (
@@ -50,6 +54,7 @@ export function TechItem(props: TechItemProps) {
   return (
     <span className="tech-cell">
       <button
+        {...longPress}
         type="button"
         className="tech-item"
         data-tech={tech.id}
@@ -133,8 +138,6 @@ function RatePanel(props: {
   children: ReactNode;
 }) {
   const { tech } = props;
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [note, setNote] = useState<TechNote | "failed" | null>(null);
 
   useEffect(() => {
@@ -149,24 +152,8 @@ function RatePanel(props: {
     };
   }, [tech.id]);
 
-  async function rate(status: TechStatus): Promise<void> {
-    setSaving(true);
-    const saved = await requestJson<unknown>(`/api/techs/${tech.id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    setSaving(false);
-    if (!saved.success) {
-      setNotice(saved.error.message);
-      return;
-    }
-    props.onRated(status);
-  }
-
   return (
     <div className="rate-panel">
-      {notice === null ? null : <Text className="note">{notice}</Text>}
       <TechExcerpt note={note} />
       <div className="rate-links">
         <Link to={`/techs/${tech.id}`}>詳しく見る</Link>
@@ -181,8 +168,7 @@ function RatePanel(props: {
             // 上のリンクではなく評価から始め、開いてすぐ Enter で評価できるようにする。
             data-autofocus={index === 0 || undefined}
             aria-pressed={status === tech.status}
-            disabled={saving}
-            onClick={() => void rate(status)}
+            onClick={() => props.onRated(status)}
           >
             <StatusIcon status={status} />
             {TECH_STATUS_LABELS[status]}
