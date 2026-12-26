@@ -134,11 +134,10 @@ describe("15 個の大分類への移行", () => {
       ),
     ]);
     const queries = (review?.queries ?? []).map((query) => env.DB.prepare(query));
+    expect(queries.length).toBeGreaterThan(0);
 
     await env.DB.batch(queries);
     await env.DB.batch((review?.queries ?? []).map((query) => env.DB.prepare(query)));
-
-    expect(queries.length).toBeGreaterThan(0);
     const placed = await env.DB.prepare(
       `SELECT t.id, t.category_id, group_concat(ts.subcategory_id) AS subcategories
        FROM techs t JOIN tech_subcategories ts ON ts.tech_id = t.id
@@ -162,6 +161,40 @@ describe("15 個の大分類への移行", () => {
       { id: "infra.drop", name: "置くだけの公開" },
       { id: "infra.selfhost", name: "セルフホスト" },
     ]);
+  });
+
+  it("0013 は、利用者が名前を変えた CMS と NoSQL には触れない", async () => {
+    const review = migrations.find((item) => item.name.startsWith("0013"));
+    const at = "2026-12-26T00:00:00.000Z";
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM tech_subcategories WHERE subcategory_id = 'database.nosql'"),
+      env.DB.prepare(
+        `INSERT INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at) VALUES
+           ('external-api.cms', 'external-api', 'ヘッドレス CMS', 3, 'user', 1, ?1), ('database.nosql', 'database', 'ドキュメント DB', 3, 'user', 1, ?1)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name`,
+      ).bind(at),
+      env.DB.prepare(
+        `INSERT INTO techs (id, name, name_key, status, status_by, category_id, classified_by, created_at, updated_at)
+         VALUES ('sanity', 'Sanity', 'sanity', 'unrated', 'model', 'external-api', 'user', ?1, ?1)`,
+      ).bind(at),
+      env.DB.prepare("INSERT INTO tech_subcategories (tech_id, subcategory_id) VALUES ('sanity', 'external-api.cms')"),
+    ]);
+    const queries = (review?.queries ?? []).map((query) => env.DB.prepare(query));
+    expect(queries.length).toBeGreaterThan(0);
+
+    await env.DB.batch(queries);
+
+    const kept = await env.DB.prepare(
+      "SELECT id, name FROM subcategories WHERE id IN ('external-api.cms', 'database.nosql') ORDER BY id",
+    ).all();
+    expect(kept.results).toEqual([
+      { id: "database.nosql", name: "ドキュメント DB" },
+      { id: "external-api.cms", name: "ヘッドレス CMS" },
+    ]);
+    const placed = await env.DB.prepare(
+      `SELECT t.category_id, ts.subcategory_id FROM techs t JOIN tech_subcategories ts ON ts.tech_id = t.id WHERE t.id = 'sanity'`,
+    ).all();
+    expect(placed.results).toEqual([{ category_id: "external-api", subcategory_id: "external-api.cms" }]);
   });
 });
 
