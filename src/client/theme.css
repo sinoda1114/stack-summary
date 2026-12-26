@@ -665,6 +665,23 @@ body:has(.sidebar-drawer) {
   font-size: 13px;
 }
 
+.rate-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.site-link {
+  width: fit-content;
+  color: var(--mantine-color-accent-6);
+  overflow-wrap: anywhere;
+}
+
+.site-link small {
+  color: var(--stack-dimmed);
+  font-size: 13px;
+}
+
 .rate-panel a {
   color: var(--mantine-color-accent-6);
 }

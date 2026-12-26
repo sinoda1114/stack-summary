@@ -34,6 +34,7 @@ export async function mergeTech(
     return { ok: false, code: "reason_conflict" };
   }
   const statements: D1PreparedStatement[] = [
+    // stars と site_url は、読んだ後に保存された値も失わないよう、ここで読む。
     db
       .prepare(
         `UPDATE techs
@@ -42,6 +43,7 @@ export async function mergeTech(
              reason = ?,
              reason_by = ?,
              stars = MAX(techs.stars, (SELECT stars FROM techs AS source WHERE source.id = ?)),
+             site_url = COALESCE(site_url, (SELECT site_url FROM techs WHERE id = ?)),
              updated_at = ?
          WHERE id = ?`,
       )
@@ -50,6 +52,7 @@ export async function mergeTech(
         into.classified_by,
         reason.reason,
         reason.reasonBy,
+        source.id,
         source.id,
         input.now,
         into.id,

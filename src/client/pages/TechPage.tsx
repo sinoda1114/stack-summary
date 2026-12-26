@@ -1,9 +1,10 @@
-import { Button, Group, Select, Stack, Text, Textarea, Title } from "@mantine/core";
+import { Button, Group, Select, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { isTechStatus, TECH_STATUS_LABELS, type TechStatus } from "../../shared/labels";
 import { requestJson } from "../api";
 import { formatDate, shortenAfterTitle } from "../format";
+import { SiteLink } from "../components/SiteLink";
 import { SubcategoryPeers } from "../components/SubcategoryPeers";
 import { TechStatusMark } from "../components/StatusMark";
 import {
@@ -16,6 +17,7 @@ type TechDetail = TechClassificationFields & {
   name: string;
   status: TechStatus;
   reason: string | null;
+  siteUrl: string | null;
   updatedAt: string;
   aliases: { label: string }[];
   memos: {
@@ -43,6 +45,8 @@ function TechView() {
   const [detail, setDetail] = useState<TechDetail | null>(null);
   const [status, setStatus] = useState<TechStatus | null>(null);
   const [reason, setReason] = useState("");
+  // 触るまでは null。ほかの保存のついでに、画面を開いた後で入った URL を消さない。
+  const [siteUrlDraft, setSiteUrlDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -64,6 +68,7 @@ function TechView() {
       setDetail(result.data);
       setStatus(result.data.status);
       setReason(result.data.reason ?? "");
+      setSiteUrlDraft(null);
     });
     return () => {
       current = false;
@@ -87,7 +92,11 @@ function TechView() {
     const result = await requestJson<TechDetail>(`/api/techs/${params.id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ status: selectedStatus, reason }),
+      body: JSON.stringify({
+        status: selectedStatus,
+        reason,
+        siteUrl: siteUrlDraft ?? undefined,
+      }),
     });
     if (!result.success) {
       setNotice(result.error?.message ?? "保存に失敗しました");
@@ -95,11 +104,13 @@ function TechView() {
     }
     setNotice(null);
     setDetail(result.data);
+    setSiteUrlDraft(null);
   }
 
   return (
     <Stack gap="lg">
       <Title order={1}>{detail.name}</Title>
+      <SiteLink url={detail.siteUrl} />
       {notice === null ? null : <Text className="note">{notice}</Text>}
       <Text className="meta">
         最終更新 {formatDate(detail.updatedAt)}
@@ -125,6 +136,13 @@ function TechView() {
               }}
             />
             <Textarea label="理由" value={reason} onChange={(event) => setReason(event.currentTarget.value)} />
+            <TextInput
+              label="公式サイト"
+              type="url"
+              placeholder="https://"
+              value={siteUrlDraft ?? detail.siteUrl ?? ""}
+              onChange={(event) => setSiteUrlDraft(event.currentTarget.value)}
+            />
             <Button variant="filled" onClick={() => void save()}>保存</Button>
           </Stack>
         </div>

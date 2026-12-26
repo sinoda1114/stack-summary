@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import type { TechStatus } from "../../shared/labels";
+import { parseSiteUrl } from "../../shared/site-url";
 import { isStars } from "../../shared/stars";
 import { addUserAlias, deleteUserAlias } from "../db/aliases";
 import { mergeTech } from "../db/merge-tech";
@@ -11,6 +12,7 @@ type TechPatch = {
   status?: TechStatus;
   stars?: number;
   reason?: string | null;
+  siteUrl?: string | null;
   categoryId?: string | null;
   subcategoryIds?: string[];
   tags?: { name: string; kind: "topic" | "vendor" | "project" }[];
@@ -187,6 +189,17 @@ async function readPatch(
     }
     const reason = typeof body.reason === "string" ? body.reason.trim() : null;
     patch.reason = reason === null || reason.length === 0 ? null : reason;
+  }
+  if ("siteUrl" in body && body.siteUrl !== undefined) {
+    if (body.siteUrl !== null && typeof body.siteUrl !== "string") {
+      return { ok: false, message: "公式サイトの形が不正です" };
+    }
+    const text = body.siteUrl?.trim() ?? "";
+    const url = parseSiteUrl(text);
+    if (text.length > 0 && url === null) {
+      return { ok: false, message: "公式サイトは https:// か http:// から始まる URL にしてください" };
+    }
+    patch.siteUrl = url?.href ?? null;
   }
   if ("categoryId" in body && body.categoryId !== undefined) {
     if (body.categoryId !== null && typeof body.categoryId !== "string") {

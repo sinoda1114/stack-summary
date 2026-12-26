@@ -47,6 +47,72 @@ describe("技術詳細", () => {
     expect(patch?.[1]?.body).toBe(JSON.stringify({ status: "adopted", reason: "速い" }));
   });
 
+  it("公式サイトを別のタブで開くリンクを出し、直したときだけ送る", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const answer = stubApi();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === "/api/techs/tech-1" && init?.method !== "PATCH"
+        ? Response.json({ success: true, data: { ...detail("adopted", "速い"), siteUrl: "https://hono.dev/" }, error: null })
+        : answer(input, init),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: /公式サイト hono\.dev/ });
+    expect(link.getAttribute("href")).toBe("https://hono.dev/");
+    expect(link.getAttribute("target")).toBe("_blank");
+
+    const field = screen.getByRole("textbox", { name: "公式サイト" });
+    await user.clear(field);
+    await user.type(field, "https://example.com/");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(patchBody(fetchMock)).toEqual({ status: "adopted", reason: "速い", siteUrl: "https://example.com/" }),
+    );
+    expect((await screen.findByRole("link", { name: /公式サイト/ })).getAttribute("href")).toBe("https://example.com/");
+  });
+
+  it("公式サイトを触らずに保存しても、開いた後で入った URL を消さない", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    let opened = false;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const list = listFor(String(input));
+      if (list !== null) {
+        return Response.json({ success: true, data: list, error: null });
+      }
+      const siteUrl = opened ? "https://hono.dev/" : null;
+      opened = true;
+      const patch = init?.method === "PATCH" ? (JSON.parse(String(init.body)) as object) : {};
+      return Response.json({ success: true, data: { ...detail("adopted", "速い"), siteUrl, ...patch }, error: null });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+
+    const category = await screen.findByRole("combobox", { name: "大分類" });
+    await waitFor(() => expect(category).toHaveProperty("disabled", false));
+    await user.click(category);
+    await user.click(await screen.findByRole("option", { name: "バックエンド" }));
+    await user.click(screen.getByRole("button", { name: "分類とタグを保存" }));
+    await screen.findByRole("link", { name: /公式サイト hono\.dev/ });
+    expect(screen.getByRole("textbox", { name: "公式サイト" })).toHaveProperty("value", "https://hono.dev/");
+
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(patchBody(fetchMock)).toEqual({ status: "adopted", reason: "速い" }));
+    expect(screen.getByRole("link", { name: /公式サイト hono\.dev/ })).toBeTruthy();
+  });
+
+  it.each([null, "hono.dev", "javascript:alert(1)"])("公式サイトが %s ならリンクを出さない", async (siteUrl) => {
+    stubBrowser();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
+      Response.json({ success: true, data: listFor(String(input)) ?? { ...detail("adopted", ""), siteUrl }, error: null }),
+    );
+    renderPage();
+    await screen.findByRole("heading", { name: "Hono" });
+    expect(screen.queryByRole("link", { name: /公式サイト/ })).toBeNull();
+  });
+
   it("未分類の技術に大分類と小分類を付け、触っていない項目は送らない", async () => {
     stubBrowser();
     const user = userEvent.setup();
@@ -309,6 +375,7 @@ function detail(status: string, reason: string) {
     name: "Hono",
     status,
     reason,
+    siteUrl: null as string | null,
     updatedAt: "2026-10-10",
     categoryId: null as string | null,
     subcategoryIds: [] as string[],

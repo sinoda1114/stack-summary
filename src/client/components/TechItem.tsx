@@ -7,6 +7,7 @@ import { requestJson } from "../api";
 import { shorten } from "../format";
 import type { OverviewTech } from "../shelf";
 import { starStyle } from "../starColor";
+import { SiteLink } from "./SiteLink";
 import { StatusIcon } from "./StatusIcon";
 
 type TechItemProps = {
@@ -22,6 +23,7 @@ type TechItemProps = {
 
 type TechNote = {
   reason: string | null;
+  siteUrl: string | null;
   memos: { title: string; body: string; memoDate: string | null }[];
 };
 
@@ -133,6 +135,19 @@ function RatePanel(props: {
   const { tech } = props;
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [note, setNote] = useState<TechNote | "failed" | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    void requestJson<TechNote>(`/api/techs/${tech.id}`).then((result) => {
+      if (current) {
+        setNote(result.success ? result.data : "failed");
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [tech.id]);
 
   async function rate(status: TechStatus): Promise<void> {
     setSaving(true);
@@ -152,13 +167,19 @@ function RatePanel(props: {
   return (
     <div className="rate-panel">
       {notice === null ? null : <Text className="note">{notice}</Text>}
-      <TechExcerpt id={tech.id} />
+      <TechExcerpt note={note} />
+      <div className="rate-links">
+        <Link to={`/techs/${tech.id}`}>詳しく見る</Link>
+        <SiteLink url={note === null || note === "failed" ? null : note.siteUrl} />
+      </div>
       <StarPicker tech={tech} onStars={props.onStars} />
       <div className="rate-options">
-        {TECH_STATUSES.map((status) => (
+        {TECH_STATUSES.map((status, index) => (
           <button
             key={status}
             type="button"
+            // 上のリンクではなく評価から始め、開いてすぐ Enter で評価できるようにする。
+            data-autofocus={index === 0 || undefined}
             aria-pressed={status === tech.status}
             disabled={saving}
             onClick={() => void rate(status)}
@@ -169,27 +190,12 @@ function RatePanel(props: {
         ))}
       </div>
       {props.children}
-      <Link to={`/techs/${tech.id}`}>詳しく見る</Link>
     </div>
   );
 }
 
 /** 自分が書いた理由を先に見せ、無ければ最新のメモの出だしを見せる。 */
-function TechExcerpt(props: { id: string }) {
-  const [note, setNote] = useState<TechNote | "failed" | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    void requestJson<TechNote>(`/api/techs/${props.id}`).then((result) => {
-      if (current) {
-        setNote(result.success ? result.data : "failed");
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [props.id]);
-
+function TechExcerpt({ note }: { note: TechNote | "failed" | null }) {
   if (note === null) {
     return <Text className="meta">読み込み中</Text>;
   }
