@@ -99,6 +99,16 @@ describe("メモと書き出しの画面", () => {
     ]);
   });
 
+  it("URL の中の日本語に続く句読点は、リンクに残す", () => {
+    render(
+      <MemoText text={"https://ja.wikipedia.org/wiki/ぼくは明日、昨日のきみとデートする\n「https://ja.wikipedia.org/wiki/サクラ（植物）」。"} />,
+    );
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "https://ja.wikipedia.org/wiki/ぼくは明日、昨日のきみとデートする",
+      "https://ja.wikipedia.org/wiki/サクラ（植物）",
+    ]);
+  });
+
   it("取得に失敗したら日本語の理由を出す", async () => {
     stubMatch(false);
     vi.stubGlobal(
