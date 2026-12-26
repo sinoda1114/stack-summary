@@ -500,7 +500,8 @@
   }
 
   .tech-meaning,
-  .tech-site {
+  .tech-site,
+  .tech-card {
     display: none;
   }
 
