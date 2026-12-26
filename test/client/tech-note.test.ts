@@ -21,15 +21,21 @@ describe("技術の説明の選び方", () => {
     expect(describeTech(note({ reason: "軽いから", memos: [RATTLE, own] }))).toEqual({ text: "軽いから", memo: null });
   });
 
-  it("文の途中で触れるだけの行より、名前から始まる行を選ぶ。別の単語の一部には当てない", () => {
-    const passing = { ...RATTLE, id: "passing", body: "MICHAELやAELなどが話題" };
+  it("名前から始まらない行は、別の技術の紹介でありうるので使わない", () => {
+    const passing = { ...RATTLE, id: "passing", body: "Rattle を公開。AEL から着想を得た" };
+    expect(describeTech(note({ memos: [passing] }))).toBeNull();
     expect(describeTech(note({ memos: [passing, RATTLE] }))?.text).toBe("AEL：設計制約の機械的な検証");
-    expect(describeTech(note({ memos: [{ ...passing, body: "MICHAELの話" }] }))).toBeNull();
   });
 
-  it("別名でも探し、名前だけの見出しなら次の行も続ける。記号を含む名前も探せる", () => {
+  it("長い名前の一部には当てない", () => {
+    const memo = { ...RATTLE, body: "・React Native：モバイル向け\n・React-Router：画面の移動\n・React：部品で組む UI" };
+    expect(describeTech(note({ name: "React", memos: [memo] }))?.text).toBe("React：部品で組む UI");
+  });
+
+  it("別名でも探す。名前だけの見出しなら続く文をつなぎ、次の箇条書きはつながない", () => {
     const heading = { ...RATTLE, body: "C++\n\n速い言語" };
     expect(describeTech(note({ name: "CPP", aliases: [{ label: "C++" }], memos: [heading] }))?.text).toBe("C++ 速い言語");
+    expect(describeTech(note({ memos: [{ ...RATTLE, body: "・AEL\n・Bend：AIによる証明" }] }))).toBeNull();
   });
 
   it("大文字と小文字が違っても探し、同じ行の URL は消して説明を残す", () => {

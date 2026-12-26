@@ -9,9 +9,13 @@ export type TechNote = {
 export type TechDescription = { text: string; memo: { memoDate: string | null } | null };
 
 const BULLET = /^[\s・•●*-]+/;
+/**
+ * 名前のすぐ後に来る区切り。「：」や「は」が続く行だけを説明とみなし、「React Native：」や「React から移る」を React に当てない。
+ */
+const NAME_END = String.raw`(?=\s*(?:[：:＝=（(,–—]|[-/]\s|は|とは|is\b|$))`;
 
 /**
- * その技術自身の説明を選ぶ。自分が書いた理由、その技術が主題のメモ、比較として出るメモの中のその技術の行、の順に見る。
+ * その技術自身の説明を選ぶ。自分が書いた理由、その技術が主題のメモ、比較として出るメモの中の名前から始まる行、の順に見る。
  * 比較のメモの出だしは別の技術の紹介なので、説明には使わない。
  */
 export function describeTech(note: TechNote): TechDescription | null {
@@ -22,13 +26,13 @@ export function describeTech(note: TechNote): TechDescription | null {
   if (subject !== undefined) {
     return { text: subject.body.length > 0 ? subject.body : subject.title, memo: subject };
   }
-  const names = [note.name, ...note.aliases.map((alias) => alias.label)];
-  const mentions = note.memos.flatMap((memo) => {
-    const mention = findMention(memo.body, names);
-    return mention === null ? [] : [{ ...mention, memo }];
-  });
-  // 「AEL：仕様を書く言語」のように名前から始まる行は、文の途中で触れる行より説明になる。
-  return mentions.find((mention) => mention.leads) ?? mentions[0] ?? null;
+  for (const memo of note.memos) {
+    const text = descriptionIn(memo.body, [note.name, ...note.aliases.map((alias) => alias.label)]);
+    if (text !== null) {
+      return { text, memo };
+    }
+  }
+  return null;
 }
 
 function escapeRegExp(text: string): string {
@@ -36,25 +40,30 @@ function escapeRegExp(text: string): string {
 }
 
 /**
- * 本文から、名前から始まる行を探す。無ければ、名前を含む最初の行を返す。
- * 「Go」と「go」のように普通の単語と重なる名前があるので、大文字と小文字まで同じ行を先に探す。
+ * 本文から「AEL：仕様を書く言語」のように名前から始まる行を探す。名前だけの見出しなら、続く文をつなぐ。
+ * 文の途中で名前に触れる行は、別の技術の紹介であることが多いので使わない。
  */
-function findMention(body: string, names: string[]): { text: string; leads: boolean } | null {
+function descriptionIn(body: string, names: string[]): string | null {
   const lines = body
     .split("\n")
-    .map((line) => withoutUrls(line).replace(BULLET, "").trim())
+    .map((line) => withoutUrls(line).trim())
     .filter((line) => line.length > 0);
+  // 「Go」と「go」のように普通の単語と重なる名前があるので、大文字と小文字まで同じ行を先に探す。
   for (const flags of ["", "i"]) {
-    const patterns = names.map((name) => new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(name)}(?![A-Za-z0-9])`, flags));
-    const positions = lines.map((line) => Math.min(...patterns.map((pattern) => pattern.exec(line)?.index ?? Infinity)));
-    const leading = positions.indexOf(0);
-    const index = leading >= 0 ? leading : positions.findIndex((position) => position < Infinity);
-    const line = lines[index];
-    if (line !== undefined) {
-      // 名前だけの見出しなら、次の行が説明になる。
-      const isHeading = names.some((name) => name.toLowerCase() === line.toLowerCase());
-      const next = isHeading ? lines[index + 1] : undefined;
-      return { text: next === undefined ? line : `${line} ${next}`, leads: leading >= 0 };
+    const label = new RegExp(`^(?:${names.map(escapeRegExp).join("|")})${NAME_END}`, flags);
+    for (const [index, line] of lines.entries()) {
+      const text = line.replace(BULLET, "");
+      const rest = text.replace(label, "");
+      if (rest === text) {
+        continue;
+      }
+      if (rest.length > 0) {
+        return text;
+      }
+      const next = lines[index + 1];
+      if (next !== undefined && !BULLET.test(next) && !label.test(next)) {
+        return `${text} ${next}`;
+      }
     }
   }
   return null;
