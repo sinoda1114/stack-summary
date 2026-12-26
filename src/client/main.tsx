@@ -13,6 +13,7 @@ import { MemoPage } from "./pages/MemoPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RelationsPage } from "./pages/RelationsPage";
 import { SubcategoryPage } from "./pages/SubcategoryPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { TaxonomyPage } from "./pages/TaxonomyPage";
 import { TechPage } from "./pages/TechPage";
 import { cssVariablesResolver, theme } from "./theme";
@@ -47,6 +48,7 @@ createRoot(root).render(
               <Route path="/export" element={<ExportPage />} />
               <Route path="/inbox" element={<InboxPage />} />
               <Route path="/taxonomy" element={<TaxonomyPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
               <Route path="/techs/:id" element={<TechPage />} />
               <Route path="/subcategories/:id" element={<SubcategoryPage />} />
             </Routes>
