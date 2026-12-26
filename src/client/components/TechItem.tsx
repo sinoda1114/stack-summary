@@ -1,5 +1,5 @@
 import { Popover, Text, VisuallyHidden } from "@mantine/core";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { TechStatus } from "../../shared/labels";
 import { MAX_STARS, nextStars } from "../../shared/stars";
@@ -27,9 +27,16 @@ type TechItemProps = {
 
 type TechNote = {
   reason: string | null;
-  siteUrl: string | null;
   memos: { title: string; body: string; memoDate: string | null }[];
 };
+
+/** 触れてから説明を出すまでの時間。通り過ぎただけでは出さず、上の技術を隠さない。 */
+const CARD_DELAY_MS = 500;
+/** 説明を上に出すのに要る高さと幅。足りなければ、下か左へ向ける。 */
+const CARD_HEIGHT = 220;
+const CARD_WIDTH = 330;
+
+type CardSide = { below: boolean; left: boolean };
 
 /** 全体図の技術 1 件。押すたびにスターが増える。評価と移動は「⋯」から開く。閲覧だけの幅では詳細へ移る。 */
 export function TechItem(props: TechItemProps) {
@@ -44,6 +51,23 @@ export function TechItem(props: TechItemProps) {
     return () => onPanel(false);
   }, [opened, onPanel]);
   const longPress = useLongPress(props.onMenu);
+  const [card, setCard] = useState<CardSide | null>(null);
+  const waiting = useRef(0);
+  useEffect(() => () => window.clearTimeout(waiting.current), []);
+  function openCardSoon(event: PointerEvent<HTMLElement>): void {
+    if (event.pointerType !== "mouse") {
+      return;
+    }
+    const cell = event.currentTarget;
+    waiting.current = window.setTimeout(() => {
+      const { top, left } = cell.getBoundingClientRect();
+      setCard({ below: top < CARD_HEIGHT, left: left + CARD_WIDTH > document.documentElement.clientWidth });
+    }, CARD_DELAY_MS);
+  }
+  function closeCard(): void {
+    window.clearTimeout(waiting.current);
+    setCard(null);
+  }
   const style = starStyle(tech.stars);
   const site = siteLinkOf(tech.siteUrl);
   if (onStars === null) {
@@ -54,7 +78,7 @@ export function TechItem(props: TechItemProps) {
     );
   }
   return (
-    <span className="tech-cell">
+    <span className="tech-cell" onPointerEnter={openCardSoon} onPointerLeave={closeCard}>
       <button
         {...longPress}
         type="button"
@@ -66,36 +90,46 @@ export function TechItem(props: TechItemProps) {
       >
         <TechName tech={tech} />
       </button>
-      <span className="tech-tools">
-        {/* 色の濃さが表すスターの数を、触れたときに星で見せる。読み上げは名前の側で済んでいる。 */}
-        <span className="tech-meaning" aria-hidden="true">
-          <StatusIcon status={tech.status} />
-          <span>{"★".repeat(tech.stars) + "☆".repeat(MAX_STARS - tech.stars)}</span>
-        </span>
-        {site === null ? null : (
-          <a className="tech-site" {...site.anchor} aria-label={`${tech.name} の公式サイト`} title={`公式サイト ${site.host}`}>
-            <OpenSiteIcon />
-          </a>
+      <span className="tech-tools" data-below={card?.below || undefined} data-left={card?.left || undefined}>
+        {card === null ? null : (
+          <div className="tech-card">
+            <TechAbout tech={tech} />
+          </div>
         )}
-        <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md" trapFocus returnFocus>
-          <Popover.Target>
-            <button type="button" aria-label={`${tech.name} の評価と移動`} onClick={() => setOpened(!opened)}>
-              ⋯
-            </button>
-          </Popover.Target>
-          <Popover.Dropdown aria-label={`${tech.name} の評価`}>
-            <RatePanel
-              {...props}
-              onStars={onStars}
-              onRated={(status) => {
-                setOpened(false);
-                props.onRated(status);
-              }}
-            >
-              {props.actions?.(() => setOpened(false))}
-            </RatePanel>
-          </Popover.Dropdown>
-        </Popover>
+        <span className="tech-strip">
+          {/* 色の濃さが表すスターの数を、触れたときに星で見せる。読み上げは名前の側で済んでいる。 */}
+          <span className="tech-meaning" aria-hidden="true">
+            <StatusIcon status={tech.status} />
+            <span>{"★".repeat(tech.stars) + "☆".repeat(MAX_STARS - tech.stars)}</span>
+          </span>
+          {site === null ? null : (
+            <a className="tech-site" {...site.anchor} aria-label={`${tech.name} の公式サイト`} title={`公式サイト ${site.host}`}>
+              <OpenSiteIcon />
+            </a>
+          )}
+          <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md" trapFocus returnFocus>
+            <Popover.Target>
+              <button type="button" aria-label={`${tech.name} の評価と移動`} onClick={() => {
+                  closeCard();
+                  setOpened(!opened);
+                }}>
+                ⋯
+              </button>
+            </Popover.Target>
+            <Popover.Dropdown aria-label={`${tech.name} の評価`}>
+              <RatePanel
+                {...props}
+                onStars={onStars}
+                onRated={(status) => {
+                  setOpened(false);
+                  props.onRated(status);
+                }}
+              >
+                {props.actions?.(() => setOpened(false))}
+              </RatePanel>
+            </Popover.Dropdown>
+          </Popover>
+        </span>
       </span>
     </span>
   );
@@ -138,14 +172,8 @@ function StarPicker(props: { tech: OverviewTech; onStars: (stars: number, byKeyb
   );
 }
 
-function RatePanel(props: {
-  tech: OverviewTech;
-  onStars: (stars: number, byKeyboard: boolean) => void;
-  onRated: (status: TechStatus) => void;
-  children: ReactNode;
-}) {
-  const { tech } = props;
-  const { choices } = useStatuses();
+/** 説明と、詳細と公式サイトへのリンク。 */
+function TechAbout({ tech }: { tech: OverviewTech }) {
   const [note, setNote] = useState<TechNote | "failed" | null>(null);
 
   useEffect(() => {
@@ -161,12 +189,28 @@ function RatePanel(props: {
   }, [tech.id]);
 
   return (
-    <div className="rate-panel">
+    <>
       <TechExcerpt note={note} />
       <div className="rate-links">
         <Link to={`/techs/${tech.id}`}>詳しく見る</Link>
-        <SiteLink url={note === null || note === "failed" ? null : note.siteUrl} />
+        <SiteLink url={tech.siteUrl} />
       </div>
+    </>
+  );
+}
+
+function RatePanel(props: {
+  tech: OverviewTech;
+  onStars: (stars: number, byKeyboard: boolean) => void;
+  onRated: (status: TechStatus) => void;
+  children: ReactNode;
+}) {
+  const { tech } = props;
+  const { choices } = useStatuses();
+
+  return (
+    <div className="rate-panel">
+      <TechAbout tech={tech} />
       <StarPicker tech={tech} onStars={props.onStars} />
       <div className="rate-options">
         {choices.map(({ id: status, name }, index) => (

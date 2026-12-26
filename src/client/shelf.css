@@ -110,12 +110,44 @@
   left: 0;
   z-index: 2;
   display: flex;
+  flex-direction: column;
   border: 1px solid var(--mantine-color-default-border);
   border-radius: 8px;
   background: var(--mantine-color-white);
   box-shadow: 0 4px 14px rgb(22 24 29 / 16%);
   opacity: 0;
   pointer-events: none;
+}
+
+.tech-tools[data-below] {
+  top: calc(100% - 1px);
+  bottom: auto;
+  flex-direction: column-reverse;
+}
+
+.tech-tools[data-left] {
+  right: 0;
+  left: auto;
+}
+
+.tech-strip {
+  display: flex;
+}
+
+/* 名前のそばの行は動かさず、その先へ広げる。 */
+.tech-card {
+  display: grid;
+  gap: 6px;
+  width: 320px;
+  padding: 10px 12px 6px;
+  font-size: 14px;
+}
+
+.tech-card .tech-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
 }
 
 .tech-cell:hover .tech-tools,
@@ -468,7 +500,8 @@
   }
 
   .tech-meaning,
-  .tech-site {
+  .tech-site,
+  .tech-card {
     display: none;
   }
 
