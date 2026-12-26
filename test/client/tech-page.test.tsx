@@ -47,6 +47,35 @@ describe("技術詳細", () => {
     expect(patch?.[1]?.body).toBe(JSON.stringify({ status: "adopted", reason: "速い" }));
   });
 
+  it("別の画面で変わった状態と理由を、公式サイトだけの保存で元へ戻さない", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const answer = stubApi();
+    let stored = { ...detail("unrated", ""), siteUrl: null as string | null };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== "/api/techs/tech-1") {
+        return answer(input, init);
+      }
+      if (init?.method === "PATCH") {
+        stored = { ...stored, ...(JSON.parse(String(init.body)) as object) };
+      }
+      return Response.json({ success: true, data: stored, error: null });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+
+    const status = await screen.findByRole("combobox", { name: "状態" });
+    stored = { ...stored, status: "adopted", reason: "速い" };
+    await user.click(screen.getByRole("textbox", { name: "公式サイト" }));
+    await user.paste("https://hono.dev/");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+
+    await screen.findByRole("link", { name: /公式サイト hono\.dev/ });
+    expect(stored).toMatchObject({ status: "adopted", reason: "速い", siteUrl: "https://hono.dev/" });
+    expect(status).toHaveProperty("value", "採用中");
+    expect(screen.getByRole("textbox", { name: "理由" })).toHaveProperty("value", "速い");
+  });
+
   it("公式サイトを別のタブで開くリンクを出し、直したときだけ送る", async () => {
     stubBrowser();
     const user = userEvent.setup();
