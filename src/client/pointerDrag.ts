@@ -17,7 +17,7 @@ type Dragged<T> = {
 
 /** つかんだ所から放す所まで、pointer を追う。途中でやめると null。返り値を呼ぶと、その場でやめる。 */
 export function followPointer<T>(
-  start: { clientX: number; clientY: number; pointerType: string },
+  start: { clientX: number; clientY: number; pointerId: number; pointerType: string },
   dragged: Dragged<T>,
   finish: (result: T | null) => void,
 ): () => void {
@@ -60,9 +60,14 @@ export function followPointer<T>(
   }
 
   const options = { signal: listeners.signal };
+  // 運んでいる間に別の指が触れても、つかんだ指だけを追う。
+  const isOwn = (event: PointerEvent) => event.pointerId === start.pointerId;
   window.addEventListener(
     "pointermove",
     (event) => {
+      if (!isOwn(event)) {
+        return;
+      }
       x = event.clientX;
       y = event.clientY;
       if (ghost === null) {
@@ -82,7 +87,10 @@ export function followPointer<T>(
   );
   window.addEventListener(
     "pointerup",
-    () => {
+    (event) => {
+      if (!isOwn(event)) {
+        return;
+      }
       if (ghost !== null) {
         ignoreNextClick();
       }
@@ -90,7 +98,15 @@ export function followPointer<T>(
     },
     options,
   );
-  window.addEventListener("pointercancel", () => end(null), options);
+  window.addEventListener(
+    "pointercancel",
+    (event) => {
+      if (isOwn(event)) {
+        end(null);
+      }
+    },
+    options,
+  );
   window.addEventListener("scroll", update, options);
   window.addEventListener(
     "keydown",
