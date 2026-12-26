@@ -1,4 +1,7 @@
-const HTTP_URL = /https?:\/\/[^\s<>]+/gi;
+// 日本語の文では、URL のすぐ後に空白なしで句読点やかっこが続くので、そこで切る。
+// 日本語の文字に続く句読点は、記事の題名など URL の中のものとみなして残す。
+const HTTP_URL =
+  /https?:\/\/(?:[^\s<>、。，．！？「」『』（）【】［］〈〉《》]|(?<=[^\x00-\x7F])[、。，．！？「」『』（）【】［］〈〉《》])+/gi;
 
 export function MemoText(props: { text: string }) {
   const parts: { text: string; href: string | null }[] = [];
@@ -8,7 +11,7 @@ export function MemoText(props: { text: string }) {
     if (index > last) {
       parts.push({ text: props.text.slice(last, index), href: null });
     }
-    const href = match[0].replace(/[),.;]+$/u, "");
+    const href = match[0].replace(/[),.;、。，．」』】]+$/u, "");
     parts.push({ text: href, href });
     last = index + href.length;
   }
