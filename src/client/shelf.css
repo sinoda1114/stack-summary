@@ -2,8 +2,17 @@
 .shelf-head {
   position: relative;
   display: flex;
-  align-items: flex-start;
-  gap: 6px;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 8px 20px;
+  border-radius: 11px 11px 0 0;
+  background: var(--stack-shelf);
+  color: var(--stack-shelf-text);
+}
+
+.shelf-icon {
+  flex: none;
 }
 
 .shelf-row {
@@ -25,13 +34,13 @@
 }
 
 .shelf-head .shelf-menu {
-  margin-top: 2px;
+  color: inherit;
 }
 
 .shelf-row > .shelf-menu {
   position: absolute;
   top: 9px;
-  left: 158px;
+  left: 178px;
 }
 
 /* 小分類名を出さない行では、技術に重ならないよう右端に置く。 */
@@ -48,8 +57,8 @@
 .shelf-grip {
   position: absolute;
   top: 4px;
-  left: -22px;
-  width: 22px;
+  left: 0;
+  width: 20px;
   line-height: 38px;
   text-align: center;
   cursor: grab;
@@ -60,7 +69,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 20px;
-  padding: 4px 0;
+  padding: 4px 20px;
   border-top: 1px solid var(--mantine-color-default-border);
 }
 

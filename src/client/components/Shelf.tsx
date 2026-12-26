@@ -12,6 +12,7 @@ import {
   type OverviewTech,
   type ShelfRow as Row,
 } from "../shelf";
+import { CategoryIcon } from "./CategoryIcon";
 import { NameField } from "./NameField";
 import { RemoveSubcategory } from "./RemoveSubcategory";
 import { RemoveTech } from "./RemoveTech";
@@ -47,6 +48,7 @@ export function Shelf(props: ShelfProps) {
   return (
     <section className="shelf" data-category={categoryId ?? ""}>
       <div className="shelf-head">
+        <CategoryIcon categoryId={categoryId} />
         {renaming && arranging !== null && categoryId !== null ? (
           <NameField
             label="大分類の名前"

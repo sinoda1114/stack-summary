@@ -186,6 +186,9 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => ({
     "--stack-dimmed": "#5d6672",
     "--stack-nav": "#2c3340",
     "--stack-chip": "#f4f6f9",
+    "--stack-shelf": "#d5ece8",
+    "--stack-shelf-line": "#b9d3cf",
+    "--stack-shelf-text": "#0b4a45",
   },
   light: {
     "--mantine-color-body": "#ffffff",
