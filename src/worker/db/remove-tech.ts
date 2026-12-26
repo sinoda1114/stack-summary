@@ -1,7 +1,9 @@
 import { z } from "zod";
-import { TECH_STATUSES } from "../../shared/labels";
+import { TECH_STATUS_LABELS, type BuiltInStatus } from "../../shared/labels";
 import { MAX_STARS } from "../../shared/stars";
 import { isUnique, settleCategories } from "./subcategory-admin";
+
+const BUILT_IN = Object.keys(TECH_STATUS_LABELS) as [BuiltInStatus, ...BuiltInStatus[]];
 
 const undoSchema = z.object({
   tech: z.object({
@@ -9,7 +11,8 @@ const undoSchema = z.object({
     name: z.string(),
     name_key: z.string(),
     category_id: z.string().nullable(),
-    status: z.enum(TECH_STATUSES),
+    status: z.enum(BUILT_IN),
+    own_status: z.string().nullable().default(null),
     status_by: z.enum(["user", "model"]),
     reason: z.string().nullable(),
     reason_by: z.enum(["user", "model"]).nullable(),
@@ -53,7 +56,7 @@ export async function removeTech(db: D1Database, id: string): Promise<RemovedTec
   // 別名や紐づけの行は、技術を消すと外部キーで一緒に消える。
   const [tech, aliases, memos, tags, subcategories, relations, mentions] = await db.batch([
     read(
-      `SELECT id, name, name_key, category_id, status, status_by, reason, reason_by, site_url,
+      `SELECT id, name, name_key, category_id, status, own_status, status_by, reason, reason_by, site_url,
               classified_by, stars, prompt_version, created_at, updated_at
        FROM techs WHERE id = ?`,
     ),
@@ -86,7 +89,7 @@ export async function removeTech(db: D1Database, id: string): Promise<RemovedTec
   });
 }
 
-/** 消した技術を戻す。その後に消えたメモ、タグ、小分類、相手の技術との紐づけは飛ばす。 */
+/** 消した技術を戻す。その後に消えた状態、メモ、タグ、小分類、相手の技術との紐づけは飛ばす。 */
 export async function restoreTech(
   db: D1Database,
   removed: RemovedTech,
@@ -97,11 +100,14 @@ export async function restoreTech(
   try {
     await db.batch([
       write(
-        `INSERT INTO techs (id, name, name_key, category_id, status, status_by, reason, reason_by, site_url,
+        `INSERT INTO techs (id, name, name_key, category_id, status, own_status, status_by, reason, reason_by, site_url,
                             classified_by, stars, prompt_version, created_at, updated_at)
          SELECT tech ->> 'id', tech ->> 'name', tech ->> 'name_key', tech ->> 'category_id',
-                tech ->> 'status', tech ->> 'status_by', tech ->> 'reason', tech ->> 'reason_by', tech ->> 'site_url',
-                tech ->> 'classified_by', tech ->> 'stars', tech ->> 'prompt_version', tech ->> 'created_at', tech ->> 'updated_at'
+                tech ->> 'status',
+                (SELECT s.id FROM tech_statuses s WHERE s.id = tech ->> 'own_status'),
+                tech ->> 'status_by', tech ->> 'reason', tech ->> 'reason_by', tech ->> 'site_url',
+                tech ->> 'classified_by', tech ->> 'stars', tech ->> 'prompt_version',
+                tech ->> 'created_at', tech ->> 'updated_at'
          FROM (SELECT ?1 -> '$.tech' AS tech)`,
       ),
       write(

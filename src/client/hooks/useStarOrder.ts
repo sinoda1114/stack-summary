@@ -67,7 +67,10 @@ export function useStarOrder() {
         return;
       }
       mouseInRow.current = inside;
-      if (!inside) {
+      if (inside) {
+        // 窓を閉じた後などの待ち時間が残っていても、触れている間は動かさない。
+        window.clearTimeout(timer.current);
+      } else {
         settle();
       }
     },

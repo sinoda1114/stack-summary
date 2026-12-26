@@ -1,16 +1,18 @@
 import { Badge } from "@mantine/core";
 import {
   IMPORT_STATUS_LABELS,
-  TECH_STATUS_LABELS,
   type ImportStatusLabel,
   type TechStatus,
 } from "../../shared/labels";
-import { IMPORT_STATUS_COLOR, TECH_STATUS_COLOR, techStatusVariant } from "../statusColor";
+import { IMPORT_STATUS_COLOR, statusColor } from "../statusColor";
+import { useStatuses } from "../statuses";
 
 export function TechStatusMark(props: { status: TechStatus }) {
+  const { find, nameOf } = useStatuses();
+  const item = find(props.status);
   return (
-    <Badge color={TECH_STATUS_COLOR[props.status]} variant={techStatusVariant(props.status)}>
-      {TECH_STATUS_LABELS[props.status]}
+    <Badge color={item === undefined ? "ash" : statusColor(item)} variant={item === undefined ? "outline" : "light"}>
+      {nameOf(props.status)}
     </Badge>
   );
 }

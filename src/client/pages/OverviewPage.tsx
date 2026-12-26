@@ -1,9 +1,11 @@
-import { Group, Kbd, Select, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Button, Group, Kbd, Select, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigationType } from "react-router";
-import { isTechStatus, TECH_STATUS_LABELS, TECH_STATUSES, type TechStatus } from "../../shared/labels";
+import { type TechStatus } from "../../shared/labels";
 import { isAbortError, requestJson } from "../api";
+import { MarkBar, type Mark } from "../components/MarkBar";
+import { MarkMenu } from "../components/MarkMenu";
 import { MemoResults } from "../components/MemoResults";
 import { SEARCH_FIELD_ID, SEARCH_SHORTCUT } from "../components/SearchShortcut";
 import { EditNoticeBar } from "../components/EditNoticeBar";
@@ -16,13 +18,16 @@ import { useShelfDrag } from "../hooks/useShelfDrag";
 import { useShelfEditor } from "../hooks/useShelfEditor";
 import { useStarOrder } from "../hooks/useStarOrder";
 import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
-import { emptyKey, shelfRows, techsById, withTechChanged, type OverviewCategory } from "../shelf";
+import { useStatuses } from "../statuses";
+import { emptyKey, shelfRows, techsById, type OverviewCategory, type OverviewTech } from "../shelf";
 
 export function OverviewPage() {
   const mobile = useIsMobile();
   const [params, update] = useUrlState();
   const urlStatus = params.get("status") ?? "";
-  const status = isTechStatus(urlStatus) ? urlStatus : null;
+  const { choices, settled: statusesSettled, error: statusError, reload: reloadStatuses } = useStatuses();
+  // 足した状態の id は、一覧を読み終えるまで確かめられないので、それまでは URL のとおりに絞る。
+  const status = urlStatus.length > 0 && (!statusesSettled || choices.some((choice) => choice.id === urlStatus)) ? urlStatus : null;
   const tag = params.get("tag");
   const [q, setQ] = useUrlText(params.get("q") ?? "");
   const [searched] = useDebouncedValue(q.trim(), TYPING_PAUSE_MS);
@@ -35,6 +40,9 @@ export function OverviewPage() {
   const editor = useShelfEditor(categories, setCategories, () => setAttempt((count) => count + 1));
   const { settled, editCount } = editor;
   const starOrder = useStarOrder();
+  const [menu, setMenu] = useState<{ techId: string; at: { x: number; y: number } } | null>(null);
+  const techs = techsById(categories ?? []);
+  const menuTech = menu === null ? undefined : techs.get(menu.techId);
   const startDrag = useShelfDrag(editor.drop);
   const statusFilter = useRef<HTMLDivElement>(null);
   const memoHeading = useRef<HTMLHeadingElement>(null);
@@ -114,16 +122,35 @@ export function OverviewPage() {
     setOpenRows(openRows.includes(key) ? openRows.filter((item) => item !== key) : [...openRows, key]);
   }
 
-  function applyRating(id: string, next: TechStatus): void {
+  function setStars(tech: OverviewTech, stars: number, byKeyboard: boolean): void {
+    starOrder.hold(tech, byKeyboard);
+    editor.setStars(tech, stars);
+  }
+
+  function setStatus(tech: OverviewTech, next: TechStatus): void {
     if (status !== null && next !== status) {
       // 絞り込みから外れた技術のボタンは消える。キーボードの位置を失わないよう、絞り込みへ移す。
-      statusFilter.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+      statusFilter.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
     }
-    setCategories((current) => (current === null ? null : withTechChanged(current, id, { status: next })));
+    editor.setStatus(tech, next);
+  }
+
+  function applyMark(techId: string, mark: Mark): void {
+    const tech = techs.get(techId);
+    if (tech === undefined) {
+      return;
+    }
+    if ("stars" in mark) {
+      if (mark.stars !== tech.stars) {
+        setStars(tech, mark.stars, false);
+      }
+    } else if (mark.status !== tech.status) {
+      setStatus(tech, mark.status);
+    }
   }
 
   const filtering = status !== null || tag !== null || searched.length > 0;
-  const counts = countByStatus(categories ?? []);
+  const counts = countByStatus(techs);
   const unclassified = categories?.find((category) => category.id === null)?.ungrouped.length ?? 0;
   // 絞り込み中は一部の技術しか見えず、小分類の並びを決められない。
   const arrangeable = !mobile && !filtering && !partial;
@@ -178,11 +205,19 @@ export function OverviewPage() {
           onChange={(value) => update({ tag: value })}
         />
       </Group>
+      {statusError === null ? null : (
+        <Group gap="xs">
+          <Text className="note">状態の名前とアイコンを読み込めませんでした。{statusError}</Text>
+          <Button size="xs" onClick={() => void reloadStatuses()}>
+            状態を読み込み直す
+          </Button>
+        </Group>
+      )}
       <div ref={statusFilter} className="status-filter" role="group" aria-label="状態で絞り込む">
         <button type="button" aria-pressed={status === null} onClick={() => update({ status: null })}>
-          すべて {counts.all}
+          すべて {techs.size}
         </button>
-        {TECH_STATUSES.map((item) => (
+        {choices.map(({ id: item, name }) => (
           <button
             key={item}
             type="button"
@@ -190,7 +225,7 @@ export function OverviewPage() {
             onClick={() => update({ status: item })}
           >
             <StatusIcon status={item} />
-            {TECH_STATUS_LABELS[item]} {counts[item]}
+            {name} {counts.get(item) ?? 0}
           </button>
         ))}
       </div>
@@ -225,7 +260,9 @@ export function OverviewPage() {
             filtering={filtering}
             openRows={openRows}
             onToggleRow={toggleRow}
-            onRated={applyRating}
+            onStars={setStars}
+            onRated={setStatus}
+            onMenu={(techId, at) => setMenu({ techId, at })}
             starOrder={starOrder}
             editor={mobile ? null : editor}
             arrangeable={arrangeable}
@@ -240,6 +277,16 @@ export function OverviewPage() {
           <MemoResults search={memoSearch} />
         </section>
       )}
+      {mobile ? null : <MarkBar onMark={applyMark} />}
+      {mobile || menu === null || menuTech === undefined ? null : (
+        <MarkMenu
+          tech={menuTech}
+          at={menu.at}
+          onPanel={starOrder.onPanel}
+          onMark={(mark) => applyMark(menuTech.id, mark)}
+          onClose={() => setMenu(null)}
+        />
+      )}
       <EditNoticeBar notice={editor.notice} onUndo={editor.undo} onDismiss={editor.dismiss} />
     </Stack>
   );
@@ -249,11 +296,10 @@ function memoCount(search: MemoSearch): string {
   return `${search.memos?.length ?? 0}${search.hasMore ? " 件以上" : " 件"}`;
 }
 
-function countByStatus(categories: readonly OverviewCategory[]): Record<TechStatus | "all", number> {
-  const techs = techsById(categories);
-  const counts = { all: techs.size, adopted: 0, want_to_try: 0, watching: 0, rejected: 0, unrated: 0 };
+function countByStatus(techs: ReadonlyMap<string, OverviewTech>): Map<TechStatus, number> {
+  const counts = new Map<TechStatus, number>();
   for (const tech of techs.values()) {
-    counts[tech.status] += 1;
+    counts.set(tech.status, (counts.get(tech.status) ?? 0) + 1);
   }
   return counts;
 }

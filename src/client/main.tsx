@@ -13,8 +13,10 @@ import { MemoPage } from "./pages/MemoPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RelationsPage } from "./pages/RelationsPage";
 import { SubcategoryPage } from "./pages/SubcategoryPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { TaxonomyPage } from "./pages/TaxonomyPage";
 import { TechPage } from "./pages/TechPage";
+import { StatusProvider } from "./statuses";
 import { cssVariablesResolver, theme } from "./theme";
 import "@mantine/core/styles.css";
 import "./theme.css";
@@ -32,28 +34,31 @@ createRoot(root).render(
       cssVariablesResolver={cssVariablesResolver}
       defaultColorScheme="light"
     >
-      <BrowserRouter>
-        <ScrollToTop />
-        <SearchShortcut />
-        <div className="app-shell">
-          <AppNav />
-          <div className="sheet">
-            <Routes>
-              <Route path="/" element={<OverviewPage />} />
-              <Route path="/relations" element={<RelationsPage />} />
-              <Route path="/imports" element={<ImportPage />} />
-              <Route path="/memos" element={<MemoPage />} />
-              <Route path="/memos/:id" element={<MemoPage />} />
-              <Route path="/export" element={<ExportPage />} />
-              <Route path="/inbox" element={<InboxPage />} />
-              <Route path="/taxonomy" element={<TaxonomyPage />} />
-              <Route path="/techs/:id" element={<TechPage />} />
-              <Route path="/subcategories/:id" element={<SubcategoryPage />} />
-            </Routes>
+      <StatusProvider>
+        <BrowserRouter>
+          <ScrollToTop />
+          <SearchShortcut />
+          <div className="app-shell">
+            <AppNav />
+            <div className="sheet">
+              <Routes>
+                <Route path="/" element={<OverviewPage />} />
+                <Route path="/relations" element={<RelationsPage />} />
+                <Route path="/imports" element={<ImportPage />} />
+                <Route path="/memos" element={<MemoPage />} />
+                <Route path="/memos/:id" element={<MemoPage />} />
+                <Route path="/export" element={<ExportPage />} />
+                <Route path="/inbox" element={<InboxPage />} />
+                <Route path="/taxonomy" element={<TaxonomyPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/techs/:id" element={<TechPage />} />
+                <Route path="/subcategories/:id" element={<SubcategoryPage />} />
+              </Routes>
+            </div>
           </div>
-        </div>
-        <ChatFab />
-      </BrowserRouter>
+          <ChatFab />
+        </BrowserRouter>
+      </StatusProvider>
     </MantineProvider>
   </StrictMode>,
 );

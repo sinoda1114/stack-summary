@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import type { TechStatus } from "../../shared/labels";
 import { requestJson, type ApiResult } from "../api";
+import { useStatuses } from "../statuses";
 import {
   findSubcategory,
   insertAfter,
@@ -203,6 +205,19 @@ export function useShelfEditor(
     });
   }
 
+  const { nameOf } = useStatuses();
+  function setStatus(tech: OverviewTech, status: TechStatus): void {
+    const save = (next: TechStatus) => () => send("PATCH", `/api/techs/${tech.id}`, { status: next });
+    const show = (next: TechStatus): Preview => (current) => withTechChanged(current, tech.id, { status: next });
+    run({
+      text: status === "unrated" ? `${tech.name} の状態を外しました` : `${tech.name} を「${nameOf(status)}」にしました`,
+      request: save(status),
+      undo: () => save(tech.status),
+      preview: show(status),
+      undoPreview: show(tech.status),
+    });
+  }
+
   function setStars(tech: OverviewTech, stars: number): void {
     const save = (next: number) => () => send("PATCH", `/api/techs/${tech.id}`, { stars: next });
     const show = (next: number): Preview => (current) => withTechChanged(current, tech.id, { stars: next });
@@ -239,6 +254,7 @@ export function useShelfEditor(
     notice,
     dismiss,
     setStars,
+    setStatus,
     undo,
     drop,
     moveTech,

@@ -31,7 +31,7 @@ describe("画面ナビ", () => {
       within(screen.getByRole("navigation", { name: "画面" }))
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["取り込む", "全体図", "関係", "メモ", "未整理", "分類の設定", "書き出し"]);
+    ).toEqual(["取り込む", "全体図", "関係", "メモ", "未整理", "分類の設定", "全体図の設定", "書き出し"]);
     expect(within(screen.getByRole("group", { name: "見る" })).getAllByRole("link")).toHaveLength(3);
   });
 

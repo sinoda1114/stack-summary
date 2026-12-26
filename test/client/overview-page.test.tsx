@@ -344,8 +344,8 @@ describe("全体図", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Hono の評価と移動" }));
     await userEvent.click(screen.getByRole("button", { name: "採用中" }));
 
-    expect(await screen.findByText("保存できません")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "未評価 1" })).toBeTruthy();
+    expect(await screen.findByText(/保存できません$/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "未評価 1" })).toBeTruthy();
   });
 
   it("状態で絞ると、当てはまる技術だけを残す", async () => {

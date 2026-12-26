@@ -11,10 +11,10 @@ import {
   useState,
 } from "react";
 import { Link } from "react-router";
-import { TECH_STATUS_LABELS } from "../../shared/labels";
 import type { RelationGraph, RelationNode } from "../../shared/relations";
 import { requestJson } from "../api";
 import { useUrlState, useUrlText } from "../hooks/useUrlState";
+import { useStatuses } from "../statuses";
 import {
   categoryColor,
   categoryKey,
@@ -67,6 +67,7 @@ export function RelationsPage() {
 }
 
 function RelationExplorer(props: { graph: RelationGraph }) {
+  const { nameOf } = useStatuses();
   const { nodes, edges } = props.graph;
   const [params, update] = useUrlState();
   const { ref, width, height } = useElementSize();
@@ -175,7 +176,7 @@ function RelationExplorer(props: { graph: RelationGraph }) {
               </div>
               <Text className="meta">
                 <Dot color={categoryColor(categoryKey(selected))} />
-                {selected.category?.name ?? "未分類"}・{TECH_STATUS_LABELS[selected.status]}
+                {selected.category?.name ?? "未分類"}・{nameOf(selected.status)}
               </Text>
               <Link to={`/techs/${selected.id}`}>技術の詳細を開く</Link>
               <ul>
@@ -198,6 +199,7 @@ function RelationExplorer(props: { graph: RelationGraph }) {
 }
 
 function TechList(props: { nodes: readonly RelationNode[]; onSelect: (id: string) => void }) {
+  const { nameOf } = useStatuses();
   if (props.nodes.length === 0) {
     return <Text className="meta">当てはまる技術はありません</Text>;
   }
@@ -210,7 +212,7 @@ function TechList(props: { nodes: readonly RelationNode[]; onSelect: (id: string
             <button type="button" onClick={() => props.onSelect(node.id)}>
               <Dot color={categoryColor(categoryKey(node))} />
               <span>{node.name}</span>
-              {node.status === "unrated" ? null : <small>{TECH_STATUS_LABELS[node.status]}</small>}
+              {node.status === "unrated" ? null : <small>{nameOf(node.status)}</small>}
             </button>
           </li>
         ))}

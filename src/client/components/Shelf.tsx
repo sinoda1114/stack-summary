@@ -9,6 +9,7 @@ import {
   uniqueTechs,
   type OverviewCategory,
   type OverviewSubcategory,
+  type OverviewTech,
   type ShelfRow as Row,
 } from "../shelf";
 import { NameField } from "./NameField";
@@ -25,7 +26,9 @@ type ShelfProps = {
   filtering: boolean;
   openRows: readonly string[];
   onToggleRow: (key: string) => void;
-  onRated: (id: string, status: TechStatus) => void;
+  onStars: (tech: OverviewTech, stars: number, byKeyboard: boolean) => void;
+  onRated: (tech: OverviewTech, status: TechStatus) => void;
+  onMenu: (techId: string, at: { x: number; y: number }) => void;
   starOrder: StarOrder;
   /** 閲覧だけの幅では null。 */
   editor: ShelfEditor | null;
@@ -129,16 +132,10 @@ function ShelfRow(
           <TechItem
             key={tech.id}
             tech={tech}
-            onStars={
-              editor === null
-                ? null
-                : (stars, byKeyboard) => {
-                    starOrder.hold(tech, byKeyboard);
-                    editor.setStars(tech, stars);
-                  }
-            }
+            onStars={editor === null ? null : (stars, byKeyboard) => props.onStars(tech, stars, byKeyboard)}
             onPanel={starOrder.onPanel}
-            onRated={(next) => props.onRated(tech.id, next)}
+            onRated={(next) => props.onRated(tech, next)}
+            onMenu={(at) => props.onMenu(tech.id, at)}
             actions={
               editor === null
                 ? undefined

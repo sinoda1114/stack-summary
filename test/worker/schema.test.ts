@@ -16,6 +16,7 @@ const TABLES = [
   "tags",
   "tech_aliases",
   "tech_relations",
+  "tech_statuses",
   "tech_subcategories",
   "tech_tags",
   "techs",

@@ -5,6 +5,7 @@ const TABLES = [
   "memo_similars",
   "categories",
   "subcategories",
+  "tech_statuses",
   "techs",
   "tech_aliases",
   "tech_subcategories",
