@@ -1,9 +1,10 @@
 import { Button, Kbd, Select, Stack, Tabs, Text, TextInput, Title } from "@mantine/core";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { TECH_STATUS_LABELS, type TechStatus } from "../../shared/labels";
+import { type TechStatus } from "../../shared/labels";
 import { requestJson } from "../api";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { useStatuses } from "../statuses";
 
 type InboxTech = {
   id: string;
@@ -22,6 +23,7 @@ type CategoryItem = { id: string; name: string };
 
 export function InboxPage() {
   const mobile = useIsMobile();
+  const { choices, nameOf } = useStatuses();
   const [params] = useSearchParams();
   const [unrated, setUnrated] = useState<InboxTech[]>([]);
   const [unclassified, setUnclassified] = useState<InboxTech[]>([]);
@@ -138,15 +140,12 @@ export function InboxPage() {
                 {current.name} <Kbd>次へ</Kbd>
               </Text>
               {mobile ? (
-                <Text>{TECH_STATUS_LABELS[current.status]}</Text>
+                <Text>{nameOf(current.status)}</Text>
               ) : (
                 <Stack className="form">
                   <Select
                     label="状態"
-                    data={Object.entries(TECH_STATUS_LABELS).map(([value, label]) => ({
-                      value,
-                      label,
-                    }))}
+                    data={choices.map(({ id, name }) => ({ value: id, label: name }))}
                     value={status}
                     onChange={setStatus}
                   />

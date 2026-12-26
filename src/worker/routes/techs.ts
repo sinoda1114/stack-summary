@@ -5,7 +5,7 @@ import { isStars } from "../../shared/stars";
 import { addUserAlias, deleteUserAlias } from "../db/aliases";
 import { mergeTech } from "../db/merge-tech";
 import { parseRemovedTech, removeTech, restoreTech } from "../db/remove-tech";
-import { isTechStatus, listTechSummaries, loadTechDetail, patchTech } from "../db/tech-detail";
+import { listTechSummaries, loadTechDetail, patchTech } from "../db/tech-detail";
 import { fail, ok, readRecord } from "../http";
 
 type TechPatch = {
@@ -172,7 +172,7 @@ async function readPatch(
   }
   const patch: TechPatch = {};
   if ("status" in body && body.status !== undefined) {
-    if (typeof body.status !== "string" || !isTechStatus(body.status)) {
+    if (typeof body.status !== "string") {
       return { ok: false, message: "状態の指定が不正です" };
     }
     patch.status = body.status;

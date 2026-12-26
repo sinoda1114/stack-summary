@@ -1,4 +1,5 @@
 import type { TechStatus } from "../../shared/labels";
+import { STATUS_OF_T } from "./statuses";
 
 export type InboxTech = {
   id: string;
@@ -11,20 +12,20 @@ export type InboxTech = {
 export async function listUnratedTechs(db: D1Database): Promise<InboxTech[]> {
   return listInbox(
     db,
-    `SELECT id, name, status, category_id, updated_at
-     FROM techs
-     WHERE status = 'unrated'
-     ORDER BY updated_at, name`,
+    `SELECT t.id, t.name, ${STATUS_OF_T} AS status, t.category_id, t.updated_at
+     FROM techs t
+     WHERE ${STATUS_OF_T} = 'unrated'
+     ORDER BY t.updated_at, t.name`,
   );
 }
 
 export async function listUnclassifiedTechs(db: D1Database): Promise<InboxTech[]> {
   return listInbox(
     db,
-    `SELECT id, name, status, category_id, updated_at
-     FROM techs
-     WHERE category_id IS NULL
-     ORDER BY updated_at, name`,
+    `SELECT t.id, t.name, ${STATUS_OF_T} AS status, t.category_id, t.updated_at
+     FROM techs t
+     WHERE t.category_id IS NULL
+     ORDER BY t.updated_at, t.name`,
   );
 }
 

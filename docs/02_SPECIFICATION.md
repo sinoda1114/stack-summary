@@ -75,6 +75,10 @@
 
 状態の出所は `techs.status_by`、理由の出所は `techs.reason_by`。値は `user` または `model`。
 
+上の名前は初期値で、利用者が変えられる。名前とアイコンは `tech_statuses`（`id` `name` `icon` `sort_order`）に置く。未評価は「付けていない」ことなので行を持たず、名前も変えない。アイコンは `src/shared/statuses.ts` の 16 種から選ぶ。
+
+利用者が足した状態は `techs.own_status` に id を入れ、その間 `techs.status` は `unrated` にする。技術の状態は、いつも `COALESCE(own_status, status)` で読む（`src/worker/db/statuses.ts`）。`status` の CHECK を広げないのは、SQLite ではテーブルの作り直しが要り、`techs` を消すと外部キーでつながる行まで消えるためである。足した状態を消すと、`own_status` は NULL になり、技術は未評価に戻る。もとの列の意味を変えないので、アプリを前の版に戻しても、はじめからある状態はそのまま読める。
+
 ### 3.1.1 スター（`techs.stars`）
 
 評価の強さで、0 から 5。0 は付けていない。利用者だけが付けるので、出所は持たない（FR-49）。状態とは別に持つ。スターだけを変えても、`updated_at` は変えない。
@@ -185,6 +189,7 @@ CREATE TABLE techs (
   site_url         TEXT,
   classified_by    TEXT CHECK (classified_by IS NULL OR classified_by IN ('user','model')),
   stars            INTEGER NOT NULL DEFAULT 0 CHECK (stars BETWEEN 0 AND 5),
+  own_status       TEXT REFERENCES tech_statuses(id) ON DELETE SET NULL,
   prompt_version   TEXT,
   created_at       TEXT NOT NULL,
   updated_at       TEXT NOT NULL,
@@ -508,8 +513,12 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 | メソッド・パス | 内容 |
 | --- | --- |
 | `GET /api/health` | `OWNER_EMAIL` が無いときは JWT 無しで `{ ok: true }`。あるときは認証済みなら `{ ok: true }`、JWT が無ければ 403 |
-| `GET /api/overview?status=&tag=&q=` | 全体図。大分類 → 小分類 → 技術（`id` `name` `status` `stars` `memoCount`）。小分類の無い技術は `ungrouped`。未分類の技術があれば、`id` が `null` の「未分類」を最後に足す。`q` は技術名、別名、理由、関連メモの題と本文（半角の英字は大文字と小文字を区別しない）。技術は、利用者が並べた順（`tech_subcategories.sort_order`）を先に、残りを、採用中・試したい・様子見・未評価・見送り、メモの多い順、名前の順に並べる。画面は、これをさらにスターの多い順に並べ直す。大分類は絞る前の小分類数 `subcategoryCount` を返す。一致しない小分類は省く。小分類が 1 つだけで `ungrouped` が空の大分類は、小分類名を返してよいが、画面は出さない（FR-27）。関連メモは `memo_date` の降順、空なら `created_at` の降順 |
+| `GET /api/overview?status=&tag=&q=` | 全体図。大分類 → 小分類 → 技術（`id` `name` `status` `stars` `memoCount`）。小分類の無い技術は `ungrouped`。未分類の技術があれば、`id` が `null` の「未分類」を最後に足す。`q` は技術名、別名、理由、関連メモの題と本文（半角の英字は大文字と小文字を区別しない）。技術は、利用者が並べた順（`tech_subcategories.sort_order`）を先に、残りを、採用中・試したい・様子見・足した状態・未評価・見送り、メモの多い順、名前の順に並べる。画面は、これをさらにスターの多い順に並べ直す。大分類は絞る前の小分類数 `subcategoryCount` を返す。一致しない小分類は省く。小分類が 1 つだけで `ungrouped` が空の大分類は、小分類名を返してよいが、画面は出さない（FR-27）。関連メモは `memo_date` の降順、空なら `created_at` の降順 |
 | `GET /api/tags` | 技術に付いているタグの名前。種類が違っても同じ名前は 1 つにまとめる。全体図の絞り込みに使う |
+| `GET /api/statuses` | 状態の一覧（`id` `name` `icon` `sortOrder` `count`）。未評価は含まない |
+| `POST /api/statuses` | 状態を足す（`name` は 1 から 12 文字、`icon`）。同じ名前と、12 個を超えるときは 409 |
+| `PATCH /api/statuses/:id` | 名前とアイコンを変える |
+| `DELETE /api/statuses/:id` | 足した状態を消す。はじめからある状態は 400 |
 | `GET /api/techs` | 技術の一覧（`id` `name` `status`）。統合先の候補はここから取る |
 | `GET /api/techs/:id` | 技術の詳細（公式サイト・別名・タグ・関連メモを新しい順、最終更新日） |
 | `PATCH /api/techs/:id` | 状態・理由・公式サイト（`siteUrl`）・大分類・小分類・タグ・スター（`stars`、0 から 5 の整数）の更新。変えた項目の出所を `user` にする（公式サイトは出所を持たない）。`siteUrl` は `http` か `https` の URL だけで、空なら消す。大分類または小分類を変えたら `classified_by = 'user'`。小分類は、別の大分類のものも選べる。選んだ小分類がどれも大分類に属さなければ、大分類を小分類に合わせる。大分類だけを送ったとき、そこに置き場所が無ければ小分類なしにする |
@@ -547,7 +556,7 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 
 JSON 書き出しの `data` は、次のキーを表と 1 対 1 で持つ。各行のキーは列名のままである。別名、関係、言及、タグ、分類の確定（`classified_by`）、原文（`imports.raw_text` と `memos.body`）を含む。
 
-`imports`、`memos`、`memo_urls`、`memo_similars`、`categories`、`subcategories`、`techs`、`tech_aliases`、`tech_subcategories`、`tech_relations`、`memo_techs`、`memo_mentions`、`tags`、`tech_tags`、`memo_tags`
+`imports`、`memos`、`memo_urls`、`memo_similars`、`categories`、`subcategories`、`tech_statuses`、`techs`、`tech_aliases`、`tech_subcategories`、`tech_relations`、`memo_techs`、`memo_mentions`、`tags`、`tech_tags`、`memo_tags`
 
 Markdown は同じ表と同じ列を、見出しと行で書く。
 
@@ -565,7 +574,7 @@ Markdown は同じ表と同じ列を、見出しと行で書く。
 | 取り込み | 貼り付け欄と取り込み履歴（進み具合・件数・失敗） | `Textarea`、`Progress`、`Table` |
 | 未整理 | 未評価・未分類・新しい小分類の 3 タブ。未評価は 1 件ずつ続けて好みを付けられる。新しい小分類は §7 の確認一覧だけ | `Tabs`、`Kbd` |
 | 分類の設定 | 大分類の追加・改名・並べ替え、小分類の改名・統合・移動 | `Table`、`Modal` |
-| 全体図の設定 | `/settings`。状態とスターのバーを表示しない設定。オンにすると、丸いボタンも出さない。端末ごとに残す（localStorage） | `Switch` |
+| 全体図の設定 | `/settings`。状態の名前とアイコンを変え、足し、消す。消す前には、未評価に戻る技術の件数を見せる。右クリックのメニューの「状態を編集」からも開く。もう 1 つは、状態とスターのバーを表示しない設定。オンにすると、丸いボタンも出さない。端末ごとに残す（localStorage） | `Switch` |
 
 - 左のメニューは、「取り込む」、見る（全体図・関係・メモ）、整理する（未整理）、設定（分類の設定・全体図の設定・書き出し）の順に置く。未整理には未分類の件数を出す。件数は画面を移るたび、保存が成功するたびに取り直す。
 - 画面の文言はすべて日本語（FR-51）。

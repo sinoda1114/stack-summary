@@ -282,6 +282,7 @@ describe("メモ検索と格上げと書き出し", () => {
       "tags",
       "tech_aliases",
       "tech_relations",
+      "tech_statuses",
       "tech_subcategories",
       "tech_tags",
       "techs",

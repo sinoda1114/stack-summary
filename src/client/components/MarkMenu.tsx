@@ -1,9 +1,10 @@
 import { Menu } from "@mantine/core";
 import { useEffect, useRef, useState } from "react";
-import { TECH_STATUS_LABELS, TECH_STATUSES } from "../../shared/labels";
+import { Link } from "react-router";
 import { MAX_STARS } from "../../shared/stars";
 import type { OverviewTech } from "../shelf";
 import { starStyle } from "../starColor";
+import { useStatuses } from "../statuses";
 import type { Mark } from "./MarkBar";
 import { StatusIcon } from "./StatusIcon";
 
@@ -19,6 +20,7 @@ export function MarkMenu(props: {
   onClose: () => void;
 }) {
   const { tech, at, onPanel, onMark, onClose } = props;
+  const { choices } = useStatuses();
   const pressed = useRef(false);
   const [openedFrom] = useState(() => document.activeElement);
   useEffect(() => {
@@ -79,16 +81,20 @@ export function MarkMenu(props: {
             ))}
           </div>
           <Menu.Divider />
-          {TECH_STATUSES.map((status) => (
+          {choices.map(({ id: status, name }) => (
             <Menu.Item
               key={status}
               leftSection={<StatusIcon status={status} />}
               aria-current={status === tech.status}
               onClick={() => onMark({ status })}
             >
-              {TECH_STATUS_LABELS[status]}
+              {name}
             </Menu.Item>
           ))}
+          <Menu.Divider />
+          <Menu.Item component={Link} to="/settings">
+            状態を編集
+          </Menu.Item>
         </Menu.Dropdown>
       </Menu>
     </>

@@ -1,20 +1,21 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
-import { TECH_STATUS_LABELS, TECH_STATUSES, type TechStatus } from "../../shared/labels";
+import type { TechStatus } from "../../shared/labels";
 import { MAX_STARS } from "../../shared/stars";
 import { useMarkBarView } from "../markBarView";
 import { followPointer } from "../pointerDrag";
 import { starStyle } from "../starColor";
+import { useStatuses } from "../statuses";
 import { StatusIcon } from "./StatusIcon";
 
 /** 技術に付けるもの。 */
 export type Mark = { status: TechStatus } | { stars: number };
 
-const STATUSES = TECH_STATUSES.filter((status) => status !== "unrated");
 const STARS = Array.from({ length: MAX_STARS }, (_, index) => index + 1);
 
 /** 画面の下に浮くバー。アイコンか色をつかみ、技術の上で放すと付く。 */
 export function MarkBar(props: { onMark: (techId: string, mark: Mark) => void }) {
   const [view, setView] = useMarkBarView();
+  const { items } = useStatuses();
   const stop = useRef<(() => void) | null>(null);
   const onMark = useRef(props.onMark);
   useEffect(() => {
@@ -54,12 +55,12 @@ export function MarkBar(props: { onMark: (techId: string, mark: Mark) => void })
     <div className="mark-bar" role="group" aria-label="状態とスターのバー">
       {/* つかむ操作だけなので、読み上げとキーボードには出さない。同じことは「⋯」の窓でできる。 */}
       <div className="mark-bar-items" aria-hidden="true">
-        {STATUSES.map((status) => (
+        {items.map(({ id: status, name }) => (
           <span
             key={status}
             className="mark-bar-item"
             data-mark={status}
-            title={`${TECH_STATUS_LABELS[status]}。技術の上へ運んで付ける`}
+            title={`${name}。技術の上へ運んで付ける`}
             onPointerDown={(event) => pick(event, { status })}
           >
             <StatusIcon status={status} />

@@ -1,7 +1,7 @@
 import { Button, Group, Select, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { isTechStatus, TECH_STATUS_LABELS, type TechStatus } from "../../shared/labels";
+import type { TechStatus } from "../../shared/labels";
 import { requestJson } from "../api";
 import { formatDate, shortenAfterTitle } from "../format";
 import { SiteLink } from "../components/SiteLink";
@@ -12,6 +12,7 @@ import {
   type TechClassificationFields,
 } from "../components/TechClassification";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { useStatuses } from "../statuses";
 
 type TechDetail = TechClassificationFields & {
   name: string;
@@ -42,6 +43,7 @@ export function TechPage() {
 function TechView() {
   const params = useParams();
   const mobile = useIsMobile();
+  const { choices } = useStatuses();
   const [detail, setDetail] = useState<TechDetail | null>(null);
   const [status, setStatus] = useState<TechStatus | null>(null);
   const [reason, setReason] = useState("");
@@ -59,7 +61,7 @@ function TechView() {
       if (!current) {
         return;
       }
-      if (!result.success || !isTechStatus(result.data.status)) {
+      if (!result.success) {
         setDetail(null);
         setNotice(result.error?.message ?? "技術を取得できませんでした");
         return;
@@ -127,10 +129,10 @@ function TechView() {
             <Select
               label="状態"
               allowDeselect={false}
-              data={Object.entries(TECH_STATUS_LABELS).map(([value, label]) => ({ value, label }))}
+              data={choices.map(({ id, name }) => ({ value: id, label: name }))}
               value={selectedStatus}
               onChange={(value) => {
-                if (value !== null && isTechStatus(value)) {
+                if (value !== null) {
                   setStatus(value);
                 }
               }}
