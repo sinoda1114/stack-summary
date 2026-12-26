@@ -64,12 +64,12 @@ describe("D1 の初期スキーマ", () => {
     expect(listed.results).toEqual([...CATEGORIES]);
   });
 
-  it("小分類 153 個が確認済みで入り、AI に渡す例の一覧とそろう", async () => {
+  it("小分類 151 個が確認済みで入り、AI に渡す例の一覧とそろう", async () => {
     const listed = await env.DB.prepare(
       "SELECT id, category_id FROM subcategories WHERE reviewed = 1 ORDER BY id",
     ).all<{ id: string; category_id: string }>();
 
-    expect(listed.results).toHaveLength(153);
+    expect(listed.results).toHaveLength(151);
     expect(listed.results.map((row) => row.id)).toEqual(Object.keys(subcategoryExamples).sort());
     expect(listed.results.every((row) => isClefChoiceId(row.id))).toBe(true);
     expect(new Set(listed.results.map((row) => row.category_id)).size).toBe(15);
@@ -89,7 +89,7 @@ describe("D1 の初期スキーマ", () => {
       { id: "dev-tools.browser-test", category_id: "dev-tools", name: "E2E テスト" },
       { id: "dev-tools.computer-use", category_id: "dev-tools", name: "Computer Use" },
       { id: "devops.monitoring", category_id: "devops", name: "監視・ログ・エラー追跡" },
-      { id: "infra.hosting", category_id: "infra", name: "ホスティング・サーバーレス" },
+      { id: "infra.hosting", category_id: "infra", name: "アプリのホスティング" },
       { id: "infra.vps", category_id: "infra", name: "VPS・クラウド基盤" },
       { id: "language.markup", category_id: "frontend", name: "画面の書き方の記法" },
     ]);
