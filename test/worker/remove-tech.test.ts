@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { promoteMention } from "../../src/worker/db/promote-mention";
+import { resolveExtractedTech } from "../../src/worker/ingest/resolve-tech";
 import { registerTechRoutes } from "../../src/worker/routes/techs";
 
 const NOW = "2026-10-10T00:00:00.000Z";
@@ -13,6 +14,7 @@ const TABLES = [
   "tech_tags",
   "tech_subcategories",
   "tech_relations",
+  "skipped_tech_names",
 ];
 const app = new Hono<{ Bindings: Env }>();
 registerTechRoutes(app);
@@ -25,6 +27,7 @@ describe("技術を消す", () => {
         "DELETE FROM memos",
         "DELETE FROM imports",
         "DELETE FROM tags",
+        "DELETE FROM skipped_tech_names",
         `INSERT INTO imports (id, raw_text, raw_hash, status, created_at, updated_at) VALUES ('import', 'x', 'x', 'done', '${NOW}', '${NOW}')`,
         `INSERT INTO memos (id, import_id, title, body, created_at) VALUES ('one', 'import', '1', '1', '${NOW}'), ('two', 'import', '2', '2', '${NOW}')`,
         `INSERT INTO techs (id, name, name_key, category_id, status, status_by, reason, reason_by, site_url, classified_by, prompt_version, stars, created_at, updated_at)
@@ -54,11 +57,60 @@ describe("技術を消す", () => {
       { memo_id: "one", name: "Amazon SES" },
       { memo_id: "two", name: "Amazon SES" },
     ]);
+    expect(after.skipped_tech_names?.map((row) => row.name_key)).toEqual(["amazonses", "ses"]);
     const memos = await env.DB.prepare("SELECT COUNT(*) AS count FROM memos").first();
     expect(memos).toEqual({ count: 2 });
 
     expect((await call("POST", "/api/techs/restore", undo)).status).toBe(200);
     expect(await snapshot()).toEqual(before);
+  });
+
+  it("消した名前は、取り込みで主題や比較に出ても言及に留め、メモから登録し直すとその名前はまた技術になる", async () => {
+    await call("DELETE", "/api/techs/ses");
+    const resolved = await resolveExtractedTech(env.DB, {
+      memoId: "one",
+      name: "SES",
+      aliases: ["Simple Email Service"],
+      relation: "comparison",
+      now: NOW,
+      // 近い技術が選ばれていても、消した名前はその技術の別名にしない。
+      nearTechId: "resend",
+    });
+    expect(resolved).toEqual({ kind: "mention", name: "SES", discarded: [] });
+    const kept = await snapshot();
+    expect(kept.techs?.map((row) => row.id)).toEqual(["resend"]);
+    expect(kept.tech_aliases).toEqual([]);
+
+    // 別名が当たるだけの別の名前は、新しい技術として作る。
+    const other = await resolveExtractedTech(env.DB, {
+      memoId: "one",
+      name: "Amazon Simple Email Service v2",
+      aliases: ["SES"],
+      relation: "subject",
+      now: NOW,
+    });
+    expect(other.kind).toBe("attached");
+
+    const promoted = await promoteMention(env.DB, { memoId: "one", name: "Amazon SES", now: NOW });
+    expect(promoted.ok).toBe(true);
+    const again = await resolveExtractedTech(env.DB, {
+      memoId: "two",
+      name: "Amazon SES",
+      aliases: [],
+      relation: "subject",
+      now: NOW,
+    });
+    expect(again.kind).toBe("attached");
+    expect((await snapshot()).skipped_tech_names?.map((row) => row.name_key)).toEqual(["ses"]);
+  });
+
+  it("取り消しは、別の技術を消したときに控えた名前を残す", async () => {
+    await env.DB.prepare(
+      `INSERT INTO skipped_tech_names (name_key, name, created_at) VALUES ('ses', 'SES', '${NOW}')`,
+    ).run();
+    const { undo } = await call("DELETE", "/api/techs/ses");
+    expect((await call("POST", "/api/techs/restore", undo)).status).toBe(200);
+    expect((await snapshot()).skipped_tech_names?.map((row) => row.name_key)).toEqual(["ses"]);
   });
 
   it("公式サイトの列が無かった版の取り消しデータでも戻せる", async () => {

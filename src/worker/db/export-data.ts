@@ -12,6 +12,7 @@ const TABLES = [
   "tech_relations",
   "memo_techs",
   "memo_mentions",
+  "skipped_tech_names",
   "tags",
   "tech_tags",
   "memo_tags",

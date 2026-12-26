@@ -1,4 +1,4 @@
-import { previewExtractedAliases } from "./resolve-tech";
+import { isSkippedName, previewExtractedAliases } from "./resolve-tech";
 
 export const NAME_MATCH_LIMIT = 12;
 
@@ -114,6 +114,11 @@ export async function chooseNearTechId(
 ): Promise<string | undefined> {
   const preview = await previewExtractedAliases(db, input.name, input.aliases);
   if (preview.plan.kind !== "create") {
+    return undefined;
+  }
+  // 消した技術の名前は言及に留めるので、近い技術を選ぶモデルを呼ばない。
+  const nameKey = preview.entries[0]?.key;
+  if (nameKey !== undefined && (await isSkippedName(db, nameKey))) {
     return undefined;
   }
   const decision = await input.match({
