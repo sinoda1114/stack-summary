@@ -227,6 +227,7 @@ export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = 
   "dev-tools.health": ["React Doctor", "fallow", "Knip"],
   "dev-tools.unit-test": ["Vitest", "Jest"],
   "dev-tools.browser-test": ["Playwright", "Cypress"],
+  "dev-tools.computer-use": ["agent-browser", "Playwright MCP"],
   "dev-tools.load-test": ["k6", "JMeter"],
   "dev-tools.mock": ["LocalStack", "MSW"],
   "dev-tools.editor": ["VS Code", "Zed"],

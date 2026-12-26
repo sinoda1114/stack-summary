@@ -64,12 +64,12 @@ describe("D1 の初期スキーマ", () => {
     expect(listed.results).toEqual([...CATEGORIES]);
   });
 
-  it("小分類 152 個が確認済みで入り、AI に渡す例の一覧とそろう", async () => {
+  it("小分類 153 個が確認済みで入り、AI に渡す例の一覧とそろう", async () => {
     const listed = await env.DB.prepare(
       "SELECT id, category_id FROM subcategories WHERE reviewed = 1 ORDER BY id",
     ).all<{ id: string; category_id: string }>();
 
-    expect(listed.results).toHaveLength(152);
+    expect(listed.results).toHaveLength(153);
     expect(listed.results.map((row) => row.id)).toEqual(Object.keys(subcategoryExamples).sort());
     expect(listed.results.every((row) => isClefChoiceId(row.id))).toBe(true);
     expect(new Set(listed.results.map((row) => row.category_id)).size).toBe(15);
@@ -81,12 +81,13 @@ describe("D1 の初期スキーマ", () => {
   it("見直した小分類が、新しい名前、大分類、並びで入る", async () => {
     const named = await env.DB.prepare(
       `SELECT id, category_id, name FROM subcategories
-       WHERE id IN ('backend.web', 'dev-tools.browser-test', 'devops.monitoring', 'infra.hosting', 'infra.vps', 'language.markup', 'devops.log')
+       WHERE id IN ('backend.web', 'dev-tools.browser-test', 'dev-tools.computer-use', 'devops.monitoring', 'infra.hosting', 'infra.vps', 'language.markup', 'devops.log')
        ORDER BY id`,
     ).all<{ id: string; category_id: string; name: string }>();
     expect(named.results).toEqual([
       { id: "backend.web", category_id: "backend", name: "バックエンドフレームワーク" },
       { id: "dev-tools.browser-test", category_id: "dev-tools", name: "E2E テスト" },
+      { id: "dev-tools.computer-use", category_id: "dev-tools", name: "コンピュータユース" },
       { id: "devops.monitoring", category_id: "devops", name: "監視・ログ・エラー追跡" },
       { id: "infra.hosting", category_id: "infra", name: "ホスティング・サーバーレス" },
       { id: "infra.vps", category_id: "infra", name: "VPS・クラウド基盤" },
