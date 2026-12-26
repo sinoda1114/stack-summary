@@ -308,7 +308,7 @@ describe("全体図", () => {
     renderPage();
 
     await userEvent.click(await screen.findByRole("button", { name: "Hono の評価と移動" }));
-    expect(screen.getByRole("link", { name: "詳しく見る" }).getAttribute("href")).toBe("/techs/hono");
+    expect(screen.getByRole("button", { name: "詳しく見る" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "採用中" }));
 
     expect(await screen.findByRole("button", { name: "Hono 採用中" })).toBeTruthy();

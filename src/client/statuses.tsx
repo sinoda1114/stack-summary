@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { TECH_STATUS_LABELS, type TechStatus } from "../shared/labels";
 import { BUILT_IN_STATUSES, type CountedStatus } from "../shared/statuses";
 import { requestJson } from "./api";
+import { onTabReturn } from "./tabReturn";
 
 type StatusBook = {
   /** 名前とアイコンのある状態。未評価は含まない。 */
@@ -37,14 +38,7 @@ export function StatusProvider(props: { children: ReactNode }) {
 
   useEffect(() => {
     void reload();
-    // 別の端末で足した状態を、開いたままの画面に戻ったときに取り込む。
-    const refresh = () => {
-      if (document.visibilityState === "visible") {
-        void reload();
-      }
-    };
-    document.addEventListener("visibilitychange", refresh);
-    return () => document.removeEventListener("visibilitychange", refresh);
+    return onTabReturn(() => void reload());
   }, [reload]);
 
   const book = useMemo(() => bookOf(items, settled, error, reload), [items, settled, error, reload]);

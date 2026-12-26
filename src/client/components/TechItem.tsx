@@ -19,8 +19,8 @@ type TechItemProps = {
   /** 「⋯」の窓を開いたときと閉じたとき。描くたびに変わらない関数を渡す。 */
   onPanel: (open: boolean) => void;
   onRated: (status: TechStatus) => void;
-  /** 右クリックか長押しをした位置と、この行での移動の窓を開く関数。 */
-  onMenu: (at: { x: number; y: number }, openPlace: () => void) => void;
+  /** メニューを開く。openPlace はこの行での移動の窓を開く関数。detail なら、詳細も開いておく。 */
+  onMenu: (at: { x: number; y: number }, openPlace: () => void, detail: boolean) => void;
   /** 評価の下に足す操作。終わったら close で閉じる。 */
   actions?: (close: () => void) => ReactNode;
 };
@@ -47,13 +47,26 @@ export function TechItem(props: TechItemProps) {
     onPanel(true);
     return () => onPanel(false);
   }, [opened, onPanel]);
-  const longPress = useLongPress((at) => {
+  const name = useRef<HTMLButtonElement>(null);
+  const longPress = useLongPress((at) => openMenu(at, false));
+  function openMenu(at: { x: number; y: number }, detail: boolean): void {
     closeCard();
-    props.onMenu(at, () => {
+    setOpened(false);
+    const openPlace = () => {
       setPlaceOnly(true);
       setOpened(true);
-    });
-  });
+    };
+    props.onMenu(at, openPlace, detail);
+  }
+  function openDetail(): void {
+    if (name.current === null) {
+      return;
+    }
+    // 押したボタンは枠ごと消えるので、メニューを閉じたときに戻る先を技術の名前にしておく。
+    name.current.focus({ preventScroll: true });
+    const { left, top, height } = name.current.getBoundingClientRect();
+    openMenu({ x: left + 12, y: top + height / 2 }, true);
+  }
   const [card, setCard] = useState<CardSide | null>(null);
   const waiting = useRef(0);
   useEffect(() => () => window.clearTimeout(waiting.current), []);
@@ -85,6 +98,7 @@ export function TechItem(props: TechItemProps) {
     <span className="tech-cell" onPointerEnter={openCardSoon} onPointerLeave={closeCard}>
       <button
         {...longPress}
+        ref={name}
         type="button"
         className="tech-item"
         data-tech={tech.id}
@@ -97,7 +111,7 @@ export function TechItem(props: TechItemProps) {
       <span className="tech-tools" data-below={card?.below || undefined} data-left={card?.left || undefined}>
         {card === null ? null : (
           <div className="tech-card">
-            <TechAbout tech={tech} />
+            <TechAbout tech={tech} onDetail={openDetail} />
           </div>
         )}
         <span className="tech-strip">
@@ -132,6 +146,7 @@ export function TechItem(props: TechItemProps) {
                 {placeOnly ? null : (
                   <RateChoices
                     tech={tech}
+                    onDetail={openDetail}
                     onStars={onStars}
                     onRated={(status) => {
                       setOpened(false);
@@ -186,14 +201,16 @@ function StarPicker(props: { tech: OverviewTech; onStars: (stars: number, byKeyb
   );
 }
 
-/** 説明と、詳細と公式サイトへのリンク。 */
-function TechAbout({ tech }: { tech: OverviewTech }) {
+/** 説明と、詳細を開くボタンと、公式サイトへのリンク。 */
+function TechAbout({ tech, onDetail }: { tech: OverviewTech; onDetail: () => void }) {
   const note = useTechNote(tech.id);
   return (
     <>
       <TechExcerpt note={note} />
       <div className="rate-links">
-        <Link to={`/techs/${tech.id}`}>詳しく見る</Link>
+        <button type="button" className="text-button" onClick={onDetail}>
+          詳しく見る
+        </button>
         <SiteLink url={tech.siteUrl} />
       </div>
     </>
@@ -202,6 +219,7 @@ function TechAbout({ tech }: { tech: OverviewTech }) {
 
 function RateChoices(props: {
   tech: OverviewTech;
+  onDetail: () => void;
   onStars: (stars: number, byKeyboard: boolean) => void;
   onRated: (status: TechStatus) => void;
 }) {
@@ -210,7 +228,7 @@ function RateChoices(props: {
 
   return (
     <>
-      <TechAbout tech={tech} />
+      <TechAbout tech={tech} onDetail={props.onDetail} />
       <StarPicker tech={tech} onStars={props.onStars} />
       <div className="rate-options">
         {choices.map(({ id: status, name }, index) => (

@@ -20,6 +20,7 @@ import { useStarOrder } from "../hooks/useStarOrder";
 import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
 import { useStatuses } from "../statuses";
 import { emptyKey, shelfRows, techsById, type OverviewCategory, type OverviewTech } from "../shelf";
+import { onTabReturn } from "../tabReturn";
 
 export function OverviewPage() {
   const mobile = useIsMobile();
@@ -40,7 +41,12 @@ export function OverviewPage() {
   const editor = useShelfEditor(categories, setCategories, () => setAttempt((count) => count + 1));
   const { settled, editCount } = editor;
   const starOrder = useStarOrder();
-  const [menu, setMenu] = useState<{ techId: string; at: { x: number; y: number }; openPlace: () => void } | null>(null);
+  const [menu, setMenu] = useState<{
+    techId: string;
+    at: { x: number; y: number };
+    openPlace: () => void;
+    detail: boolean;
+  } | null>(null);
   const techs = techsById(categories ?? []);
   const menuTech = menu === null ? undefined : techs.get(menu.techId);
   const startDrag = useShelfDrag(editor.drop);
@@ -74,6 +80,9 @@ export function OverviewPage() {
       current = false;
     };
   }, []);
+
+  // 「別ページで開く」の先で変えた状態を、古い値で上書きしたり、「元に戻す」で消したりしないようにする。
+  useEffect(() => onTabReturn(() => setAttempt((count) => count + 1)), []);
 
   useEffect(() => {
     const search = new URLSearchParams();
@@ -262,7 +271,7 @@ export function OverviewPage() {
             onToggleRow={toggleRow}
             onStars={setStars}
             onRated={setStatus}
-            onMenu={(techId, at, openPlace) => setMenu({ techId, at, openPlace })}
+            onMenu={(techId, at, openPlace, detail) => setMenu({ techId, at, openPlace, detail })}
             starOrder={starOrder}
             editor={mobile ? null : editor}
             arrangeable={arrangeable}
@@ -284,6 +293,7 @@ export function OverviewPage() {
           at={menu.at}
           onPanel={starOrder.onPanel}
           onMark={(mark) => applyMark(menuTech.id, mark)}
+          startsWithDetail={menu.detail}
           onPlace={menu.openPlace}
           onClose={() => setMenu(null)}
         />

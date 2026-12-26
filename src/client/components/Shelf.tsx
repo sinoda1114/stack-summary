@@ -30,7 +30,7 @@ type ShelfProps = {
   onToggleRow: (key: string) => void;
   onStars: (tech: OverviewTech, stars: number, byKeyboard: boolean) => void;
   onRated: (tech: OverviewTech, status: TechStatus) => void;
-  onMenu: (techId: string, at: { x: number; y: number }, openPlace: () => void) => void;
+  onMenu: (techId: string, at: { x: number; y: number }, openPlace: () => void, detail: boolean) => void;
   starOrder: StarOrder;
   /** 閲覧だけの幅では null。 */
   editor: ShelfEditor | null;
@@ -138,7 +138,7 @@ function ShelfRow(
             onStars={editor === null ? null : (stars, byKeyboard) => props.onStars(tech, stars, byKeyboard)}
             onPanel={starOrder.onPanel}
             onRated={(next) => props.onRated(tech, next)}
-            onMenu={(at, openPlace) => props.onMenu(tech.id, at, openPlace)}
+            onMenu={(at, openPlace, detail) => props.onMenu(tech.id, at, openPlace, detail)}
             actions={
               editor === null
                 ? undefined
