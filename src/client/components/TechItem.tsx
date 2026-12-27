@@ -1,6 +1,5 @@
-import { Popover, VisuallyHidden } from "@mantine/core";
+import { Popover } from "@mantine/core";
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { Link } from "react-router";
 import type { TechStatus } from "../../shared/labels";
 import { MAX_STARS, nextStars } from "../../shared/stars";
 import { useLongPress } from "../hooks/useLongPress";
@@ -11,11 +10,12 @@ import { useStatuses } from "../statuses";
 import { OpenSiteIcon, SiteLink, siteLinkOf } from "./SiteLink";
 import { StatusIcon } from "./StatusIcon";
 import { TechExcerpt } from "./TechExcerpt";
+import { TechName } from "./TechName";
 
 type TechItemProps = {
   tech: OverviewTech;
-  /** スターの数を変える。閲覧だけの幅では null。 */
-  onStars: ((stars: number, byKeyboard: boolean) => void) | null;
+  /** スターの数を変える。 */
+  onStars: (stars: number, byKeyboard: boolean) => void;
   /** 「⋯」の窓を開いたときと閉じたとき。描くたびに変わらない関数を渡す。 */
   onPanel: (open: boolean) => void;
   onRated: (status: TechStatus) => void;
@@ -33,7 +33,7 @@ const CARD_WIDTH = 330;
 
 type CardSide = { below: boolean; left: boolean };
 
-/** 全体図の技術 1 件。押すたびにスターが増える。評価と移動は右クリックのメニューか「⋯」から開く。閲覧だけの幅では詳細へ移る。 */
+/** 全体図の技術 1 件。押すたびにスターが増える。評価と移動は右クリックのメニューか「⋯」から開く。スマホ幅では TouchTechItem を使う。 */
 export function TechItem(props: TechItemProps) {
   const { tech, onStars, onPanel } = props;
   const [opened, setOpened] = useState(false);
@@ -87,13 +87,6 @@ export function TechItem(props: TechItemProps) {
   }
   const style = starStyle(tech.stars);
   const site = siteLinkOf(tech.siteUrl);
-  if (onStars === null) {
-    return (
-      <Link className="tech-item" to={`/techs/${tech.id}`} style={style}>
-        <TechName tech={tech} />
-      </Link>
-    );
-  }
   return (
     <span className="tech-cell" onPointerEnter={openCardSoon} onPointerLeave={closeCard}>
       <button
@@ -161,23 +154,6 @@ export function TechItem(props: TechItemProps) {
         </span>
       </span>
     </span>
-  );
-}
-
-function TechName(props: { tech: OverviewTech }) {
-  const { name, status, stars } = props.tech;
-  return (
-    <>
-      <span>{name}</span>
-      {" "}
-      <StatusIcon status={status} stars={stars} labelled />
-      {stars === 0 ? null : (
-        <>
-          {" "}
-          <VisuallyHidden>スター {stars}</VisuallyHidden>
-        </>
-      )}
-    </>
   );
 }
 

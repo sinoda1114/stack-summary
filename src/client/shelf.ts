@@ -129,13 +129,15 @@ export function shelfRows(
   status: TechStatus | null,
   showsEmpty: boolean,
   starsForOrder: (tech: OverviewTech) => number,
+  /** 状態の絞り込みから外れても残す技術の id。 */
+  kept: ReadonlySet<string>,
 ): ShelfRow[] {
   const loose = category.ungrouped;
   // 中身が 1 種類の大分類では、小分類名を出さない(FR-27)。
   const named = category.subcategoryCount !== 1 || loose.length > 0;
   const matching = (techs: OverviewTech[]) =>
     techs
-      .filter((tech) => status === null || tech.status === status)
+      .filter((tech) => status === null || tech.status === status || kept.has(tech.id))
       .sort((left, right) => starsForOrder(right) - starsForOrder(left));
   const rows = category.subcategories
     .map((item) => ({

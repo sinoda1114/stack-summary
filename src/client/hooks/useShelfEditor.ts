@@ -29,7 +29,7 @@ type Edit<T> = {
   request: () => Promise<ApiResult<T>>;
   /** 保存した結果から、元に戻す要求を作る。 */
   undo: (data: T) => Request;
-  /** スターを 0 に戻す操作では、その技術の id。 */
+  /** スターを変える操作では、その技術の id。 */
   starsOf?: string;
   /** 保存を待たずに画面へ出す形。無ければ、保存の後に読み込み直す。 */
   preview?: Preview;
@@ -218,17 +218,17 @@ export function useShelfEditor(
     });
   }
 
-  function setStars(tech: OverviewTech, stars: number): void {
+  /** offersUndo は、「元に戻す」を出すか。続けて押して増やす間は出さず、押しすぎて 0 に戻ったときは出す。 */
+  function setStars(tech: OverviewTech, stars: number, offersUndo = stars === 0): void {
     const save = (next: number) => () => send("PATCH", `/api/techs/${tech.id}`, { stars: next });
     const show = (next: number): Preview => (current) => withTechChanged(current, tech.id, { stars: next });
-    if (stars === 0) {
-      // 押しすぎて 0 に戻ったときのために、前の数へ戻せるようにする。
+    if (offersUndo) {
       run({
-        text: `${tech.name} のスターを 0 に戻しました`,
+        text: stars === 0 ? `${tech.name} のスターを 0 に戻しました` : `${tech.name} をスター ${stars} にしました`,
         starsOf: tech.id,
-        request: save(0),
+        request: save(stars),
         undo: () => save(tech.stars),
-        preview: show(0),
+        preview: show(stars),
         // 続けて押したときに、戻した数から数えられるようにする。
         undoPreview: show(tech.stars),
       });

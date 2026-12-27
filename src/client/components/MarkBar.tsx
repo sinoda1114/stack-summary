@@ -1,16 +1,10 @@
 import { useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import type { TechStatus } from "../../shared/labels";
-import { MAX_STARS } from "../../shared/stars";
+import { STAR_MARKS, type Mark } from "../mark";
 import { useMarkBarPlace, useMarkBarView, type MarkBarPlace } from "../markBarView";
 import { followPointer } from "../pointerDrag";
 import { starStyle } from "../starColor";
 import { useStatuses } from "../statuses";
 import { StatusIcon } from "./StatusIcon";
-
-/** 技術に付けるもの。 */
-export type Mark = { status: TechStatus } | { stars: number };
-
-const STARS = Array.from({ length: MAX_STARS }, (_, index) => index + 1);
 
 /** 画面の端とバーの間に空ける幅。 */
 const EDGE = 8;
@@ -32,11 +26,7 @@ export function MarkBar(props: { onMark: (techId: string, mark: Mark) => void })
     return null;
   }
   if (view === "small") {
-    return (
-      <button type="button" className="mark-bar-open" title="状態とスターのバーを出す" aria-label="状態とスターのバーを出す" onClick={() => setView("open")}>
-        <StickerIcon />
-      </button>
-    );
+    return <MarkBarOpener onOpen={() => setView("open")} />;
   }
 
   function pick(event: ReactPointerEvent<HTMLElement>, mark: Mark): void {
@@ -104,7 +94,7 @@ export function MarkBar(props: { onMark: (techId: string, mark: Mark) => void })
           </span>
         ))}
         <span className="mark-bar-line" />
-        {STARS.map((stars) => (
+        {STAR_MARKS.map(({ stars }) => (
           <span
             key={stars}
             className="mark-bar-item"
@@ -120,6 +110,15 @@ export function MarkBar(props: { onMark: (techId: string, mark: Mark) => void })
         ×
       </button>
     </div>
+  );
+}
+
+/** 縮めたバーを戻す、隅の丸いボタン。 */
+export function MarkBarOpener(props: { onOpen: () => void }) {
+  return (
+    <button type="button" className="mark-bar-open" title="状態とスターのバーを出す" aria-label="状態とスターのバーを出す" onClick={props.onOpen}>
+      <StickerIcon />
+    </button>
   );
 }
 

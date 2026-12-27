@@ -1,0 +1,319 @@
+.sheet .touch-tech {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: scale 0.15s;
+}
+
+/* 長押しで選んでいる間は、どの技術に付くかが分かるよう、幕の上に出す。 */
+.sheet .touch-tech[data-held] {
+  position: relative;
+  z-index: 251;
+  background-color: var(--mantine-color-white);
+  box-shadow: 0 0 0 3px var(--mantine-color-accent-6), 0 6px 16px rgb(22 24 29 / 20%);
+  opacity: 1;
+  scale: 1.07;
+}
+
+.mark-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  background: rgb(22 24 29 / 24%);
+}
+
+.mark-palette {
+  position: fixed;
+  z-index: 252;
+  width: min(348px, calc(100vw - 16px));
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--mantine-color-white);
+  box-shadow: 0 12px 36px rgb(22 24 29 / 30%);
+  max-height: calc(100dvh - 16px);
+  overflow: hidden auto;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  animation: mark-palette-in 0.16s ease-out;
+}
+
+@keyframes mark-palette-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+.mark-palette-name {
+  margin: 0;
+  height: 30px;
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 28px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* スターは 5 つで 1 段、状態は 4 つで 1 段。 */
+.mark-cells {
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 6px 0;
+}
+
+.mark-cell {
+  grid-column: span 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 60px;
+  margin: 0 3px;
+  padding: 0 2px;
+  border: 2px solid transparent;
+  border-radius: 11px;
+  background: var(--stack-chip);
+  color: var(--mantine-color-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.1s;
+}
+
+.mark-cell[data-star] {
+  grid-column: span 4;
+  height: 52px;
+}
+
+.mark-cell span {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.mark-cell[aria-pressed="true"] {
+  border-color: var(--mantine-color-text);
+}
+
+.mark-cell[data-hot] {
+  position: relative;
+  z-index: 1;
+  border-color: var(--mantine-color-accent-6);
+  box-shadow: 0 4px 12px rgb(22 24 29 / 25%);
+  transform: scale(1.13);
+}
+
+.tech-sheet {
+  border-radius: 20px 20px 0 0;
+  height: auto;
+  max-height: 85dvh;
+}
+
+.tech-sheet-head {
+  padding: 18px 8px 0 16px;
+  min-height: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.tech-sheet-head::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: calc(50% - 20px);
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--mantine-color-default-border);
+}
+
+.tech-sheet-head h2 {
+  font-size: 20px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.tech-sheet .mantine-Drawer-body {
+  padding: 0 13px calc(20px + env(safe-area-inset-bottom, 0px));
+}
+
+.tech-sheet-note,
+.tech-sheet-links {
+  padding: 0 3px;
+}
+
+/* 説明を読み込んだときに、下のマスが動く幅を小さくする。 */
+.tech-sheet-note {
+  min-height: 48px;
+}
+
+.tech-sheet-note .tech-excerpt {
+  max-width: none;
+  font-size: 15px;
+}
+
+.tech-sheet-links {
+  margin: 4px 0 10px;
+}
+
+.tech-sheet-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  color: var(--mantine-color-accent-6);
+}
+
+.tech-sheet-error {
+  margin: 12px 3px 0;
+}
+
+.touch-bar {
+  position: fixed;
+  right: calc(8px + env(safe-area-inset-right, 0px));
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  left: calc(8px + env(safe-area-inset-left, 0px));
+  z-index: 189;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 5px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 16px;
+  background: var(--mantine-color-white);
+  box-shadow: 0 6px 22px rgb(22 24 29 / 22%);
+}
+
+.touch-bar button {
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--mantine-color-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.touch-bar button[aria-pressed="true"] {
+  border-color: var(--mantine-color-text);
+}
+
+.touch-bar-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 6px 9px;
+  font-size: 15px;
+}
+
+.touch-bar-now span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.touch-bar-now button {
+  flex: none;
+  padding: 0 16px;
+  background: var(--mantine-color-text);
+  color: var(--mantine-color-white);
+  font-size: 15px;
+}
+
+.touch-bar-row {
+  display: flex;
+  align-items: flex-end;
+}
+
+/* 状態を足して 1 段に入らなくなったら、スターを下の段へ送る。 */
+.touch-bar-marks {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+}
+
+.touch-bar-statuses,
+.touch-bar-stars {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.touch-bar-statuses button,
+.touch-bar-stars button {
+  flex: 1 0 30px;
+  display: grid;
+  place-items: center;
+}
+
+.touch-bar .touch-bar-close {
+  flex: none;
+  width: 32px;
+  color: var(--stack-dimmed);
+  font-size: 20px;
+}
+
+:is(.touch-tech, .mark-cell, .touch-bar button):focus-visible {
+  outline: 2px solid var(--mantine-color-accent-6);
+  outline-offset: 1px;
+}
+
+@media (max-width: 767px) {
+  .chat-dock:not(.chat-dock-open) {
+    bottom: calc(var(--chat-fab-gap) + var(--touch-bar-height, 0px) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .sheet:has(.touch-bar) {
+    padding-bottom: calc(var(--touch-bar-height, 0px) + var(--chat-fab-size) + var(--chat-fab-gap) * 2 + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* AIチャットのボタンの左に出す。 */
+  :root .edit-notice {
+    right: calc(var(--chat-fab-size) + var(--chat-fab-gap) * 1.5 + env(safe-area-inset-right, 0px));
+    bottom: calc(var(--chat-fab-gap) + var(--touch-bar-height, 0px) + env(safe-area-inset-bottom, 0px));
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    width: auto;
+    max-width: none;
+    justify-content: space-between;
+    transform: none;
+  }
+
+  /* 縮めたバーのボタンも並んでいるときは、その上に出す。 */
+  :root:has(.mark-bar-open) .edit-notice {
+    right: calc(8px + env(safe-area-inset-right, 0px));
+    bottom: calc(var(--chat-fab-size) + var(--chat-fab-gap) * 1.5 + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* 選んでいる途中でも、保存の失敗は見えるようにする。 */
+  :root .edit-notice[role="alert"] {
+    z-index: 253;
+  }
+
+  .edit-notice span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .edit-undo {
+    min-height: 44px;
+  }
+}

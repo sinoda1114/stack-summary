@@ -4,20 +4,25 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigationType } from "react-router";
 import { type TechStatus } from "../../shared/labels";
 import { isAbortError, requestJson } from "../api";
-import { MarkBar, type Mark } from "../components/MarkBar";
+import { MarkBar } from "../components/MarkBar";
 import { MarkMenu } from "../components/MarkMenu";
+import { MarkPalette } from "../components/MarkPalette";
 import { MemoResults } from "../components/MemoResults";
 import { SEARCH_FIELD_ID, SEARCH_SHORTCUT } from "../components/SearchShortcut";
 import { EditNoticeBar } from "../components/EditNoticeBar";
 import { Shelf } from "../components/Shelf";
 import { StatusIcon } from "../components/StatusIcon";
+import { TechSheet } from "../components/TechSheet";
+import { TouchMarkBar } from "../components/TouchMarkBar";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useKeptView } from "../hooks/useKeptView";
 import { useMemoSearch, type MemoSearch } from "../hooks/useMemoSearch";
 import { useShelfDrag } from "../hooks/useShelfDrag";
 import { useShelfEditor } from "../hooks/useShelfEditor";
 import { useStarOrder } from "../hooks/useStarOrder";
+import { useTouchMarks } from "../hooks/useTouchMarks";
 import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
+import { toggledMark, type Mark } from "../mark";
 import { useStatuses } from "../statuses";
 import { emptyKey, shelfRows, techsById, type OverviewCategory, type OverviewTech } from "../shelf";
 import { onTabReturn } from "../tabReturn";
@@ -49,6 +54,15 @@ export function OverviewPage() {
   } | null>(null);
   const techs = techsById(categories ?? []);
   const menuTech = menu === null ? undefined : techs.get(menu.techId);
+  const { marking, setMarking, actions: touchActions, kept, keep } = useTouchMarks({ enabled: mobile, onPanel: starOrder.onPanel, onMark: toggleMark });
+  const markingId = marking === null || marking.kind === "bar" ? null : marking.techId;
+  const markingGone = markingId !== null && categories !== null && !techs.has(markingId);
+  useEffect(() => {
+    if (markingGone) {
+      setMarking(null);
+    }
+  }, [markingGone, setMarking]);
+  const paletteTech = marking?.kind === "palette" ? techs.get(marking.techId) : undefined;
   const startDrag = useShelfDrag(editor.drop);
   const statusFilter = useRef<HTMLDivElement>(null);
   const memoHeading = useRef<HTMLHeadingElement>(null);
@@ -136,6 +150,24 @@ export function OverviewPage() {
     editor.setStars(tech, stars);
   }
 
+  /** スマホ幅での付け方。1 回で決まるので、スターを付けたときも元に戻せるようにする。 */
+  function toggleMark(techId: string, chosen: Mark): void {
+    const tech = techs.get(techId);
+    if (tech === undefined) {
+      return;
+    }
+    const mark = toggledMark(tech, chosen);
+    if ("stars" in mark) {
+      starOrder.hold(tech, false);
+      editor.setStars(tech, mark.stars, true);
+    } else if (marking === null || marking.kind === "palette") {
+      setStatus(tech, mark.status);
+    } else {
+      keep(techId);
+      editor.setStatus(tech, mark.status);
+    }
+  }
+
   function setStatus(tech: OverviewTech, next: TechStatus): void {
     if (status !== null && next !== status) {
       // 絞り込みから外れた技術のボタンは消える。キーボードの位置を失わないよう、絞り込みへ移す。
@@ -167,7 +199,7 @@ export function OverviewPage() {
     .filter((category) => category.id !== null || filtering)
     .map((category) => {
       const showsEmpty = arrangeable && toggledRows.includes(emptyKey(category.id));
-      return { category, rows: shelfRows(category, status, showsEmpty, starOrder.starsForOrder) };
+      return { category, rows: shelfRows(category, status, showsEmpty, starOrder.starsForOrder, kept) };
     })
     .filter((shelf) => shelf.rows.length > 0);
 
@@ -273,7 +305,8 @@ export function OverviewPage() {
             onRated={setStatus}
             onMenu={(techId, at, openPlace, detail) => setMenu({ techId, at, openPlace, detail })}
             starOrder={starOrder}
-            editor={mobile ? null : editor}
+            editor={editor}
+            touch={mobile ? touchActions : null}
             arrangeable={arrangeable}
           />
         ))}
@@ -286,7 +319,30 @@ export function OverviewPage() {
           <MemoResults search={memoSearch} />
         </section>
       )}
-      {mobile ? null : <MarkBar onMark={applyMark} />}
+      {mobile ? (
+        <>
+          <TouchMarkBar
+            chosen={marking?.kind === "bar" ? marking.mark : null}
+            onChoose={(mark) => setMarking(mark === null ? null : { kind: "bar", mark })}
+          />
+          <TechSheet
+            tech={marking?.kind === "sheet" ? (techs.get(marking.techId) ?? null) : null}
+            error={editor.notice?.failed === true ? editor.notice.text : null}
+            onPick={(tech, mark) => toggleMark(tech.id, mark)}
+            onClose={() => setMarking(null)}
+          />
+          {marking?.kind !== "palette" || paletteTech === undefined ? null : (
+            <MarkPalette
+              tech={paletteTech}
+              at={marking.at}
+              onPick={(mark) => toggleMark(paletteTech.id, mark)}
+              onClose={() => setMarking(null)}
+            />
+          )}
+        </>
+      ) : (
+        <MarkBar onMark={applyMark} />
+      )}
       {mobile || menu === null || menuTech === undefined ? null : (
         <MarkMenu
           tech={menuTech}

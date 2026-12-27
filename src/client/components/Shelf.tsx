@@ -18,6 +18,7 @@ import { RemoveSubcategory } from "./RemoveSubcategory";
 import { RemoveTech } from "./RemoveTech";
 import { SubcategorySelect } from "./SubcategorySelect";
 import { TechItem } from "./TechItem";
+import { TouchTechItem, type TouchActions } from "./TouchTechItem";
 
 const ROW_LIMIT = 5;
 
@@ -32,8 +33,9 @@ type ShelfProps = {
   onRated: (tech: OverviewTech, status: TechStatus) => void;
   onMenu: (techId: string, at: { x: number; y: number }, openPlace: () => void, detail: boolean) => void;
   starOrder: StarOrder;
-  /** 閲覧だけの幅では null。 */
-  editor: ShelfEditor | null;
+  editor: ShelfEditor;
+  /** スマホ幅での付け方。広い幅では null。 */
+  touch: TouchActions | null;
   /** 全部の技術が見えていて、分類を編集できるとき。 */
   arrangeable: boolean;
 };
@@ -43,7 +45,7 @@ export function Shelf(props: ShelfProps) {
   const { category, rows, editor } = props;
   const [renaming, setRenaming] = useState(false);
   const categoryId = category.id;
-  const arranging = editor !== null && props.arrangeable && categoryId !== null ? editor : null;
+  const arranging = props.arrangeable && categoryId !== null ? editor : null;
   const owned = rows.flatMap((row) => (row.subcategory === null ? [] : [row.subcategory.id]));
   return (
     <section className="shelf" data-category={categoryId ?? ""}>
@@ -131,56 +133,56 @@ function ShelfRow(
         />
       )}
       <div className="shelf-techs">
-        {visible.map((tech) => (
-          <TechItem
-            key={tech.id}
-            tech={tech}
-            onStars={editor === null ? null : (stars, byKeyboard) => props.onStars(tech, stars, byKeyboard)}
-            onPanel={starOrder.onPanel}
-            onRated={(next) => props.onRated(tech, next)}
-            onMenu={(at, openPlace, detail) => props.onMenu(tech.id, at, openPlace, detail)}
-            actions={
-              editor === null
-                ? undefined
-                : (close) => (
-                    <div className="tech-place">
-                      <SubcategorySelect
-                        label="別の小分類へ移す"
-                        exceptId={rowId}
-                        value={null}
-                        onChange={(to) => {
-                          close();
-                          editor.moveTech(tech, rowId, to);
-                        }}
-                      />
-                      {rowId === null ? null : (
-                        <SubcategorySelect
-                          label="別の小分類にも並べる"
-                          exceptId={rowId}
-                          value={null}
-                          onChange={(to) => {
-                            close();
-                            editor.addPlace(tech, to);
-                          }}
-                        />
-                      )}
-                      <RemoveTech
-                        tech={tech}
-                        from={subcategory}
-                        onUnplace={(from) => {
-                          close();
-                          editor.unplaceTech(tech, from);
-                        }}
-                        onRemove={() => {
-                          close();
-                          editor.removeTech(tech);
-                        }}
-                      />
-                    </div>
-                  )
-            }
-          />
-        ))}
+        {visible.map((tech) =>
+          props.touch !== null ? (
+            <TouchTechItem key={tech.id} tech={tech} touch={props.touch} />
+          ) : (
+            <TechItem
+              key={tech.id}
+              tech={tech}
+              onStars={(stars, byKeyboard) => props.onStars(tech, stars, byKeyboard)}
+              onPanel={starOrder.onPanel}
+              onRated={(next) => props.onRated(tech, next)}
+              onMenu={(at, openPlace, detail) => props.onMenu(tech.id, at, openPlace, detail)}
+              actions={(close) => (
+                <div className="tech-place">
+                  <SubcategorySelect
+                    label="別の小分類へ移す"
+                    exceptId={rowId}
+                    value={null}
+                    onChange={(to) => {
+                      close();
+                      editor.moveTech(tech, rowId, to);
+                    }}
+                  />
+                  {rowId === null ? null : (
+                    <SubcategorySelect
+                      label="別の小分類にも並べる"
+                      exceptId={rowId}
+                      value={null}
+                      onChange={(to) => {
+                        close();
+                        editor.addPlace(tech, to);
+                      }}
+                    />
+                  )}
+                  <RemoveTech
+                    tech={tech}
+                    from={subcategory}
+                    onUnplace={(from) => {
+                      close();
+                      editor.unplaceTech(tech, from);
+                    }}
+                    onRemove={() => {
+                      close();
+                      editor.removeTech(tech);
+                    }}
+                  />
+                </div>
+              )}
+            />
+          ),
+        )}
         {row.techs.length === 0 ? <span className="meta shelf-empty">まだ技術がありません</span> : null}
         {foldable ? (
           <button
