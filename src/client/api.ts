@@ -46,6 +46,10 @@ export async function createImport(
   });
 }
 
+export function reprocessImport(id: string): Promise<ApiResult<ImportItem>> {
+  return requestJson<ImportItem>(`/api/imports/${id}/reprocess`, { method: "POST" });
+}
+
 const changes = new EventTarget();
 
 /** 書き込みが成功するたびに呼ぶ。戻り値で解除する。 */

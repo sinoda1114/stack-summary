@@ -1,6 +1,6 @@
 import { Button, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
 import { useEffect, useState } from "react";
-import { createImport, listImports, type ImportItem } from "../api";
+import { createImport, listImports, reprocessImport, type ImportItem } from "../api";
 import { ImportProgress } from "../components/ImportProgress";
 import { useIsMobile } from "../hooks/useIsMobile";
 
@@ -25,6 +25,23 @@ export function ImportPage() {
     setMessage(submitMessage(result.httpStatus, result.data));
     setText("");
     await reload(setRows, setListNotice);
+    if (result.data.status === "failed") {
+      keepRow(result.data);
+    }
+  }
+
+  /** 履歴は新しい順に 50 件まで。それより古い失敗も、ここからやり直せるように行を残す。 */
+  function keepRow(failed: ImportItem): void {
+    setRows((rows) => (rows.some((row) => row.id === failed.id) ? rows : [failed, ...rows]));
+  }
+
+  async function onRetry(item: ImportItem): Promise<void> {
+    const result = await reprocessImport(item.id);
+    setMessage(result.success ? "もう一度処理を始めました" : result.error.message);
+    await reload(setRows, setListNotice);
+    if (!result.success) {
+      keepRow(item);
+    }
   }
 
   return (
@@ -54,7 +71,7 @@ export function ImportPage() {
       )}
       {message === null ? null : <Text className="note">{message}</Text>}
       {listNotice === null ? null : <Text className="note">{listNotice}</Text>}
-      <ImportProgress rows={rows} />
+      <ImportProgress rows={rows} onRetry={mobile ? null : onRetry} />
     </Stack>
   );
 }
@@ -69,7 +86,7 @@ function submitMessage(httpStatus: number, item: ImportItem): string {
   if (item.status === "queued" || item.status === "processing") {
     return "処理中です";
   }
-  return item.error ?? "取り込みは失敗しています";
+  return "前に失敗した原文です。下の履歴の「もう一度処理する」でやり直せます";
 }
 
 async function reload(
