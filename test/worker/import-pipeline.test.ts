@@ -578,6 +578,44 @@ describe("取り込み", () => {
     expect((await reprocessImport({ db: env.DB, workflow, id: importId, now: NOW })).status).toBe(202);
   });
 
+  it("起動の返事だけが失われた再処理は、進んだ結果を前の失敗で上書きしない", async () => {
+    const importId = await failedImport("前の失敗");
+    await reprocessImport({
+      db: env.DB,
+      workflow: {
+        ...fakeWorkflow(),
+        async create() {
+          await env.DB.prepare("UPDATE imports SET status = 'done' WHERE id = ?").bind(importId).run();
+          throw new Error("返事が無い");
+        },
+      },
+      id: importId,
+      now: NOW,
+    });
+    expect(await findImportById(env.DB, importId)).toMatchObject({ status: "done", error: null });
+  });
+
+  it("前の分け方のメモが残る失敗は、分け直しても 1 度だけで、次のやり直しではメモが増えない", async () => {
+    const importId = await queue("Hono がよい\nVite も見た");
+    const split = (...ranges: [number, number][]) =>
+      JSON.stringify({
+        memos: ranges.map(([from, to]) => ({ title: "題", from, to, memoDate: null })),
+        skippedCount: 0,
+      });
+    const count = async () =>
+      (await env.DB.prepare("SELECT COUNT(*) AS n FROM memos WHERE import_id = ?").bind(importId).first<{ n: number }>())?.n;
+    await executeImport(immediateStep(), runner(scripted([split([1, 2])]).generator), importId);
+    // 件数を書く前の版で失敗した取り込み。
+    await env.DB.prepare("UPDATE imports SET memo_count = 0 WHERE id = ?").bind(importId).run();
+
+    await executeImport(immediateStep(), runner(scripted([split([1, 1], [2, 2])]).generator), importId, true);
+    expect(await count()).toBe(3);
+    const last = scripted([emptyExtract(), emptyExtract(), emptyExtract()]);
+    await executeImport(immediateStep(), runner(last.generator), importId, true);
+    expect(await count()).toBe(3);
+    expect(await findImportById(env.DB, importId)).toMatchObject({ status: "done", memoCount: 3 });
+  });
+
   it("メモの保存後に失敗した取り込みの再処理は、保存したメモから続け、分け直さない", async () => {
     const importId = await queue("Hono がよい\nVite も見た\n今日は晴れ\nHono がよい");
     const split = JSON.stringify({

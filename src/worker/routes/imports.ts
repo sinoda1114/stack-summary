@@ -9,6 +9,7 @@ import {
   insertQueuedImport,
   listImports,
   requeueImport,
+  restoreRequeuedImport,
   updateImport,
   type ImportRecord,
 } from "../db/imports";
@@ -208,11 +209,7 @@ export async function reprocessImport(input: {
       params: { importId: input.id, resume: existing.status === "failed" },
     });
   } catch {
-    await updateImport(input.db, input.id, {
-      status: existing.status,
-      error: existing.error,
-      now: input.now,
-    });
+    await restoreRequeuedImport(input.db, existing, input.now);
     return {
       status: 500,
       data: null,

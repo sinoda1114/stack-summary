@@ -107,6 +107,21 @@ export async function requeueImport(
   return result.meta.changes > 0;
 }
 
+/** 起動できなかった再処理を、前の結果に戻す。実は起動していて先へ進んでいれば、触らない。 */
+export async function restoreRequeuedImport(
+  db: D1Database,
+  previous: Pick<ImportRecord, "id" | "status" | "error">,
+  now: string,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE imports SET status = ?, error = ?, updated_at = ?
+       WHERE id = ? AND status = 'queued'`,
+    )
+    .bind(previous.status, previous.error, now, previous.id)
+    .run();
+}
+
 export async function updateImport(
   db: D1Database,
   id: string,
