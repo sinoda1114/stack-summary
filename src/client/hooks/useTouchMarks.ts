@@ -28,7 +28,9 @@ export function useTouchMarks(options: {
     begin(next);
     setKept((current) => ({ ...current, ids: NONE }));
   }, []);
-  const keptIds = kept.filter === filter ? kept.ids : NONE;
+  if (kept.filter !== filter) {
+    setKept({ filter, ids: NONE });
+  }
   const active = enabled && marking !== null;
   const holding = useRef(false);
   holding.current = enabled && marking?.kind === "palette";
@@ -66,7 +68,7 @@ export function useTouchMarks(options: {
     marking,
     setMarking,
     actions,
-    kept: keptIds,
-    keep: (techId: string) => setKept({ filter, ids: new Set(keptIds).add(techId) }),
+    kept: kept.ids,
+    keep: (techId: string) => setKept((current) => ({ ...current, ids: new Set(current.ids).add(techId) })),
   };
 }

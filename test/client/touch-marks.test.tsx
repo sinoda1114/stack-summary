@@ -181,11 +181,14 @@ describe("スマホ幅でのスターと状態の付け方", () => {
     expect(tech("Bun")).toBeTruthy();
   });
 
-  it("バーで付けた後に絞り込みを変えたら、当てはまらない技術は残さない", async () => {
-    await renderOverview();
+  it("バーで付けた後に絞り込みを変えたら、戻しても、当てはまらない技術は残さない", async () => {
+    await renderOverview("/?status=unrated");
     await userEvent.click(screen.getByRole("button", { name: "試したい" }));
     await userEvent.click(tech("Hono スター 2"));
     await userEvent.click(screen.getByRole("button", { name: /^採用中 0/ }));
+    expect(screen.queryByRole("button", { name: /Hono/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^未評価 1/ }));
+    expect(tech("Bun")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Hono/ })).toBeNull();
   });
 
