@@ -100,9 +100,11 @@ export async function saveImportMemos(
       saved.push(row);
     }
   }
+  // 前の分け方のメモも残っているので、今回の数ではなく全部の数を書く。合わないと、やり直すたびに分け直してメモが増える。
+  const stored = await listImportMemos(runner.db, importId);
   await updateImport(runner.db, importId, {
     status: "processing",
-    memoCount: saved.length,
+    memoCount: stored.length,
     skippedCount,
     error: null,
     now: runner.now,
@@ -114,7 +116,8 @@ export type SavedImport = { memos: SavedMemo[]; skippedCount: number };
 
 /**
  * 前の処理が保存し終えたメモ。分け直すと、違う分け方のメモが二重に残るため、あるものを使う。
- * 件数が合わないとき（保存の途中で止まった、ほかの取り込みと同じ URL だけのメモがある）は null。
+ * ほかの取り込みと同じ URL だけのメモは、先の取り込みが持つので含まない。
+ * 件数が合わないとき（保存の途中で止まった）は null。
  */
 export async function loadSavedImport(
   runner: ImportRunner,
