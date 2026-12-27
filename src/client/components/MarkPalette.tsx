@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { hasMark, sameMark, type Mark } from "../mark";
+import { hasMark, sameMark, toggledMark, type Mark } from "../mark";
 import type { OverviewTech } from "../shelf";
 import { MarkCells, useMarks } from "./MarkCells";
 
@@ -8,8 +8,8 @@ const SLIDE_START = 14;
 /** 指がマスからずれていても、この近さなら選んだことにする。 */
 const REACH = 26;
 const EDGE = 8;
-/** 技術の名前とパレットの間。指で隠れない所まで離す。 */
-const GAP = 12;
+/** 技術の名前とパレットの間。近いほど、指を動かす長さが短い。 */
+const GAP = 8;
 
 type Point = { x: number; y: number };
 
@@ -32,6 +32,7 @@ export function MarkPalette(props: { tech: OverviewTech; at: Point; onPick: (mar
     const above = (pressed?.top ?? at.y) - GAP - height;
     const below = (pressed?.bottom ?? at.y) + GAP;
     const left = clamp(at.x - width / 2, EDGE, document.documentElement.clientWidth - EDGE - width);
+    element.dataset.side = above >= EDGE ? "above" : "below";
     element.style.left = `${left}px`;
     element.style.top = `${above >= EDGE ? above : clamp(below, EDGE, window.innerHeight - EDGE - height)}px`;
     element.style.transformOrigin = `${at.x - left}px ${above >= EDGE ? "100%" : "0"}`;
@@ -87,14 +88,12 @@ export function MarkPalette(props: { tech: OverviewTech; at: Point; onPick: (mar
     };
   }, [at]);
 
-  const hotName = hot === null ? undefined : marks.find(({ mark }) => sameMark(mark, hot))?.name;
+  const hotMark = hot === null ? undefined : marks.find(({ mark }) => sameMark(mark, hot));
+  const hotName = hotMark && (removes(tech, hotMark.mark) ? `${hotMark.name} を外す` : hotMark.name);
   return (
     <>
       <div className="mark-veil" onClick={props.onClose} onContextMenu={(event) => event.preventDefault()} />
       <div ref={panel} className="mark-palette" role="dialog" aria-label={`${tech.name} のスターと状態`} onContextMenu={(event) => event.preventDefault()}>
-        <p className="mark-palette-name">
-          {hot === null || hotName === undefined ? tech.name : hasMark(tech, hot) ? `${hotName} を外す` : hotName}
-        </p>
         <MarkCells
           tech={tech}
           hot={hot}
@@ -105,9 +104,14 @@ export function MarkPalette(props: { tech: OverviewTech; at: Point; onPick: (mar
             }
           }}
         />
+        <p className="mark-palette-name">{hotName ?? tech.name}</p>
       </div>
     </>
   );
+}
+
+function removes(tech: OverviewTech, mark: Mark): boolean {
+  return hasMark(tech, mark) && !sameMark(mark, toggledMark(tech, mark));
 }
 
 function markNear(panel: HTMLElement, marks: readonly { mark: Mark }[], { x, y }: Point): Mark | null {

@@ -129,28 +129,28 @@ describe("スマホ幅でのスターと状態の付け方", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("バーで選ぶと、続けてタップした技術に付く。「終わる」で、タップは元の動きに戻る", async () => {
+  it("スターを 0 に直接戻せる。はじめから 0 なら保存しない", async () => {
     await renderOverview();
-    const bar = screen.getByRole("group", { name: "状態とスターのバー" });
-    await userEvent.click(within(bar).getByRole("button", { name: "試したい" }));
-    expect(bar.textContent).toContain("タップで「試したい」を付ける");
-    await userEvent.click(tech("Hono スター 2"));
-    await userEvent.click(tech("Bun"));
-    expect(tech("Hono 試したい スター 2")).toBeTruthy();
-    expect(tech("Bun 試したい")).toBeTruthy();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    await userEvent.click(within(bar).getByRole("button", { name: "終わる" }));
-    await userEvent.click(tech("Bun 試したい"));
-    expect(await screen.findByRole("dialog", { name: "Bun" })).toBeTruthy();
+    let palette = hold("Hono スター 2");
+    placeCell(palette, "スター 0", 100);
+    touch(window, "pointerMove", 110, 110);
+    touch(window, "pointerUp", 110, 110);
+    expect(tech("Hono")).toBeTruthy();
+    await afterRelease();
+
+    palette = hold("Bun");
+    placeCell(palette, "スター 0", 100);
+    touch(window, "pointerMove", 110, 110);
+    expect(palette.textContent).not.toContain("外す");
+    touch(window, "pointerUp", 110, 110);
+    await afterRelease();
+    expect(saved).toEqual([{ stars: 0 }]);
   });
 
-  it("バーは縮められ、押すと戻る。縮めると、選んだものも外れる", async () => {
+  it("浮いたバーは出さない", async () => {
     await renderOverview();
-    await userEvent.click(screen.getByRole("button", { name: "スター 3" }));
-    await userEvent.click(screen.getByRole("button", { name: "バーを小さくする" }));
     expect(screen.queryByRole("group", { name: "状態とスターのバー" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "状態とスターのバーを出す" }));
-    expect(screen.getByRole("button", { name: "スター 3" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByRole("button", { name: "状態とスターのバーを出す" })).toBeNull();
   });
 
   it("別の小分類にも並ぶ技術は、押したほうだけを選んでいる形にする", async () => {
@@ -171,25 +171,16 @@ describe("スマホ幅でのスターと状態の付け方", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("状態で絞り込んでいても、バーで付けている間は消さず、終わると消す", async () => {
+  it("状態で絞り込んでいても、下から開いた窓で付けている間は消さず、閉じると消す", async () => {
     await renderOverview("/?status=unrated");
-    await userEvent.click(screen.getByRole("button", { name: "試したい" }));
     await userEvent.click(tech("Hono スター 2"));
-    expect(tech("Hono 試したい スター 2")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "終わる" }));
-    expect(screen.queryByRole("button", { name: /Hono/ })).toBeNull();
+    const sheet = await screen.findByRole("dialog", { name: "Hono" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "試したい" }));
+    expect(within(sheet).getByRole("button", { name: "試したい" }).getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector('[data-tech="hono"]')).not.toBeNull();
+    await userEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
+    await waitFor(() => expect(document.querySelector('[data-tech="hono"]')).toBeNull());
     expect(tech("Bun")).toBeTruthy();
-  });
-
-  it("バーで付けた後に絞り込みを変えたら、戻しても、当てはまらない技術は残さない", async () => {
-    await renderOverview("/?status=unrated");
-    await userEvent.click(screen.getByRole("button", { name: "試したい" }));
-    await userEvent.click(tech("Hono スター 2"));
-    await userEvent.click(screen.getByRole("button", { name: /^採用中 0/ }));
-    expect(screen.queryByRole("button", { name: /Hono/ })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: /^未評価 1/ }));
-    expect(tech("Bun")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Hono/ })).toBeNull();
   });
 
   it("下から開いた窓の中でも、保存の失敗が分かる", async () => {
@@ -201,11 +192,13 @@ describe("スマホ幅でのスターと状態の付け方", () => {
     expect((await within(sheet).findByRole("alert")).textContent).toContain("通信エラー");
   });
 
-  it("保存できなければ知らせる", async () => {
+  it("長押しで付けて保存できなければ知らせる", async () => {
     await renderOverview();
     failing = true;
-    await userEvent.click(screen.getByRole("button", { name: "スター 3" }));
-    await userEvent.click(tech("Bun"));
+    const palette = hold("Bun");
+    placeCell(palette, "スター 3", 100);
+    touch(window, "pointerMove", 110, 110);
+    touch(window, "pointerUp", 110, 110);
     expect((await screen.findByRole("alert")).textContent).toContain("保存できませんでした。通信エラー");
   });
 
