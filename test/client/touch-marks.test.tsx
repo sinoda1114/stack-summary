@@ -147,6 +147,28 @@ describe("スマホ幅でのスターと状態の付け方", () => {
     expect(saved).toEqual([{ stars: 0 }]);
   });
 
+  it("滑らせて離すと、待たずにスターの多い順へ並べ直す", async () => {
+    await renderOverview();
+    expect(order()).toEqual(["hono", "bun"]);
+    const palette = hold("Bun");
+    placeCell(palette, "スター 5", 100);
+    touch(window, "pointerMove", 110, 110);
+    touch(window, "pointerUp", 110, 110);
+    expect(order()).toEqual(["bun", "hono"]);
+    await afterRelease();
+  });
+
+  it("タップで選んでいる間は並べ直さず、閉じるとすぐ並べ直す", async () => {
+    await renderOverview();
+    const palette = hold("Bun");
+    touch(window, "pointerUp", 5, 5);
+    await afterRelease();
+    fireEvent.click(within(palette).getByRole("button", { name: "スター 5" }));
+    expect(order()).toEqual(["hono", "bun"]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(order()).toEqual(["bun", "hono"]), { timeout: 500 });
+  });
+
   it("浮いたバーは出さない", async () => {
     await renderOverview();
     expect(screen.queryByRole("group", { name: "状態とスターのバー" })).toBeNull();
@@ -235,6 +257,10 @@ function touch(target: Element | Window, type: "pointerDown" | "pointerMove" | "
 
 function tech(name: string): HTMLElement {
   return screen.getByRole("button", { name });
+}
+
+function order(): (string | undefined)[] {
+  return [...document.querySelectorAll<HTMLElement>("[data-tech]")].map((item) => item.dataset.tech);
 }
 
 async function renderOverview(at = "/"): Promise<void> {

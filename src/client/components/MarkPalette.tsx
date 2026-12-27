@@ -14,7 +14,13 @@ const GAP = 8;
 type Point = { x: number; y: number };
 
 /** 長押しした技術のそばに出すパレット。指を離さず滑らせて選ぶか、離してからタップして選ぶ。 */
-export function MarkPalette(props: { tech: OverviewTech; at: Point; onPick: (mark: Mark) => void; onClose: () => void }) {
+export function MarkPalette(props: {
+  tech: OverviewTech;
+  at: Point;
+  /** closed は、滑らせて離したとき。選ぶと同時に閉じている。 */
+  onPick: (mark: Mark, closed: boolean) => void;
+  onClose: () => void;
+}) {
   const { tech, at } = props;
   const marks = useMarks();
   const panel = useRef<HTMLDivElement>(null);
@@ -72,7 +78,7 @@ export function MarkPalette(props: { tech: OverviewTech; at: Point; onPick: (mar
         }
         latest.current.onClose();
         if (over !== null) {
-          latest.current.onPick(over);
+          latest.current.onPick(over, true);
         }
       },
       options,
@@ -98,7 +104,7 @@ export function MarkPalette(props: { tech: OverviewTech; at: Point; onPick: (mar
           tech={tech}
           hot={hot}
           onPick={(mark) => {
-            props.onPick(mark);
+            props.onPick(mark, false);
             if ("status" in mark) {
               props.onClose();
             }
