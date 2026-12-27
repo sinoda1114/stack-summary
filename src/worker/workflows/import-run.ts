@@ -59,7 +59,7 @@ export async function executeImport(
       pairs.push({ memo, extracted });
     }
     const applied = await step.do("resolve", IMPORT_STEP_RETRY, () =>
-      applyExtractions(runner, pairs),
+      applyExtractions(runner, importId, pairs),
     );
     const unclassified: string[] = [];
     // 1 ステップの制限時間は既定で 10 分。技術が多くても収まり、やり直しも小さく済むように分ける。
