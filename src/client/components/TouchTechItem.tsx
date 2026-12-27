@@ -24,8 +24,8 @@ export function TouchTechItem({ tech, touch }: { tech: OverviewTech; touch: Touc
   useEffect(() => {
     const before = shown.current;
     shown.current = tech;
-    const changed = before.stars !== tech.stars || before.status !== tech.status;
-    if (changed && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    // スターは、並べ直しと色で分かる。
+    if (before.status !== tech.status && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       button.current?.animate?.({ transform: ["scale(1)", "scale(1.12)", "scale(1)"] }, 280);
     }
   }, [tech]);

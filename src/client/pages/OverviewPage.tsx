@@ -53,7 +53,7 @@ export function OverviewPage() {
   } | null>(null);
   const techs = techsById(categories ?? []);
   const menuTech = menu === null ? undefined : techs.get(menu.techId);
-  const { marking, setMarking, actions: touchActions, kept, keep } = useTouchMarks({ enabled: mobile, filter: status, onPanel: starOrder.onPanel });
+  const { marking, setMarking, actions: touchActions, kept, keep } = useTouchMarks({ enabled: mobile, filter: status, onPanel: starOrder.onTouchPanel });
   const markingId = marking === null ? null : marking.techId;
   const markingGone = markingId !== null && categories !== null && !techs.has(markingId);
   useEffect(() => {
@@ -149,8 +149,8 @@ export function OverviewPage() {
     editor.setStars(tech, stars);
   }
 
-  /** スマホ幅での付け方。1 回で決まるので、スターを付けたときも元に戻せるようにする。 */
-  function toggleMark(techId: string, chosen: Mark): void {
+  /** スマホ幅での付け方。1 回で決まるので、スターを付けたときも元に戻せるようにする。closed は、選ぶと同時に閉じたとき。 */
+  function toggleMark(techId: string, chosen: Mark, closed = false): void {
     const tech = techs.get(techId);
     if (tech === undefined) {
       return;
@@ -160,8 +160,13 @@ export function OverviewPage() {
       return;
     }
     if ("stars" in mark) {
-      starOrder.hold(tech, false);
-      editor.setStars(tech, mark.stars, true);
+      const change = () => editor.setStars(tech, mark.stars, true);
+      if (closed) {
+        starOrder.placeNow(tech, change);
+      } else {
+        starOrder.hold(tech, false);
+        change();
+      }
     } else if (marking === null || marking.kind === "palette") {
       setStatus(tech, mark.status);
     } else {
@@ -333,7 +338,7 @@ export function OverviewPage() {
             <MarkPalette
               tech={paletteTech}
               at={marking.at}
-              onPick={(mark) => toggleMark(paletteTech.id, mark)}
+              onPick={(mark, closed) => toggleMark(paletteTech.id, mark, closed)}
               onClose={() => setMarking(null)}
             />
           )}
