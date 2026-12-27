@@ -21,6 +21,7 @@ import { cssVariablesResolver, theme } from "./theme";
 import "@mantine/core/styles.css";
 import "./theme.css";
 import "./shelf.css";
+import "./touch-marks.css";
 
 const root = document.querySelector("#root");
 if (root === null) {

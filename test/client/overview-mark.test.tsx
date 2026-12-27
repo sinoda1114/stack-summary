@@ -333,7 +333,7 @@ function bar(): HTMLElement | null {
 }
 
 function touch(type: string, target: HTMLElement, clientX: number): void {
-  fireEvent(target, new PointerEvent(type, { bubbles: true, pointerType: "touch", clientX, clientY: 10 }));
+  fireEvent(target, new PointerEvent(type, { bubbles: true, pointerType: "touch", isPrimary: true, clientX, clientY: 10 }));
 }
 
 /** jsdom は配置を計算しない。どこを指しても over に当たることにする。 */
