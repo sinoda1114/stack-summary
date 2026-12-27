@@ -7,8 +7,7 @@ import { TechName } from "./TechName";
 /** スマホ幅で技術を触ったときの動き。 */
 export type TouchActions = {
   onTap: (tech: OverviewTech) => void;
-  /** バーで付けるものを選んでいる間は、長押しを使わないので null。 */
-  onHold: ((tech: OverviewTech, at: { x: number; y: number }, itemId: string) => void) | null;
+  onHold: (tech: OverviewTech, at: { x: number; y: number }, itemId: string) => void;
   /** 長押しで選んでいる途中のボタン。同じ技術が別の小分類にも並ぶので、技術の id では見分けない。 */
   heldItem: string | null;
 };
@@ -20,7 +19,7 @@ export function TouchTechItem({ tech, touch }: { tech: OverviewTech; touch: Touc
   const { onTap, onHold } = touch;
   const itemId = useId();
   const button = useRef<HTMLButtonElement>(null);
-  const longPress = useLongPress((at) => onHold?.(tech, at, itemId), HOLD_MS);
+  const longPress = useLongPress((at) => onHold(tech, at, itemId), HOLD_MS);
   const shown = useRef(tech);
   useEffect(() => {
     const before = shown.current;
@@ -32,7 +31,7 @@ export function TouchTechItem({ tech, touch }: { tech: OverviewTech; touch: Touc
   }, [tech]);
   return (
     <button
-      {...(onHold === null ? {} : longPress)}
+      {...longPress}
       ref={button}
       type="button"
       className="tech-item touch-tech"

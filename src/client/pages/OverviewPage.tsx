@@ -13,7 +13,6 @@ import { EditNoticeBar } from "../components/EditNoticeBar";
 import { Shelf } from "../components/Shelf";
 import { StatusIcon } from "../components/StatusIcon";
 import { TechSheet } from "../components/TechSheet";
-import { TouchMarkBar } from "../components/TouchMarkBar";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useKeptView } from "../hooks/useKeptView";
 import { useMemoSearch, type MemoSearch } from "../hooks/useMemoSearch";
@@ -22,7 +21,7 @@ import { useShelfEditor } from "../hooks/useShelfEditor";
 import { useStarOrder } from "../hooks/useStarOrder";
 import { useTouchMarks } from "../hooks/useTouchMarks";
 import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
-import { toggledMark, type Mark } from "../mark";
+import { hasMark, toggledMark, type Mark } from "../mark";
 import { useStatuses } from "../statuses";
 import { emptyKey, shelfRows, techsById, type OverviewCategory, type OverviewTech } from "../shelf";
 import { onTabReturn } from "../tabReturn";
@@ -54,8 +53,8 @@ export function OverviewPage() {
   } | null>(null);
   const techs = techsById(categories ?? []);
   const menuTech = menu === null ? undefined : techs.get(menu.techId);
-  const { marking, setMarking, actions: touchActions, kept, keep } = useTouchMarks({ enabled: mobile, filter: status, onPanel: starOrder.onPanel, onMark: toggleMark });
-  const markingId = marking === null || marking.kind === "bar" ? null : marking.techId;
+  const { marking, setMarking, actions: touchActions, kept, keep } = useTouchMarks({ enabled: mobile, filter: status, onPanel: starOrder.onPanel });
+  const markingId = marking === null ? null : marking.techId;
   const markingGone = markingId !== null && categories !== null && !techs.has(markingId);
   useEffect(() => {
     if (markingGone) {
@@ -157,6 +156,9 @@ export function OverviewPage() {
       return;
     }
     const mark = toggledMark(tech, chosen);
+    if (hasMark(tech, mark)) {
+      return;
+    }
     if ("stars" in mark) {
       starOrder.hold(tech, false);
       editor.setStars(tech, mark.stars, true);
@@ -321,10 +323,6 @@ export function OverviewPage() {
       )}
       {mobile ? (
         <>
-          <TouchMarkBar
-            chosen={marking?.kind === "bar" ? marking.mark : null}
-            onChoose={(mark) => setMarking(mark === null ? null : { kind: "bar", mark })}
-          />
           <TechSheet
             tech={marking?.kind === "sheet" ? (techs.get(marking.techId) ?? null) : null}
             error={editor.notice?.failed === true ? editor.notice.text : null}

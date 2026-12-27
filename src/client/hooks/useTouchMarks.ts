@@ -1,28 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TouchActions } from "../components/TouchTechItem";
 import type { TechStatus } from "../../shared/labels";
-import type { Mark } from "../mark";
 
 const NONE: ReadonlySet<string> = new Set();
 
 /** スマホ幅で付けている途中の形。同時には 1 つだけ。 */
 export type TouchMarking =
   | { kind: "palette"; techId: string; at: { x: number; y: number }; itemId: string }
-  | { kind: "sheet"; techId: string }
-  | { kind: "bar"; mark: Mark };
+  | { kind: "sheet"; techId: string };
 
-/** スマホ幅での付け方。長押しでパレット、タップで下から開く窓、バーで選んだ後のタップで直接付ける。 */
+/** スマホ幅での付け方。長押しでパレット、タップで下から開く窓を出す。 */
 export function useTouchMarks(options: {
   enabled: boolean;
   /** 状態の絞り込み。無ければ null。 */
   filter: TechStatus | null;
   /** 付けている間は true。描くたびに変わらない関数を渡す。 */
   onPanel: (open: boolean) => void;
-  onMark: (techId: string, mark: Mark) => void;
 }) {
-  const { enabled, filter, onPanel, onMark } = options;
+  const { enabled, filter, onPanel } = options;
   const [marking, begin] = useState<TouchMarking | null>(null);
-  // 絞り込みから外れてもすぐには消さない技術。消すと、続けてタップした指が隣の技術に当たる。絞り込みを変えたら残さない。
+  // 下から開いた窓で付けている間、絞り込みから外れても消さない技術。絞り込みを変えたら残さない。
   const [kept, setKept] = useState({ filter, ids: NONE });
   const setMarking = useCallback((next: TouchMarking | null) => {
     begin(next);
@@ -60,8 +57,8 @@ export function useTouchMarks(options: {
   }, [enabled, setMarking]);
 
   const actions: TouchActions = {
-    onTap: (tech) => (marking?.kind === "bar" ? onMark(tech.id, marking.mark) : setMarking({ kind: "sheet", techId: tech.id })),
-    onHold: marking?.kind === "bar" ? null : (tech, at, itemId) => setMarking({ kind: "palette", techId: tech.id, at, itemId }),
+    onTap: (tech) => setMarking({ kind: "sheet", techId: tech.id }),
+    onHold: (tech, at, itemId) => setMarking({ kind: "palette", techId: tech.id, at, itemId }),
     heldItem: marking?.kind === "palette" ? marking.itemId : null,
   };
   return {
