@@ -54,7 +54,7 @@ export function OverviewPage() {
   } | null>(null);
   const techs = techsById(categories ?? []);
   const menuTech = menu === null ? undefined : techs.get(menu.techId);
-  const { marking, setMarking, actions: touchActions, kept, keep } = useTouchMarks({ enabled: mobile, onPanel: starOrder.onPanel, onMark: toggleMark });
+  const { marking, setMarking, actions: touchActions, kept, keep } = useTouchMarks({ enabled: mobile, filter: status, onPanel: starOrder.onPanel, onMark: toggleMark });
   const markingId = marking === null || marking.kind === "bar" ? null : marking.techId;
   const markingGone = markingId !== null && categories !== null && !techs.has(markingId);
   useEffect(() => {

@@ -71,7 +71,6 @@ describe("スマホ幅でのスターと状態の付け方", () => {
     placeCell(palette, "スター 2", 100);
     touch(window, "pointerMove", 110, 110);
     expect(palette.textContent).toContain("スター 2 を外す");
-    touch(window, "pointerMove", 600, 600);
     touch(window, "pointerUp", 600, 600);
     expect(tech("Hono スター 2")).toBeTruthy();
     expect(saved).toEqual([]);
@@ -180,6 +179,14 @@ describe("スマホ幅でのスターと状態の付け方", () => {
     await userEvent.click(screen.getByRole("button", { name: "終わる" }));
     expect(screen.queryByRole("button", { name: /Hono/ })).toBeNull();
     expect(tech("Bun")).toBeTruthy();
+  });
+
+  it("バーで付けた後に絞り込みを変えたら、当てはまらない技術は残さない", async () => {
+    await renderOverview();
+    await userEvent.click(screen.getByRole("button", { name: "試したい" }));
+    await userEvent.click(tech("Hono スター 2"));
+    await userEvent.click(screen.getByRole("button", { name: /^採用中 0/ }));
+    expect(screen.queryByRole("button", { name: /Hono/ })).toBeNull();
   });
 
   it("下から開いた窓の中でも、保存の失敗が分かる", async () => {

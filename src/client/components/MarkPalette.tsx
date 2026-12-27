@@ -44,25 +44,19 @@ export function MarkPalette(props: { tech: OverviewTech; at: Point; onPick: (mar
     let slid = false;
     let over: Mark | null = null;
     const follows = (event: PointerEvent) => event.isPrimary && event.pointerType !== "mouse";
-    window.addEventListener(
-      "pointermove",
-      (event) => {
-        if (!follows(event)) {
-          return;
-        }
-        slid ||= Math.hypot(event.clientX - at.x, event.clientY - at.y) > SLIDE_START;
-        if (!slid || panel.current === null) {
-          return;
-        }
-        const next = markNear(panel.current, latest.current.marks, { x: event.clientX, y: event.clientY });
-        if (next !== null && (over === null || !sameMark(over, next))) {
-          vibrate(6);
-        }
-        over = next;
-        setHot(next);
-      },
-      options,
-    );
+    const slideTo = (event: PointerEvent) => {
+      slid ||= Math.hypot(event.clientX - at.x, event.clientY - at.y) > SLIDE_START;
+      if (!slid || panel.current === null) {
+        return;
+      }
+      const next = markNear(panel.current, latest.current.marks, { x: event.clientX, y: event.clientY });
+      if (next !== null && (over === null || !sameMark(over, next))) {
+        vibrate(6);
+      }
+      over = next;
+      setHot(next);
+    };
+    window.addEventListener("pointermove", (event) => follows(event) && slideTo(event), options);
     window.addEventListener(
       "pointerup",
       (event) => {
@@ -71,6 +65,7 @@ export function MarkPalette(props: { tech: OverviewTech; at: Point; onPick: (mar
         }
         // 最初に離した後は、普通のボタンとしてタップで選ぶ。
         held.abort();
+        slideTo(event);
         if (!slid) {
           return;
         }
