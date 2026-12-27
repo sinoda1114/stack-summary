@@ -45,11 +45,12 @@ function TechView() {
   const mobile = useIsMobile();
   const { choices } = useStatuses();
   const [detail, setDetail] = useState<TechDetail | null>(null);
-  const [status, setStatus] = useState<TechStatus | null>(null);
-  const [reason, setReason] = useState("");
-  // 触るまでは null。ほかの保存のついでに、画面を開いた後で入った URL を消さない。
+  // 触るまでは null。画面を開いた後で変わった値を、ほかの項目の保存のついでに戻さない。
+  const [statusDraft, setStatusDraft] = useState<TechStatus | null>(null);
+  const [reasonDraft, setReasonDraft] = useState<string | null>(null);
   const [siteUrlDraft, setSiteUrlDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (params.id === undefined) {
@@ -68,8 +69,8 @@ function TechView() {
       }
       setNotice(null);
       setDetail(result.data);
-      setStatus(result.data.status);
-      setReason(result.data.reason ?? "");
+      setStatusDraft(null);
+      setReasonDraft(null);
       setSiteUrlDraft(null);
     });
     return () => {
@@ -80,33 +81,46 @@ function TechView() {
   if (notice !== null && detail === null) {
     return <Text className="note">{notice}</Text>;
   }
-  if (detail === null || status === null) {
+  if (detail === null) {
     return <Text className="meta">読み込み中</Text>;
   }
 
-  const selectedStatus = status;
+  const saved = { status: detail.status, reason: detail.reason ?? "", siteUrl: detail.siteUrl ?? "" };
   const aliases = detail.aliases.map((alias) => alias.label).filter((label) => label !== detail.name);
 
   async function save(): Promise<void> {
     if (params.id === undefined) {
       return;
     }
+    setSaving(true);
     const result = await requestJson<TechDetail>(`/api/techs/${params.id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        status: selectedStatus,
-        reason,
-        siteUrl: siteUrlDraft ?? undefined,
+        status: edited(statusDraft, saved.status),
+        reason: edited(reasonDraft, saved.reason),
+        siteUrl: edited(siteUrlDraft, saved.siteUrl),
       }),
     });
+    setSaving(false);
     if (!result.success) {
       setNotice(result.error?.message ?? "保存に失敗しました");
       return;
     }
     setNotice(null);
-    setDetail(result.data);
-    setSiteUrlDraft(null);
+    show(result.data, {
+      status: statusDraft ?? saved.status,
+      reason: reasonDraft ?? saved.reason,
+      siteUrl: siteUrlDraft ?? saved.siteUrl,
+    });
+  }
+
+  /** 保存した結果を出す。settled と同じ入力は用が済んだので捨て、応答を待つ間に書き足した入力は残す。 */
+  function show(next: TechDetail, settled: typeof saved): void {
+    setDetail(next);
+    setStatusDraft((draft) => (draft === settled.status ? null : draft));
+    setReasonDraft((draft) => (draft === settled.reason ? null : draft));
+    setSiteUrlDraft((draft) => (draft === settled.siteUrl ? null : draft));
   }
 
   return (
@@ -130,22 +144,18 @@ function TechView() {
               label="状態"
               allowDeselect={false}
               data={choices.map(({ id, name }) => ({ value: id, label: name }))}
-              value={selectedStatus}
-              onChange={(value) => {
-                if (value !== null) {
-                  setStatus(value);
-                }
-              }}
+              value={statusDraft ?? saved.status}
+              onChange={setStatusDraft}
             />
-            <Textarea label="理由" value={reason} onChange={(event) => setReason(event.currentTarget.value)} />
+            <Textarea label="理由" value={reasonDraft ?? saved.reason} onChange={(event) => setReasonDraft(event.currentTarget.value)} />
             <TextInput
               label="公式サイト"
               type="url"
               placeholder="https://"
-              value={siteUrlDraft ?? detail.siteUrl ?? ""}
+              value={siteUrlDraft ?? saved.siteUrl}
               onChange={(event) => setSiteUrlDraft(event.currentTarget.value)}
             />
-            <Button variant="filled" onClick={() => void save()}>保存</Button>
+            <Button variant="filled" disabled={saving} onClick={() => void save()}>保存</Button>
           </Stack>
         </div>
       )}
@@ -158,7 +168,7 @@ function TechView() {
           分類とタグ
         </Title>
         <div className="section-card">
-          <TechClassification key={detail.id} tech={detail} readOnly={mobile} onSaved={setDetail} />
+          <TechClassification key={detail.id} tech={detail} readOnly={mobile} onSaved={(next) => show(next, saved)} />
         </div>
       </section>
       {mobile ? null : (
@@ -175,6 +185,11 @@ function TechView() {
       )}
     </Stack>
   );
+}
+
+/** 保存されている値から変えたものだけを送る。JSON にすると undefined の項目は消える。 */
+function edited<T>(draft: T | null, saved: T): T | undefined {
+  return draft === null || draft === saved ? undefined : draft;
 }
 
 function TechMemos(props: { memos: TechDetail["memos"] }) {
