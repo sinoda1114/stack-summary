@@ -56,8 +56,8 @@ describe("技術の関係とタグの名寄せ", () => {
   });
 
   it("すべての技術を、状態、スター、分類、タグを付けて返す", async () => {
-    const hono = await insertTech("Hono");
     const astro = await insertTech("Astro");
+    const hono = await insertTech("Hono");
     await env.DB.batch([
       env.DB.prepare("UPDATE techs SET status = 'adopted', stars = 4, category_id = 'backend' WHERE id = ?").bind(hono),
       env.DB.prepare("INSERT INTO tech_subcategories (tech_id, subcategory_id) VALUES (?, 'backend.web')").bind(hono),

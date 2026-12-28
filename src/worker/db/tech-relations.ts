@@ -5,8 +5,8 @@ import type {
   RelationKind,
   RelationNode,
 } from "../../shared/relations";
+import { shownTagNames, tagNameKey } from "../../shared/tag-name";
 import { STATUS_OF_T } from "./statuses";
-import { tagNameKey } from "./tags";
 
 export function relationPairKey(leftId: string, rightId: string): string {
   return leftId < rightId ? `${leftId}\n${rightId}` : `${rightId}\n${leftId}`;
@@ -99,21 +99,12 @@ export async function loadRelationGraph(db: D1Database): Promise<RelationGraph> 
   const subcategoriesOf = groupByTech(
     (subcategories?.results ?? []) as { tech_id: string; id: string; name: string }[],
   );
-  const tagsOf = groupByTech((tags?.results ?? []) as { tech_id: string; name: string }[]);
-  // 種類や大文字だけが違う同じ名前のタグは、絞り込みの一覧(listTechTags)と同じく 1 つに見せる。
-  const shownTag = new Map<string, string>();
-  const tagNames = (techId: string) => {
-    const names = new Set<string>();
-    for (const { name } of tagsOf.get(techId) ?? []) {
-      const key = tagNameKey(name);
-      if (key !== null) {
-        const shown = shownTag.get(key) ?? name;
-        shownTag.set(key, shown);
-        names.add(shown);
-      }
-    }
-    return [...names];
-  };
+  const tagRows = (tags?.results ?? []) as { tech_id: string; name: string }[];
+  const tagsOf = groupByTech(tagRows);
+  const shown = shownTagNames(tagRows);
+  const tagNames = (techId: string) => [
+    ...new Set((tagsOf.get(techId) ?? []).flatMap(({ name }) => shown.get(tagNameKey(name) ?? "") ?? [])),
+  ];
   const edges = new Map<string, RelationEdge>();
   for (const list of [relations, compared]) {
     for (const row of (list?.results ?? []) as { from_id: string; to_id: string; kind: RelationEdge["kind"] }[]) {

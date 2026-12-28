@@ -1,13 +1,6 @@
+import { shownTagNames, tagDisplayName, tagNameKey } from "../../shared/tag-name";
+
 export type TagKind = "topic" | "vendor" | "project";
-
-export function tagDisplayName(name: string): string {
-  return name.normalize("NFKC").trim().replace(/\p{White_Space}+/gu, " ");
-}
-
-export function tagNameKey(name: string): string | null {
-  const key = tagDisplayName(name).toLowerCase();
-  return key.length === 0 ? null : key;
-}
 
 export async function upsertTag(
   db: D1Database,
@@ -53,14 +46,7 @@ export async function listTechTags(db: D1Database): Promise<{ name: string }[]> 
        ORDER BY name_key IS NULL, name`,
     )
     .all<{ name: string }>();
-  const byKey = new Map<string, string>();
-  for (const row of listed.results) {
-    const key = tagNameKey(row.name);
-    if (key !== null && !byKey.has(key)) {
-      byKey.set(key, row.name);
-    }
-  }
-  return [...byKey.values()]
+  return [...shownTagNames(listed.results).values()]
     .sort((left, right) => left.localeCompare(right, "ja"))
     .map((name) => ({ name }));
 }

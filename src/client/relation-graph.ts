@@ -4,13 +4,12 @@ import type { RelationEdge, RelationNode } from "../shared/relations";
 export type GraphNode = {
   id: string;
   name: string;
-  hub: boolean;
+  /** まとまりは null。 */
+  tech: RelationNode | null;
   color: string;
   radius: number;
   /** 名前が重なったとき、大きいほうを出す。 */
   weight: number;
-  /** 採用中の印。 */
-  ring: boolean;
   x?: number;
   y?: number;
   z?: number;
@@ -27,8 +26,7 @@ export type GraphLink = {
 
 export type Grouping = "category" | "tag";
 
-/** gather は、同じ色の点を寄せるか。タグでまとめるときは、タグの形を崩すので寄せない。 */
-export type GraphData = { gather: boolean; nodes: GraphNode[]; links: GraphLink[] };
+export type GraphData = { grouping: Grouping; nodes: GraphNode[]; links: GraphLink[] };
 
 export type RelationCanvasProps = {
   data: GraphData;
@@ -121,28 +119,26 @@ export function toGraphData(
   const ids = new Set(nodes.map((node) => node.id));
   const hubs = hubsOf(nodes, grouping);
   return {
-    gather: grouping === "category",
+    grouping,
     nodes: [
       ...hubs.map(
         (hub): GraphNode => ({
           id: hub.id,
           name: hub.name,
-          hub: true,
+          tech: null,
           color: hub.color,
           radius: 4 + Math.min(Math.sqrt(hub.memberIds.length) * 0.5, 5),
           weight: 100 + hub.memberIds.length,
-          ring: false,
         }),
       ),
       ...nodes.map(
         (node): GraphNode => ({
           id: node.id,
           name: node.name,
-          hub: false,
+          tech: node,
           color: categoryColor(categoryKey(node)),
           radius: 2.6 + node.stars * 0.7,
           weight: node.stars,
-          ring: node.status === "adopted",
         }),
       ),
     ],
@@ -198,7 +194,7 @@ const KIND_LABELS: Record<RelationEdge["kind"], { from: string; to: string }> = 
 export type Connection = { node: GraphNode; label: string };
 
 /** 選んだ点とつながる点。まとまりを先に、技術は名前の順に並べる。 */
-export function connectionsOf(id: string, data: GraphData, grouping: Grouping): Connection[] {
+export function connectionsOf(id: string, data: GraphData): Connection[] {
   const byId = new Map(data.nodes.map((node) => [node.id, node]));
   return data.links
     .flatMap((link): Connection[] => {
@@ -212,19 +208,26 @@ export function connectionsOf(id: string, data: GraphData, grouping: Grouping): 
         return [];
       }
       if (link.kind === "member") {
-        return [{ node, label: !node.hub ? "" : grouping === "tag" ? "タグ" : "分類" }];
+        return [{ node, label: node.tech !== null ? "" : data.grouping === "tag" ? "タグ" : "分類" }];
       }
       return [{ node, label: KIND_LABELS[link.kind][from === id ? "from" : "to"] }];
     })
     .sort(
       (left, right) =>
-        Number(right.node.hub) - Number(left.node.hub) ||
+        Number(right.node.tech === null) - Number(left.node.tech === null) ||
         left.node.name.localeCompare(right.node.name, "ja"),
     );
 }
 
 export function endId(end: string | GraphNode): string {
   return typeof end === "string" ? end : end.id;
+}
+
+/** 選んだ点から出る線か。選んでいなければ、どの線も目立たせる。 */
+export function isLit(link: GraphLink, selectedId: string | null): boolean {
+  return (
+    selectedId === null || endId(link.source) === selectedId || endId(link.target) === selectedId
+  );
 }
 
 type Force = {
@@ -248,6 +251,9 @@ export function pullToCenter(strength: { x: number; y: number; z: number }): For
     },
   });
 }
+
+/** 図に渡す前の空の図。力を決めてから中身を渡すために使う。 */
+export const EMPTY_GRAPH: GraphData = { grouping: "category", nodes: [], links: [] };
 
 // 同じ大分類(色)の点を寄せて、色のかたまりを作る。引く先は、いまの点の真ん中。
 export function gatherByColor(strength: number): Force {

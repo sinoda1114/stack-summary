@@ -110,7 +110,7 @@ describe("関係", () => {
 
     await user.click(await screen.findByRole("button", { name: /バックエンド/ }));
     expect((await screen.findByTestId("3d")).textContent).toBe("API フレームワーク,Hono,Zod");
-    await user.type(screen.getByRole("textbox", { name: "技術を探す" }), "zo");
+    await user.type(screen.getByRole("textbox", { name: "技術の名前" }), "zo");
     await waitFor(() => expect(screen.getByTestId("3d").textContent).toBe("API フレームワーク,Zod"));
     await user.click(screen.getByRole("button", { name: "絞り込みを外す" }));
     await waitFor(() => expect(screen.getByTestId("3d").textContent).toBe(ALL));
@@ -123,6 +123,12 @@ describe("関係", () => {
     renderPage("/relations?tag=oss&status=adopted&stars=4");
     expect((await screen.findByTestId("3d")).textContent).toBe("サーバーレス,Cloudflare Workers");
     expect(screen.getByRole("button", { name: /^バックエンド/ }).textContent).toBe("バックエンド0");
+  });
+
+  it("URL の無くなった状態では絞らない", async () => {
+    respond(graph);
+    renderPage("/relations?status=deleted");
+    expect((await screen.findByTestId("3d")).textContent).toBe(ALL);
   });
 
   it("技術のタグを押すと、そのタグで絞る", async () => {
@@ -155,7 +161,7 @@ describe("関係", () => {
     respond(graph);
     renderPage("/relations?q=zo");
 
-    const search = await screen.findByRole("textbox", { name: "技術を探す" });
+    const search = await screen.findByRole("textbox", { name: "技術の名前" });
     expect(search).toHaveProperty("value", "zo");
     await user.type(search, "d");
     expect(screen.getByTestId("url").textContent).toBe("?q=zod");

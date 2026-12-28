@@ -12,6 +12,7 @@ import {
 } from "react";
 import { Link } from "react-router";
 import { MAX_STARS } from "../../shared/stars";
+import { tagNameKey } from "../../shared/tag-name";
 import type { RelationGraph, RelationNode } from "../../shared/relations";
 import { requestJson } from "../api";
 import { ViewSwitch } from "../components/ViewSwitch";
@@ -70,7 +71,7 @@ export function RelationsPage() {
 }
 
 function RelationExplorer(props: { graph: RelationGraph }) {
-  const { choices, nameOf } = useStatuses();
+  const { choices, settled, nameOf } = useStatuses();
   const { nodes, edges } = props.graph;
   const [params, update] = useUrlState();
   const { ref, width, height } = useElementSize();
@@ -78,20 +79,23 @@ function RelationExplorer(props: { graph: RelationGraph }) {
   const view = params.get("view") === "2d" ? "2d" : "3d";
   const grouping: Grouping = params.get("group") === "tag" ? "tag" : "category";
   const category = params.get("category");
-  const tag = params.get("tag");
-  const status = params.get("status");
+  const tags = useMemo(() => countTags(nodes), [nodes]);
+  const tag = listedTag(tags, params.get("tag"));
+  // 無くなった状態の id では絞らない。足した状態は、一覧を読み終えるまで確かめられない。
+  const urlStatus = params.get("status");
+  const status =
+    !settled || choices.some((choice) => choice.id === urlStatus) ? urlStatus : null;
   const minStars = Number(params.get("stars") ?? 0) || 0;
   const [q, setQ] = useUrlText(params.get("q") ?? "");
   // 図は作り直しに時間がかかるので、打ち終えてから絞る。
   const [searched] = useDebouncedValue(q.trim().toLowerCase(), TYPING_PAUSE_MS);
-  const tags = useMemo(() => countTags(nodes), [nodes]);
 
   // 大分類の件数は、大分類のほかの条件で絞った後の数にする。
   const beforeCategory = useMemo(
     () =>
       nodes.filter(
         (node) =>
-          (tag === null || node.tags.some((name) => name.toLowerCase() === tag.toLowerCase())) &&
+          (tag === null || node.tags.includes(tag)) &&
           (status === null || node.status === status) &&
           node.stars >= minStars &&
           node.name.toLowerCase().includes(searched),
@@ -112,8 +116,8 @@ function RelationExplorer(props: { graph: RelationGraph }) {
   const selectedId = selected?.id ?? null;
   const select = useCallback((id: string | null) => update({ tech: id }), [update]);
   const connections = useMemo(
-    () => (selectedId === null ? [] : connectionsOf(selectedId, data, grouping)),
-    [selectedId, data, grouping],
+    () => (selectedId === null ? [] : connectionsOf(selectedId, data)),
+    [selectedId, data],
   );
   const activeIds = useMemo(
     () =>
@@ -154,7 +158,7 @@ function RelationExplorer(props: { graph: RelationGraph }) {
       </div>
       <div className="relation-fields">
         <TextInput
-          label="技術を探す"
+          label="技術の名前"
           value={q}
           onChange={(event) => {
             setQ(event.currentTarget.value);
@@ -238,11 +242,11 @@ function RelationExplorer(props: { graph: RelationGraph }) {
                 <Title order={2}>{selected.name}</Title>
                 <CloseButton aria-label="選択を解除" onClick={() => select(null)} />
               </div>
-              {selected.hub ? (
+              {selected.tech === null ? (
                 <Text className="meta">{connections.length} 件の技術</Text>
               ) : (
                 <TechFacts
-                  tech={shown.find((node) => node.id === selected.id)}
+                  tech={selected.tech}
                   nameOf={nameOf}
                   onTag={(name) => update({ tag: name, tech: null })}
                 />
@@ -282,6 +286,15 @@ function countTags(nodes: readonly RelationNode[]): Map<string, number> {
   );
 }
 
+/** URL のタグを、大文字などの違いを除いて一覧の名前にそろえる。 */
+function listedTag(tags: ReadonlyMap<string, number>, value: string | null): string | null {
+  if (value === null) {
+    return null;
+  }
+  const key = tagNameKey(value);
+  return [...tags.keys()].find((name) => tagNameKey(name) === key) ?? value;
+}
+
 // URL に残ったタグが、もう付いていないこともある。選んだままの名前を欄に出す。
 function tagChoices(tags: ReadonlyMap<string, number>, current: string | null) {
   const listed = [...tags].map(([name, count]) => ({ value: name, label: `${name}（${count}）` }));
@@ -291,14 +304,11 @@ function tagChoices(tags: ReadonlyMap<string, number>, current: string | null) {
 }
 
 function TechFacts(props: {
-  tech: RelationNode | undefined;
+  tech: RelationNode;
   nameOf: (status: string) => string;
   onTag: (name: string) => void;
 }) {
   const { tech } = props;
-  if (tech === undefined) {
-    return null;
-  }
   return (
     <>
       <Text className="meta">
