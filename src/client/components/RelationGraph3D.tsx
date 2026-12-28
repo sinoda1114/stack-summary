@@ -9,7 +9,10 @@ import {
   GRAPH_COLORS,
   type GraphLink,
   type GraphNode,
-  nodeRadius,
+  gatherByColor,
+  hasArrow,
+  linkDistance,
+  linkStrength,
   pullToCenter,
   type RelationCanvasProps,
 } from "../relation-graph";
@@ -43,6 +46,8 @@ export default function RelationGraph3D(props: RelationCanvasProps) {
     }
     placed.current = false;
     graph.d3Force("charge")?.strength(-80);
+    graph.d3Force("link")?.distance(linkDistance).strength(linkStrength);
+    graph.d3Force("gather", data.gather ? gatherByColor(0.35) : null);
     graph.d3Force("pull", pullToCenter({ x: 0.08, y: 0.1, z: 0.1 }));
   }, [data]);
 
@@ -68,7 +73,7 @@ export default function RelationGraph3D(props: RelationCanvasProps) {
         );
         const { fov } = graph.camera() as unknown as PerspectiveCamera;
         const half = Math.tan((fov * Math.PI) / 360) * Math.min(1, width / height);
-        graph.cameraPosition({ x: 0, y: 0, z: (reach / half) * 1.2 }, { x: 0, y: 0, z: 0 }, duration);
+        graph.cameraPosition({ x: 0, y: 0, z: (reach / half) * 1.08 }, { x: 0, y: 0, z: 0 }, duration);
         return;
       }
       const { x = 0, y = 0, z = 0 } = node;
@@ -94,6 +99,7 @@ export default function RelationGraph3D(props: RelationCanvasProps) {
     for (const node of data.nodes) {
       const element = document.createElement("span");
       element.textContent = node.name;
+      element.classList.toggle("relation-hub", node.hub);
       layer.append(element);
       labels.set(node.id, { element, width: element.offsetWidth });
     }
@@ -119,12 +125,12 @@ export default function RelationGraph3D(props: RelationCanvasProps) {
         const offset = camera.position.clone().set(x, y, z).sub(camera.position);
         // 奥行き。負ならカメラの後ろにある。
         const depth = offset.dot(facing);
-        const top = point.y + (SPHERE_SCALE * nodeRadius(node) * height) / depth + 4;
+        const top = point.y + (SPHERE_SCALE * node.radius * height) / depth + 4;
         const inside =
           depth > 0 && point.x > 0 && point.x < width && point.y > 0 && point.y < height;
         const box = { x: point.x - label.width / 2, y: top, width: label.width, height: 18 };
         const shown = isActive(node) && inside && claimSpace(taken, box);
-        label.element.style.opacity = shown ? String(Math.min(1, Math.max(0.45, 1.6 - depth / home))) : "0";
+        label.element.style.opacity = shown ? String(Math.min(1, Math.max(node.hub ? 0.75 : 0.45, 1.6 - depth / home))) : "0";
         label.element.style.transform = `translate(${box.x}px, ${box.y}px)`;
       }
     };
@@ -170,14 +176,14 @@ export default function RelationGraph3D(props: RelationCanvasProps) {
         }}
         nodeLabel={() => ""}
         nodeRelSize={SPHERE_SCALE}
-        nodeVal={(node) => nodeRadius(node) ** 3}
+        nodeVal={(node) => node.radius ** 3}
         nodeOpacity={1}
         nodeResolution={18}
         nodeColor={(node) => (isActive(node) ? node.color : GRAPH_COLORS.mutedNode)}
         linkOpacity={0.8}
         linkColor={(link) => (isLit(link) ? GRAPH_COLORS.link : GRAPH_COLORS.mutedLink)}
         linkWidth={(link) => (selectedId !== null && isLit(link) ? 1.4 : 0.5)}
-        linkDirectionalArrowLength={(link) => (link.kind !== "related" && isLit(link) ? 5 : 0)}
+        linkDirectionalArrowLength={(link) => (hasArrow(link.kind) && isLit(link) ? 5 : 0)}
         linkDirectionalArrowRelPos={0.6}
         onNodeClick={(node) => props.onSelect(node.id)}
         onBackgroundClick={() => props.onSelect(null)}

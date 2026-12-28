@@ -55,25 +55,63 @@ describe("技術の関係とタグの名寄せ", () => {
     expect(relationJudge).toBeNull();
   });
 
-  it("関係に出る技術だけを、状態と大分類を付けて返す", async () => {
+  it("すべての技術を、状態、スター、分類、タグを付けて返す", async () => {
     const hono = await insertTech("Hono");
-    const workers = await insertTech("Cloudflare Workers");
-    await insertTech("Astro");
-    await env.DB.prepare(
-      "UPDATE techs SET status = 'adopted', category_id = 'backend' WHERE id = ?",
-    )
-      .bind(hono)
-      .run();
-    await insertTechRelation(env.DB, { fromTechId: hono, toTechId: workers, kind: "runs_on" });
+    const astro = await insertTech("Astro");
+    await env.DB.batch([
+      env.DB.prepare("UPDATE techs SET status = 'adopted', stars = 4, category_id = 'backend' WHERE id = ?").bind(hono),
+      env.DB.prepare("INSERT INTO tech_subcategories (tech_id, subcategory_id) VALUES (?, 'backend.web')").bind(hono),
+    ]);
+    for (const [name, kind, techId] of [
+      ["OSS", "topic", hono],
+      ["oss", "vendor", hono],
+      ["oss", "vendor", astro],
+    ] as const) {
+      await env.DB.prepare("INSERT INTO tech_tags (tech_id, tag_id, source) VALUES (?, ?, 'user')")
+        .bind(techId, await upsertTag(env.DB, { name, kind }))
+        .run();
+    }
+    const web = await env.DB.prepare("SELECT name FROM subcategories WHERE id = 'backend.web'").first<{ name: string }>();
     const graph = await loadRelationGraph(env.DB);
     expect(graph.nodes).toEqual([
-      { id: workers, name: "Cloudflare Workers", status: "unrated", category: null },
+      { id: astro, name: "Astro", status: "unrated", stars: 0, category: null, subcategories: [], tags: ["OSS"] },
       {
         id: hono,
         name: "Hono",
         status: "adopted",
+        stars: 4,
         category: { id: "backend", name: "バックエンド" },
+        subcategories: [{ id: "backend.web", name: web?.name }],
+        tags: ["OSS"],
       },
+    ]);
+  });
+
+  it("同じメモの主題と比較を 1 組ずつつなぎ、保存した関係があればそちらを出す", async () => {
+    const [hono, express, koa] = [await insertTech("Hono"), await insertTech("Express"), await insertTech("Koa")];
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO imports (id, raw_text, raw_hash, status, created_at, updated_at) VALUES ('i', 'x', 'x', 'done', ?, ?)").bind(NOW, NOW),
+      ...["m1", "m2"].map((id) =>
+        env.DB.prepare("INSERT INTO memos (id, import_id, title, body, created_at) VALUES (?, 'i', ?, ?, ?)").bind(id, id, id, NOW),
+      ),
+      ...(
+        [
+          ["m1", hono, "subject"],
+          ["m1", express, "comparison"],
+          ["m1", koa, "comparison"],
+          ["m2", express, "subject"],
+          ["m2", hono, "comparison"],
+        ] as const
+      ).map(([memoId, techId, relation]) =>
+        env.DB.prepare("INSERT INTO memo_techs (memo_id, tech_id, relation) VALUES (?, ?, ?)").bind(memoId, techId, relation),
+      ),
+    ]);
+    await insertTechRelation(env.DB, { fromTechId: koa, toTechId: hono, kind: "related" });
+    const { edges } = await loadRelationGraph(env.DB);
+    const [first, second] = [hono, express].sort();
+    expect(edges).toEqual([
+      { fromId: koa, toId: hono, kind: "related" },
+      { fromId: first, toId: second, kind: "compared" },
     ]);
   });
 

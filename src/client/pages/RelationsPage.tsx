@@ -1,5 +1,5 @@
-import { Button, CloseButton, SegmentedControl, Stack, Text, TextInput, Title } from "@mantine/core";
-import { useElementSize } from "@mantine/hooks";
+import { Button, CloseButton, Group, SegmentedControl, Select, Stack, Text, TextInput, Title } from "@mantine/core";
+import { useDebouncedValue, useElementSize } from "@mantine/hooks";
 import {
   Component,
   lazy,
@@ -11,14 +11,17 @@ import {
   useState,
 } from "react";
 import { Link } from "react-router";
+import { MAX_STARS } from "../../shared/stars";
 import type { RelationGraph, RelationNode } from "../../shared/relations";
 import { requestJson } from "../api";
-import { useUrlState, useUrlText } from "../hooks/useUrlState";
+import { ViewSwitch } from "../components/ViewSwitch";
+import { TYPING_PAUSE_MS, useUrlState, useUrlText } from "../hooks/useUrlState";
 import { useStatuses } from "../statuses";
 import {
   categoryColor,
   categoryKey,
   connectionsOf,
+  type Grouping,
   listCategories,
   toGraphData,
 } from "../relation-graph";
@@ -60,77 +63,140 @@ export function RelationsPage() {
       ) : graph === null ? (
         <Text className="meta">読み込み中</Text>
       ) : (
-        <Text>関係はまだありません</Text>
+        <Text>技術はまだありません</Text>
       )}
     </Stack>
   );
 }
 
 function RelationExplorer(props: { graph: RelationGraph }) {
-  const { nameOf } = useStatuses();
+  const { choices, nameOf } = useStatuses();
   const { nodes, edges } = props.graph;
   const [params, update] = useUrlState();
   const { ref, width, height } = useElementSize();
-  const data = useMemo(() => toGraphData(props.graph), [props.graph]);
-  const categories = useMemo(() => listCategories(nodes), [nodes]);
 
-  const view = params.get("view") === "3d" ? "3d" : "2d";
+  const view = params.get("view") === "2d" ? "2d" : "3d";
+  const grouping: Grouping = params.get("group") === "tag" ? "tag" : "category";
   const category = params.get("category");
+  const tag = params.get("tag");
+  const status = params.get("status");
+  const minStars = Number(params.get("stars") ?? 0) || 0;
   const [q, setQ] = useUrlText(params.get("q") ?? "");
-  const selected = nodes.find((node) => node.id === params.get("tech")) ?? null;
+  // 図は作り直しに時間がかかるので、打ち終えてから絞る。
+  const [searched] = useDebouncedValue(q.trim().toLowerCase(), TYPING_PAUSE_MS);
+  const tags = useMemo(() => countTags(nodes), [nodes]);
+
+  // 大分類の件数は、大分類のほかの条件で絞った後の数にする。
+  const beforeCategory = useMemo(
+    () =>
+      nodes.filter(
+        (node) =>
+          (tag === null || node.tags.some((name) => name.toLowerCase() === tag.toLowerCase())) &&
+          (status === null || node.status === status) &&
+          node.stars >= minStars &&
+          node.name.toLowerCase().includes(searched),
+      ),
+    [nodes, tag, status, minStars, searched],
+  );
+  const categories = useMemo(() => {
+    const counts = new Map(listCategories(beforeCategory).map((item) => [item.key, item.count]));
+    return listCategories(nodes).map((item) => ({ ...item, count: counts.get(item.key) ?? 0 }));
+  }, [nodes, beforeCategory]);
+  const shown = useMemo(
+    () => beforeCategory.filter((node) => category === null || categoryKey(node) === category),
+    [beforeCategory, category],
+  );
+  const data = useMemo(() => toGraphData(shown, edges, grouping), [shown, edges, grouping]);
+
+  const selected = data.nodes.find((node) => node.id === params.get("tech")) ?? null;
   const selectedId = selected?.id ?? null;
-
   const select = useCallback((id: string | null) => update({ tech: id }), [update]);
-
-  const matches = useMemo(() => {
-    const word = q.trim().toLowerCase();
-    return nodes.filter(
-      (node) =>
-        (category === null || categoryKey(node) === category) &&
-        node.name.toLowerCase().includes(word),
-    );
-  }, [nodes, category, q]);
   const connections = useMemo(
-    () => (selectedId === null ? [] : connectionsOf(selectedId, nodes, edges)),
-    [selectedId, nodes, edges],
+    () => (selectedId === null ? [] : connectionsOf(selectedId, data, grouping)),
+    [selectedId, data, grouping],
   );
   const activeIds = useMemo(
     () =>
-      new Set(
-        selectedId === null
-          ? matches.map((node) => node.id)
-          : [selectedId, ...connections.map((connection) => connection.node.id)],
-      ),
-    [selectedId, matches, connections],
+      selectedId === null
+        ? null
+        : new Set([selectedId, ...connections.map((connection) => connection.node.id)]),
+    [selectedId, connections],
   );
-  const isActive = useCallback((node: { id: string }) => activeIds.has(node.id), [activeIds]);
+  const isActive = useCallback(
+    (node: { id: string }) => activeIds === null || activeIds.has(node.id),
+    [activeIds],
+  );
 
   const Canvas = view === "3d" ? RelationGraph3D : RelationGraph2D;
+  const filtered =
+    [category, tag, status].some((value) => value !== null) || minStars > 0 || q.length > 0;
 
   return (
     <Stack gap="md">
       <div className="relation-toolbar">
         <Title order={1}>関係</Title>
-        <SegmentedControl
-          aria-label="表示"
-          radius={8}
-          value={view}
-          onChange={(value) => update({ view: value === "3d" ? "3d" : null })}
-          data={[
-            { value: "2d", label: "2D" },
-            { value: "3d", label: "3D" },
-          ]}
-        />
+        <ViewSwitch view={view} />
+        <Group gap="xs">
+          <Text className="meta" id="relation-grouping">
+            まとめ方
+          </Text>
+          <SegmentedControl
+            aria-labelledby="relation-grouping"
+            radius={8}
+            value={grouping}
+            onChange={(value) => update({ group: value === "tag" ? "tag" : null })}
+            data={[
+              { value: "category", label: "分類" },
+              { value: "tag", label: "共通のタグ" },
+            ]}
+          />
+        </Group>
+      </div>
+      <div className="relation-fields">
         <TextInput
-          aria-label="技術を探す"
-          placeholder="技術を探す"
-          radius={8}
+          label="技術を探す"
           value={q}
           onChange={(event) => {
             setQ(event.currentTarget.value);
-            update({ q: event.currentTarget.value, tech: null });
+            update({ q: event.currentTarget.value });
           }}
         />
+        <Select
+          label="タグ"
+          placeholder="すべて"
+          clearable
+          searchable
+          nothingFoundMessage="タグがありません"
+          data={tagChoices(tags, tag)}
+          value={tag}
+          onChange={(value) => update({ tag: value })}
+        />
+        <Select
+          label="状態"
+          placeholder="すべて"
+          clearable
+          data={choices.map((choice) => ({ value: choice.id, label: choice.name }))}
+          value={status}
+          onChange={(value) => update({ status: value })}
+        />
+        <Select
+          label="スター"
+          placeholder="すべて"
+          clearable
+          data={STAR_CHOICES}
+          value={minStars > 0 ? String(minStars) : null}
+          onChange={(value) => update({ stars: value })}
+        />
+        {filtered ? (
+          <Button
+            onClick={() => {
+              setQ("");
+              update({ q: null, tag: null, status: null, stars: null, category: null });
+            }}
+          >
+            絞り込みを外す
+          </Button>
+        ) : null}
       </div>
       <div className="relation-filters" role="group" aria-label="大分類">
         {categories.map((item) => (
@@ -138,9 +204,7 @@ function RelationExplorer(props: { graph: RelationGraph }) {
             key={item.key}
             type="button"
             aria-pressed={category === item.key}
-            onClick={() =>
-              update({ category: category === item.key ? null : item.key, tech: null })
-            }
+            onClick={() => update({ category: category === item.key ? null : item.key })}
           >
             <Dot color={categoryColor(item.key)} />
             {item.name}
@@ -150,9 +214,9 @@ function RelationExplorer(props: { graph: RelationGraph }) {
       </div>
       <div className="relation-stage">
         <div className="relation-canvas" ref={ref} role="img" aria-label="技術の関係の図">
-          <GraphBoundary key={view} onUse2D={view === "3d" ? () => update({ view: null }) : null}>
+          <GraphBoundary key={view} onUse2D={view === "3d" ? () => update({ view: "2d" }) : null}>
             <Suspense fallback={<Text className="meta relation-message">図を読み込み中</Text>}>
-              {width > 0 && height > 0 ? (
+              {width > 0 && height > 0 && shown.length > 0 ? (
                 <Canvas
                   data={data}
                   width={width}
@@ -167,23 +231,27 @@ function RelationExplorer(props: { graph: RelationGraph }) {
         </div>
         <aside className="relation-side" aria-label="技術">
           {selected === null ? (
-            <TechList nodes={matches} onSelect={select} />
+            <TechList nodes={shown} grouping={grouping} onSelect={select} />
           ) : (
             <>
               <div className="relation-side-head">
                 <Title order={2}>{selected.name}</Title>
                 <CloseButton aria-label="選択を解除" onClick={() => select(null)} />
               </div>
-              <Text className="meta">
-                <Dot color={categoryColor(categoryKey(selected))} />
-                {selected.category?.name ?? "未分類"}・{nameOf(selected.status)}
-              </Text>
-              <Link to={`/techs/${selected.id}`}>技術の詳細を開く</Link>
+              {selected.hub ? (
+                <Text className="meta">{connections.length} 件の技術</Text>
+              ) : (
+                <TechFacts
+                  tech={shown.find((node) => node.id === selected.id)}
+                  nameOf={nameOf}
+                  onTag={(name) => update({ tag: name, tech: null })}
+                />
+              )}
               <ul>
                 {connections.map((connection) => (
                   <li key={connection.node.id}>
                     <button type="button" onClick={() => select(connection.node.id)}>
-                      <Dot color={categoryColor(categoryKey(connection.node))} />
+                      <Dot color={connection.node.color} />
                       <span>{connection.node.name}</span>
                       <small>{connection.label}</small>
                     </button>
@@ -198,14 +266,74 @@ function RelationExplorer(props: { graph: RelationGraph }) {
   );
 }
 
-function TechList(props: { nodes: readonly RelationNode[]; onSelect: (id: string) => void }) {
+const STAR_CHOICES = Array.from({ length: MAX_STARS }, (_, index) => ({
+  value: String(index + 1),
+  label: index + 1 === MAX_STARS ? `★${MAX_STARS}` : `★${index + 1} 以上`,
+}));
+
+/** タグと、付いている技術の数。多い順。 */
+function countTags(nodes: readonly RelationNode[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const name of nodes.flatMap((node) => node.tags)) {
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return new Map(
+    [...counts].sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0], "ja")),
+  );
+}
+
+// URL に残ったタグが、もう付いていないこともある。選んだままの名前を欄に出す。
+function tagChoices(tags: ReadonlyMap<string, number>, current: string | null) {
+  const listed = [...tags].map(([name, count]) => ({ value: name, label: `${name}（${count}）` }));
+  return current === null || tags.has(current)
+    ? listed
+    : [{ value: current, label: current }, ...listed];
+}
+
+function TechFacts(props: {
+  tech: RelationNode | undefined;
+  nameOf: (status: string) => string;
+  onTag: (name: string) => void;
+}) {
+  const { tech } = props;
+  if (tech === undefined) {
+    return null;
+  }
+  return (
+    <>
+      <Text className="meta">
+        {tech.stars > 0 ? `★${tech.stars}・` : ""}
+        {props.nameOf(tech.status)}
+      </Text>
+      <Link to={`/techs/${tech.id}`}>技術の詳細を開く</Link>
+      {tech.tags.length === 0 ? null : (
+        <div className="relation-tags" role="group" aria-label="タグで絞り込む">
+          {tech.tags.map((name) => (
+            <button key={name} type="button" onClick={() => props.onTag(name)}>
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function TechList(props: {
+  nodes: readonly RelationNode[];
+  grouping: Grouping;
+  onSelect: (id: string) => void;
+}) {
   const { nameOf } = useStatuses();
   if (props.nodes.length === 0) {
     return <Text className="meta">当てはまる技術はありません</Text>;
   }
   return (
     <>
-      <Text className="meta">{props.nodes.length} 件。選ぶとつながりを表示します</Text>
+      <Text className="meta">
+        {props.nodes.length} 件。{props.grouping === "tag" ? "太字は共通のタグ" : "太字は小分類"}
+        、技術どうしの線は同じメモで比べた組です。押すとつながりを表示します
+      </Text>
       <ul>
         {props.nodes.map((node) => (
           <li key={node.id}>
