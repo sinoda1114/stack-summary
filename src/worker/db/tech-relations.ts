@@ -5,6 +5,7 @@ import type {
   RelationKind,
   RelationNode,
 } from "../../shared/relations";
+import { shownTagNames, tagNameKey } from "../../shared/tag-name";
 import { STATUS_OF_T } from "./statuses";
 
 export function relationPairKey(leftId: string, rightId: string): string {
@@ -59,58 +60,99 @@ function isConstraint(error: unknown): boolean {
   return message.includes("unique") || message.includes("constraint");
 }
 
+/** すべての技術と、そのつながり。 */
 export async function loadRelationGraph(db: D1Database): Promise<RelationGraph> {
-  const [techs, relations] = await db.batch<Record<string, string | null>>([
+  const [techs, subcategories, tags, relations, compared] = await db.batch([
     db.prepare(
-      `SELECT t.id, t.name, ${STATUS_OF_T} AS status, c.id AS category_id, c.name AS category_name
+      `SELECT t.id, t.name, ${STATUS_OF_T} AS status, t.stars, c.id AS category_id, c.name AS category_name
        FROM techs t
-       LEFT JOIN categories c ON c.id = t.category_id
-       WHERE t.id IN (
-         SELECT from_tech_id FROM tech_relations
-         UNION
-         SELECT to_tech_id FROM tech_relations
-       )`,
+       LEFT JOIN categories c ON c.id = t.category_id`,
     ),
     db.prepare(
-      `SELECT r.from_tech_id, r.to_tech_id, r.kind
+      `SELECT ts.tech_id, s.id, s.name
+       FROM tech_subcategories ts
+       JOIN subcategories s ON s.id = ts.subcategory_id
+       ORDER BY s.sort_order, s.name`,
+    ),
+    db.prepare(
+      `SELECT tt.tech_id, g.name
+       FROM tech_tags tt
+       JOIN tags g ON g.id = tt.tag_id
+       ORDER BY g.name_key IS NULL, g.name`,
+    ),
+    db.prepare(
+      `SELECT r.from_tech_id AS from_id, r.to_tech_id AS to_id, r.kind
        FROM tech_relations r
        JOIN techs f ON f.id = r.from_tech_id
        JOIN techs t ON t.id = r.to_tech_id
        ORDER BY f.name, t.name, r.kind`,
     ),
+    db.prepare(
+      `SELECT DISTINCT min(s.tech_id, c.tech_id) AS from_id, max(s.tech_id, c.tech_id) AS to_id,
+              'compared' AS kind
+       FROM memo_techs s
+       JOIN memo_techs c ON c.memo_id = s.memo_id AND c.relation = 'comparison'
+       WHERE s.relation = 'subject'
+       ORDER BY from_id, to_id`,
+    ),
   ]);
-  const nodes = (techs?.results ?? []) as {
-    id: string;
-    name: string;
-    status: TechStatus;
-    category_id: string | null;
-    category_name: string | null;
-  }[];
-  const edges = (relations?.results ?? []) as {
-    from_tech_id: string;
-    to_tech_id: string;
-    kind: RelationKind;
-  }[];
+  const subcategoriesOf = groupByTech(
+    (subcategories?.results ?? []) as { tech_id: string; id: string; name: string }[],
+  );
+  const tagRows = (tags?.results ?? []) as { tech_id: string; name: string }[];
+  const tagsOf = groupByTech(tagRows);
+  const shown = shownTagNames(tagRows);
+  const tagNames = (techId: string) => [
+    ...new Set((tagsOf.get(techId) ?? []).flatMap(({ name }) => shown.get(tagNameKey(name) ?? "") ?? [])),
+  ];
+  const edges = new Map<string, RelationEdge>();
+  for (const list of [relations, compared]) {
+    for (const row of (list?.results ?? []) as { from_id: string; to_id: string; kind: RelationEdge["kind"] }[]) {
+      const key = relationPairKey(row.from_id, row.to_id);
+      if (!edges.has(key)) {
+        edges.set(key, { fromId: row.from_id, toId: row.to_id, kind: row.kind });
+      }
+    }
+  }
   return {
-    nodes: nodes
+    nodes: (
+      (techs?.results ?? []) as {
+        id: string;
+        name: string;
+        status: TechStatus;
+        stars: number;
+        category_id: string | null;
+        category_name: string | null;
+      }[]
+    )
       .map(
         (row): RelationNode => ({
           id: row.id,
           name: row.name,
           status: row.status,
+          stars: row.stars,
           category:
             row.category_id === null || row.category_name === null
               ? null
               : { id: row.category_id, name: row.category_name },
+          subcategories: (subcategoriesOf.get(row.id) ?? []).map(({ id, name }) => ({ id, name })),
+          tags: tagNames(row.id),
         }),
       )
       .sort((left, right) => left.name.localeCompare(right.name, "ja")),
-    edges: edges.map(
-      (row): RelationEdge => ({
-        fromId: row.from_tech_id,
-        toId: row.to_tech_id,
-        kind: row.kind,
-      }),
-    ),
+    edges: [...edges.values()],
   };
+}
+
+function groupByTech<T extends { tech_id: string }>(rows: readonly T[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(row.tech_id);
+    if (group === undefined) {
+      groups.set(row.tech_id, [row]);
+    } else {
+      group.push(row);
+    }
+  }
+  return groups;
 }

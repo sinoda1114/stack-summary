@@ -1,21 +1,32 @@
-import type { RelationEdge, RelationGraph, RelationKind, RelationNode } from "../shared/relations";
+import type { RelationEdge, RelationNode } from "../shared/relations";
 
-export type GraphNode = RelationNode & {
+/** 点。技術か、同じ小分類やタグの技術を集める「まとまり」。 */
+export type GraphNode = {
+  id: string;
+  name: string;
+  /** まとまりは null。 */
+  tech: RelationNode | null;
   color: string;
-  degree: number;
+  radius: number;
+  /** 名前が重なったとき、大きいほうを出す。 */
+  weight: number;
   x?: number;
   y?: number;
   z?: number;
 };
 
+export type LinkKind = RelationEdge["kind"] | "member";
+
 // source と target は、描画ライブラリが読み込み後に id から点そのものへ書き換える。
 export type GraphLink = {
   source: string | GraphNode;
   target: string | GraphNode;
-  kind: RelationKind;
+  kind: LinkKind;
 };
 
-export type GraphData = { nodes: GraphNode[]; links: GraphLink[] };
+export type Grouping = "category" | "tag";
+
+export type GraphData = { grouping: Grouping; nodes: GraphNode[]; links: GraphLink[] };
 
 export type RelationCanvasProps = {
   data: GraphData;
@@ -36,8 +47,9 @@ export const GRAPH_COLORS = {
 } as const;
 
 const UNCATEGORIZED_COLOR = "#a4acb8";
-// 見分けられる色は 8 色までなので、ここに無い大分類は濃い灰にまとめる。
+// 利用者が足した大分類は濃い灰にまとめる。
 const OTHER_COLOR = "#4b5563";
+const TAG_COLOR = "#14181f";
 const CATEGORY_COLORS: Record<string, string> = {
   frontend: "#257de0",
   infra: "#f47230",
@@ -47,6 +59,13 @@ const CATEGORY_COLORS: Record<string, string> = {
   "external-api": "#008a17",
   backend: "#6a4ce2",
   "ai-dev-tools": "#ec4647",
+  language: "#0fa3b1",
+  "app-build": "#9c6b30",
+  devops: "#7c9a00",
+  security: "#b5179e",
+  "ai-app": "#c2410c",
+  app: "#5b7c99",
+  reference: "#8d99ae",
 };
 
 export function categoryKey(node: RelationNode): string {
@@ -60,24 +79,91 @@ export function categoryColor(key: string): string {
   return CATEGORY_COLORS[key] ?? OTHER_COLOR;
 }
 
-export function toGraphData(graph: RelationGraph): GraphData {
-  const degree = new Map<string, number>();
-  for (const edge of graph.edges) {
-    degree.set(edge.fromId, (degree.get(edge.fromId) ?? 0) + 1);
-    degree.set(edge.toId, (degree.get(edge.toId) ?? 0) + 1);
-  }
-  return {
-    nodes: graph.nodes.map((node) => ({
-      ...node,
-      color: categoryColor(categoryKey(node)),
-      degree: degree.get(node.id) ?? 0,
-    })),
-    links: graph.edges.map((edge) => ({
-      source: edge.fromId,
-      target: edge.toId,
-      kind: edge.kind,
-    })),
+type Hub = { id: string; name: string; color: string; memberIds: string[] };
+
+/** 技術を集める点。タグは、2 つ以上に共通し、出ている全部には付いていないものだけを出す。 */
+function hubsOf(nodes: readonly RelationNode[], grouping: Grouping): Hub[] {
+  const hubs = new Map<string, Hub>();
+  const join = (id: string, name: string, color: string, techId: string) => {
+    const hub = hubs.get(id) ?? { id, name, color, memberIds: [] };
+    hub.memberIds.push(techId);
+    hubs.set(id, hub);
   };
+  for (const node of nodes) {
+    if (grouping === "tag") {
+      for (const tag of node.tags) {
+        join(`tag:${tag}`, tag, TAG_COLOR, node.id);
+      }
+      continue;
+    }
+    const color = categoryColor(categoryKey(node));
+    for (const subcategory of node.subcategories) {
+      join(`subcategory:${subcategory.id}`, subcategory.name, color, node.id);
+    }
+    if (node.subcategories.length === 0) {
+      join(`category:${categoryKey(node)}`, node.category?.name ?? "未分類", color, node.id);
+    }
+  }
+  return [...hubs.values()].filter(
+    (hub) =>
+      grouping === "category" || (hub.memberIds.length > 1 && hub.memberIds.length < nodes.length),
+  );
+}
+
+/** 渡した技術だけの図。片方でも外れた線は出さない。 */
+export function toGraphData(
+  nodes: readonly RelationNode[],
+  edges: readonly RelationEdge[],
+  grouping: Grouping,
+): GraphData {
+  const ids = new Set(nodes.map((node) => node.id));
+  const hubs = hubsOf(nodes, grouping);
+  return {
+    grouping,
+    nodes: [
+      ...hubs.map(
+        (hub): GraphNode => ({
+          id: hub.id,
+          name: hub.name,
+          tech: null,
+          color: hub.color,
+          radius: 4 + Math.min(Math.sqrt(hub.memberIds.length) * 0.5, 5),
+          weight: 100 + hub.memberIds.length,
+        }),
+      ),
+      ...nodes.map(
+        (node): GraphNode => ({
+          id: node.id,
+          name: node.name,
+          tech: node,
+          color: categoryColor(categoryKey(node)),
+          radius: 2.6 + node.stars * 0.7,
+          weight: node.stars,
+        }),
+      ),
+    ],
+    links: [
+      ...hubs.flatMap((hub) =>
+        hub.memberIds.map((id): GraphLink => ({ source: hub.id, target: id, kind: "member" })),
+      ),
+      ...edges
+        .filter((edge) => ids.has(edge.fromId) && ids.has(edge.toId))
+        .map((edge): GraphLink => ({ source: edge.fromId, target: edge.toId, kind: edge.kind })),
+    ],
+  };
+}
+
+/** まとまりの線は短く強く、技術どうしの線は長く弱くして、まとまりの形を保つ。 */
+export function linkDistance(link: GraphLink): number {
+  return link.kind === "member" ? 26 : 90;
+}
+
+export function linkStrength(link: GraphLink): number {
+  return link.kind === "member" ? 0.5 : 0.03;
+}
+
+export function hasArrow(kind: LinkKind): boolean {
+  return kind === "runs_on" || kind === "depends_on";
 }
 
 export function listCategories(
@@ -98,38 +184,50 @@ export function listCategories(
   );
 }
 
-const KIND_LABELS: Record<RelationKind, { from: string; to: string }> = {
+const KIND_LABELS: Record<RelationEdge["kind"], { from: string; to: string }> = {
   runs_on: { from: "動く場所", to: "この上で動く" },
   depends_on: { from: "必要とする", to: "必要とされる" },
   related: { from: "関連する", to: "関連する" },
+  compared: { from: "比較", to: "比較" },
 };
 
-export type Connection = { node: RelationNode; label: string };
+export type Connection = { node: GraphNode; label: string };
 
-export function connectionsOf(
-  id: string,
-  nodes: readonly RelationNode[],
-  edges: readonly RelationEdge[],
-): Connection[] {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
-  return edges.flatMap((edge) => {
-    if (edge.fromId !== id && edge.toId !== id) {
-      return [];
-    }
-    const outgoing = edge.fromId === id;
-    const node = byId.get(outgoing ? edge.toId : edge.fromId);
-    return node === undefined
-      ? []
-      : [{ node, label: KIND_LABELS[edge.kind][outgoing ? "from" : "to"] }];
-  });
+/** 選んだ点とつながる点。まとまりを先に、技術は名前の順に並べる。 */
+export function connectionsOf(id: string, data: GraphData): Connection[] {
+  const byId = new Map(data.nodes.map((node) => [node.id, node]));
+  return data.links
+    .flatMap((link): Connection[] => {
+      const from = endId(link.source);
+      const to = endId(link.target);
+      if (from !== id && to !== id) {
+        return [];
+      }
+      const node = byId.get(from === id ? to : from);
+      if (node === undefined) {
+        return [];
+      }
+      if (link.kind === "member") {
+        return [{ node, label: node.tech !== null ? "" : data.grouping === "tag" ? "タグ" : "分類" }];
+      }
+      return [{ node, label: KIND_LABELS[link.kind][from === id ? "from" : "to"] }];
+    })
+    .sort(
+      (left, right) =>
+        Number(right.node.tech === null) - Number(left.node.tech === null) ||
+        left.node.name.localeCompare(right.node.name, "ja"),
+    );
 }
 
 export function endId(end: string | GraphNode): string {
   return typeof end === "string" ? end : end.id;
 }
 
-export function nodeRadius(node: GraphNode): number {
-  return 3 + Math.min(node.degree, 12) * 0.7;
+/** 選んだ点から出る線か。選んでいなければ、どの線も目立たせる。 */
+export function isLit(link: GraphLink, selectedId: string | null): boolean {
+  return (
+    selectedId === null || endId(link.source) === selectedId || endId(link.target) === selectedId
+  );
 }
 
 type Force = {
@@ -154,6 +252,34 @@ export function pullToCenter(strength: { x: number; y: number; z: number }): For
   });
 }
 
+/** 図に渡す前の空の図。力を決めてから中身を渡すために使う。 */
+export const EMPTY_GRAPH: GraphData = { grouping: "category", nodes: [], links: [] };
+
+// 同じ大分類(色)の点を寄せて、色のかたまりを作る。引く先は、いまの点の真ん中。
+export function gatherByColor(strength: number): Force {
+  const groups = new Map<string, (GraphNode & { vx?: number; vy?: number; vz?: number })[]>();
+  const force = (alpha: number) => {
+    for (const nodes of groups.values()) {
+      const middle = (axis: "x" | "y" | "z") =>
+        nodes.reduce((sum, node) => sum + (node[axis] ?? 0), 0) / nodes.length;
+      const [x, y, z] = [middle("x"), middle("y"), middle("z")];
+      for (const node of nodes) {
+        node.vx = (node.vx ?? 0) + (x - (node.x ?? 0)) * strength * alpha;
+        node.vy = (node.vy ?? 0) + (y - (node.y ?? 0)) * strength * alpha;
+        node.vz = (node.vz ?? 0) + (z - (node.z ?? 0)) * strength * alpha;
+      }
+    }
+  };
+  return Object.assign(force, {
+    initialize: (nodes: GraphNode[]) => {
+      groups.clear();
+      for (const node of nodes) {
+        groups.set(node.color, [...(groups.get(node.color) ?? []), node]);
+      }
+    },
+  });
+}
+
 export type Box = { x: number; y: number; width: number; height: number };
 
 // 重なる名前は、先に置いたほう（優先度の高いほう）だけを残す。
@@ -174,5 +300,5 @@ export function claimSpace(taken: Box[], box: Box): boolean {
 export function byLabelPriority(selectedId: string | null) {
   return (left: GraphNode, right: GraphNode): number =>
     Number(right.id === selectedId) - Number(left.id === selectedId) ||
-    right.degree - left.degree;
+    right.weight - left.weight;
 }

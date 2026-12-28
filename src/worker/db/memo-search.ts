@@ -1,4 +1,4 @@
-import { tagNameKey } from "./tags";
+import { tagNameKey } from "../../shared/tag-name";
 
 export type MemoListItem = {
   id: string;

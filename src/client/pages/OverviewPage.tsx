@@ -13,6 +13,7 @@ import { EditNoticeBar } from "../components/EditNoticeBar";
 import { Shelf } from "../components/Shelf";
 import { StatusIcon } from "../components/StatusIcon";
 import { TechSheet } from "../components/TechSheet";
+import { ViewSwitch } from "../components/ViewSwitch";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useKeptView } from "../hooks/useKeptView";
 import { useMemoSearch, type MemoSearch } from "../hooks/useMemoSearch";
@@ -212,7 +213,10 @@ export function OverviewPage() {
 
   return (
     <Stack gap="md">
-      <Title order={1}>全体図</Title>
+      <Group gap="md">
+        <Title order={1}>全体図</Title>
+        <ViewSwitch view="list" />
+      </Group>
       {loadError === null ? null : (
         <div className="note" role="alert">
           {loadError}

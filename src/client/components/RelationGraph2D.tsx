@@ -5,11 +5,16 @@ import {
   type Box,
   byLabelPriority,
   claimSpace,
-  endId,
+  EMPTY_GRAPH,
   GRAPH_COLORS,
+  type GraphData,
   type GraphLink,
   type GraphNode,
-  nodeRadius,
+  gatherByColor,
+  hasArrow,
+  isLit,
+  linkDistance,
+  linkStrength,
   pullToCenter,
   type RelationCanvasProps,
 } from "../relation-graph";
@@ -19,18 +24,20 @@ const LABEL_PX = 12;
 const FOCUS_SCALE = 2.5;
 
 function hasRing(node: GraphNode, selectedId: string | null): boolean {
-  return node.status === "adopted" || node.id === selectedId;
+  return node.tech?.status === "adopted" || node.id === selectedId;
 }
 
 // 全体を縮めて見せるときも、点が潰れない大きさを保つ。
 function drawnRadius(node: GraphNode, scale: number): number {
-  return nodeRadius(node) * Math.max(1, 1.1 / scale);
+  return node.radius * Math.max(1, 1.1 / scale);
 }
 
 export default function RelationGraph2D(props: RelationCanvasProps) {
   const { data, width, height, selectedId, isActive } = props;
   const graphRef = useRef<ForceGraphMethods<GraphNode, GraphLink> | undefined>(undefined);
-  const placed = useRef(false);
+  // 図は、データを受け取るとすぐに位置を決める。力を決めてから渡さないと、前の力で並ぶ。
+  const [laid, setLaid] = useState<GraphData>(EMPTY_GRAPH);
+  const placed = useRef<GraphData>(EMPTY_GRAPH);
   const still = useReducedMotion();
   const [aspect] = useState(() => Math.sqrt(width / height));
 
@@ -60,7 +67,7 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
         duration,
       );
     },
-    // 絞り込みだけでは画角を動かさない。isActive は選択と一緒に変わる。
+    // isActive は選択と一緒に変わる。
     [data, selectedId, width, height],
   );
 
@@ -69,30 +76,21 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
     if (graph === undefined) {
       return;
     }
-    placed.current = false;
     graph.d3Force("charge")?.strength(-130);
-    graph.d3Force("link")?.distance(38);
+    graph.d3Force("link")?.distance(linkDistance).strength(linkStrength);
+    graph.d3Force("gather", data.grouping === "category" ? gatherByColor(0.35) : null);
     graph.d3Force("pull", pullToCenter({ x: 0.1 / aspect, y: 0.1 * aspect, z: 0 }));
+    setLaid(data);
   }, [data, aspect]);
 
   useEffect(() => {
-    if (placed.current) {
+    if (placed.current === data) {
       frame(still ? 0 : 500);
     }
-  }, [frame, still]);
-
-  const isLit = (link: GraphLink) => {
-    const from = endId(link.source);
-    const to = endId(link.target);
-    if (selectedId !== null) {
-      return from === selectedId || to === selectedId;
-    }
-    return [link.source, link.target].every((end) => typeof end === "string" || isActive(end));
-  };
+  }, [data, frame, still]);
 
   function drawLabels(context: CanvasRenderingContext2D, scale: number) {
     const fontSize = LABEL_PX / scale;
-    context.font = `500 ${fontSize}px "IBM Plex Sans JP", sans-serif`;
     context.textAlign = "center";
     context.textBaseline = "top";
     context.lineJoin = "round";
@@ -104,6 +102,7 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
       if (node.x === undefined || node.y === undefined) {
         continue;
       }
+      context.font = `${node.tech === null ? 600 : 400} ${fontSize}px "IBM Plex Sans JP", sans-serif`;
       const textWidth = context.measureText(node.name).width;
       const top = node.y + drawnRadius(node, scale) + (hasRing(node, selectedId) ? 7 : 3) / Math.min(scale, 1);
       const box = { x: node.x - textWidth / 2, y: top, width: textWidth, height: fontSize * 1.3 };
@@ -117,7 +116,7 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
   return (
     <ForceGraph2D<GraphNode, GraphLink>
       ref={graphRef}
-      graphData={data}
+      graphData={laid}
       width={width}
       height={height}
       backgroundColor={GRAPH_COLORS.surface}
@@ -126,8 +125,8 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
       warmupTicks={200}
       cooldownTicks={0}
       onEngineStop={() => {
-        if (!placed.current) {
-          placed.current = true;
+        if (placed.current !== laid) {
+          placed.current = laid;
           frame(0);
         }
       }}
@@ -162,9 +161,9 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
         context.fill();
       }}
       linkCurvature={0.12}
-      linkColor={(link) => (isLit(link) ? GRAPH_COLORS.link : GRAPH_COLORS.mutedLink)}
-      linkWidth={(link) => (selectedId !== null && isLit(link) ? 2 : 1)}
-      linkDirectionalArrowLength={(link) => (link.kind !== "related" && isLit(link) ? 4 : 0)}
+      linkColor={(link) => (isLit(link, selectedId) ? GRAPH_COLORS.link : GRAPH_COLORS.mutedLink)}
+      linkWidth={(link) => (selectedId !== null && isLit(link, selectedId) ? 2 : 1)}
+      linkDirectionalArrowLength={(link) => (hasArrow(link.kind) && isLit(link, selectedId) ? 4 : 0)}
       linkDirectionalArrowRelPos={0.6}
       onRenderFramePost={drawLabels}
       onNodeClick={(node) => props.onSelect(node.id)}

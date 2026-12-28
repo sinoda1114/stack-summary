@@ -306,9 +306,33 @@ body:has(.sidebar-drawer) {
   gap: 12px;
 }
 
-.relation-toolbar > :last-child {
-  flex: 1 1 180px;
-  max-width: 280px;
+.relation-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+.relation-fields > .mantine-InputWrapper-root {
+  width: 11rem;
+}
+
+.relation-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.relation-tags button {
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: var(--stack-chip);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
 }
 
 .relation-filters {
@@ -332,8 +356,9 @@ body:has(.sidebar-drawer) {
 }
 
 .relation-filters button {
-  min-height: 36px;
-  padding: 0 10px;
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 13px;
 }
 
 .relation-filters button:hover,
@@ -373,7 +398,7 @@ body:has(.sidebar-drawer) {
 .relation-stage {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
-  height: max(440px, calc(100dvh - 220px));
+  height: max(440px, calc(100dvh - 290px));
   border: 1px solid var(--mantine-color-default-border);
   border-radius: 12px;
   overflow: hidden;
@@ -406,6 +431,11 @@ body:has(.sidebar-drawer) {
   line-height: 18px;
   white-space: nowrap;
   text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
+}
+
+.relation-labels .relation-hub {
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .relation-side {
@@ -891,6 +921,15 @@ select,
     max-height: 60dvh;
     border-top: 1px solid var(--mantine-color-default-border);
     border-left: 0;
+  }
+
+  .relation-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .relation-fields > .mantine-InputWrapper-root {
+    width: auto;
   }
 
   .relation-filters {

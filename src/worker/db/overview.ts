@@ -1,6 +1,6 @@
+import { tagNameKey } from "../../shared/tag-name";
 import type { TechStatus } from "../../shared/labels";
 import { STATUS_OF_T } from "./statuses";
-import { tagNameKey } from "./tags";
 
 export type OverviewTech = {
   id: string;
