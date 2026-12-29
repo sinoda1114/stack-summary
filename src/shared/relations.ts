@@ -26,3 +26,8 @@ export type RelationGraph = {
   nodes: RelationNode[];
   edges: RelationEdge[];
 };
+
+/** 向きを区別しない、2 技術の組の印。 */
+export function relationPairKey(leftId: string, rightId: string): string {
+  return leftId < rightId ? `${leftId}\n${rightId}` : `${rightId}\n${leftId}`;
+}

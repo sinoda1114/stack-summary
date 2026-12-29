@@ -1,16 +1,13 @@
 import type { TechStatus } from "../../shared/labels";
-import type {
-  RelationEdge,
-  RelationGraph,
-  RelationKind,
-  RelationNode,
+import {
+  type RelationEdge,
+  type RelationGraph,
+  type RelationKind,
+  type RelationNode,
+  relationPairKey,
 } from "../../shared/relations";
 import { shownTagNames, tagNameKey } from "../../shared/tag-name";
 import { STATUS_OF_T } from "./statuses";
-
-export function relationPairKey(leftId: string, rightId: string): string {
-  return leftId < rightId ? `${leftId}\n${rightId}` : `${rightId}\n${leftId}`;
-}
 
 export async function relationPairExists(
   db: D1Database,

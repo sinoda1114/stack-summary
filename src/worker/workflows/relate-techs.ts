@@ -1,3 +1,4 @@
+import { relationPairKey } from "../../shared/relations";
 import { InvalidModelOutput } from "../ai/model-output";
 import { extractRelationCandidates } from "../ai/relate-candidates";
 import {
@@ -8,7 +9,6 @@ import type { SavedMemo } from "../db/memos";
 import {
   insertTechRelation,
   relationPairExists,
-  relationPairKey,
 } from "../db/tech-relations";
 import { aliasKey } from "../ingest/normalize";
 import type { ImportRunner } from "./import-steps";
