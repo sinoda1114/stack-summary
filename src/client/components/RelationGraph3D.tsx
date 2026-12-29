@@ -11,24 +11,37 @@ import {
   type GraphData,
   type GraphLink,
   type GraphNode,
+  flowsIdly,
   gatherByColor,
-  glowColor,
   hasArrow,
   isLit,
+  LOOKS,
+  linkColor,
   linkDistance,
   linkStrength,
-  paletteOf,
   pullToCenter,
-  pulses,
   type RelationCanvasProps,
 } from "../relation-graph";
 
 const FOCUS_DISTANCE = 220;
 const SPHERE_SCALE = 1.4;
-// にじませる処理を通ると背景だけ明るくなる。仕上がりが 2D の背景と同じになる色を渡す。
-const WEB_BACKGROUND = "#010103";
-// 明るさは linkOpacity で抑える。
-const WEB_LINK = "#8fa3c8";
+const STYLES = {
+  // にじませる処理を通ると背景だけ明るくなる。仕上がりが 2D の背景と同じになる色を渡す。
+  web: { background: "#010103", charge: -50, linkWidth: 0, curvature: 0.18, bloom: true },
+  category: { background: LOOKS.category.surface, charge: -80, linkWidth: 0.5, curvature: 0, bloom: false },
+  tag: { background: LOOKS.tag.surface, charge: -80, linkWidth: 0.5, curvature: 0, bloom: false },
+};
+
+/** ぼかした光なので、半分の細かさで足りる。端末の負担を減らす。 */
+class SoftBloomPass extends UnrealBloomPass {
+  override setSize(width: number, height: number) {
+    super.setSize(width / 2, height / 2);
+  }
+}
+
+function arrowLength(link: GraphLink): number {
+  return hasArrow(link.kind) ? 5 : 0;
+}
 
 type OrbitControls = { autoRotate: boolean; autoRotateSpeed: number };
 type PerspectiveCamera = { fov: number };
@@ -44,8 +57,8 @@ function soften(graph: ForceGraphMethods<GraphNode, GraphLink> | undefined) {
 
 export default function RelationGraph3D(props: RelationCanvasProps) {
   const { data, width, height, selectedId, isActive } = props;
-  const web = data.grouping === "web";
-  const colors = paletteOf(data.grouping);
+  const look = LOOKS[data.grouping];
+  const style = STYLES[data.grouping];
   const graphRef = useRef<ForceGraphMethods<GraphNode, GraphLink> | undefined>(undefined);
   const labelsRef = useRef<HTMLDivElement>(null);
   // 図は、データを受け取るとすぐに位置を決める。力を決めてから渡さないと、前の力で並ぶ。
@@ -58,9 +71,9 @@ export default function RelationGraph3D(props: RelationCanvasProps) {
     if (graph === undefined) {
       return;
     }
-    graph.d3Force("charge")?.strength(data.grouping === "web" ? -50 : -80);
+    graph.d3Force("charge")?.strength(STYLES[data.grouping].charge);
     graph.d3Force("link")?.distance(linkDistance).strength(linkStrength);
-    graph.d3Force("gather", data.grouping === "tag" ? null : gatherByColor(data.grouping === "web" ? 0.1 : 0.35));
+    graph.d3Force("gather", gatherByColor(LOOKS[data.grouping].gather));
     graph.d3Force("pull", pullToCenter({ x: 0.08, y: 0.1, z: 0.1 }));
     setLaid(data);
   }, [data]);
@@ -76,16 +89,17 @@ export default function RelationGraph3D(props: RelationCanvasProps) {
   // 点と線をにじませて光らせる。
   useEffect(() => {
     const composer = graphRef.current?.postProcessingComposer();
-    if (!web || composer === undefined) {
+    if (!style.bloom || composer === undefined) {
       return;
     }
-    const bloom = new UnrealBloomPass(new Vector2(256, 256), 0.55, 0.5, 0.1);
+    const bloom = new SoftBloomPass(new Vector2(width, height), 0.55, 0.5, 0.1);
     composer.addPass(bloom);
     return () => {
       composer.removePass(bloom);
       bloom.dispose();
     };
-  }, [web]);
+    // 大きさは図の側が合わせる。
+  }, [style]);
 
   const frame = useCallback(
     (duration: number) => {
@@ -118,8 +132,7 @@ export default function RelationGraph3D(props: RelationCanvasProps) {
       const eye = away < 1 ? { x, y, z: z + distance } : { x: x * ratio, y: y * ratio, z: z * ratio };
       graph.cameraPosition(eye, { x, y, z }, duration);
     },
-    // isActive は選択と一緒に変わる。
-    [data, selectedId, width, height],
+    [data, selectedId, isActive, width, height],
   );
 
   useEffect(() => {
@@ -127,6 +140,16 @@ export default function RelationGraph3D(props: RelationCanvasProps) {
       frame(still ? 0 : 900);
     }
   }, [data, frame, still]);
+
+  const particles = useCallback(
+    (link: GraphLink) => {
+      if (!look.flows || still) {
+        return 0;
+      }
+      return selectedId === null ? Number(flowsIdly(link)) : isLit(link, selectedId) ? 2 : 0;
+    },
+    [look, still, selectedId],
+  );
 
   // 名前は WebGL ではなく HTML で重ね、文字をくっきり出す。
   useEffect(() => {
@@ -195,7 +218,7 @@ export default function RelationGraph3D(props: RelationCanvasProps) {
         graphData={laid}
         width={width}
         height={height}
-        backgroundColor={web ? WEB_BACKGROUND : colors.surface}
+        backgroundColor={style.background}
         showNavInfo={false}
         warmupTicks={200}
         cooldownTicks={0}
@@ -211,17 +234,18 @@ export default function RelationGraph3D(props: RelationCanvasProps) {
         nodeVal={(node) => node.radius ** 3}
         nodeOpacity={1}
         nodeResolution={18}
-        nodeColor={(node) => (isActive(node) ? (web ? glowColor(node.color) : node.color) : colors.mutedNode)}
-        linkOpacity={web ? 0.28 : 0.8}
-        linkCurvature={web ? 0.18 : 0}
-        linkColor={(link) => (isLit(link, selectedId) ? (web ? WEB_LINK : colors.link) : colors.mutedLink)}
-        linkWidth={(link) => (selectedId !== null && isLit(link, selectedId) ? 1.4 : web ? 0 : 0.5)}
-        linkDirectionalArrowLength={(link) => (hasArrow(link.kind) && isLit(link, selectedId) ? 5 : 0)}
+        nodeColor={(node) => (isActive(node) ? look.nodeColor(node.color) : look.mutedNode)}
+        linkOpacity={1}
+        linkCurvature={style.curvature}
+        linkColor={(link) => linkColor(link, selectedId, look)}
+        // 描画のたびに違う関数を渡すと線が作り直され、並べ終えた後は見えないまま残る。
+        linkWidth={style.linkWidth}
+        linkDirectionalArrowLength={arrowLength}
         linkDirectionalArrowRelPos={0.6}
-        linkDirectionalParticles={(link) => (web && !still ? pulses(link, selectedId) : 0)}
+        linkDirectionalParticles={particles}
         linkDirectionalParticleSpeed={0.004}
         linkDirectionalParticleWidth={1.6}
-        linkDirectionalParticleColor={() => colors.label}
+        linkDirectionalParticleColor={() => look.label}
         onNodeClick={(node) => props.onSelect(node.id)}
         onBackgroundClick={() => props.onSelect(null)}
       />

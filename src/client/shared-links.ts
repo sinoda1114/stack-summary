@@ -1,10 +1,11 @@
-import type { RelationNode } from "../shared/relations";
+import { type RelationNode, relationPairKey } from "../shared/relations";
 
 export type SharedLink = { fromId: string; toId: string; names: string[] };
 
 /** 1 つの技術から選ぶ線の数。相手からも選ばれるので、出る線はこれより多いことがある。 */
 const LINKS_PER_TECH = 3;
-/** 「オープンソース」と「TypeScript」だけのような、ありふれた共通点では線を引かない。 */
+/** 「オープンソース」と「TypeScript」だけのような、ありふれた共通点では線を引かない。
+ *  技術が 25 件より少ないと、共通点 1 つだけでは届かない。 */
 const MIN_SCORE = 2.5;
 
 type Pair = { left: RelationNode; right: RelationNode; score: number; names: string[] };
@@ -18,33 +19,47 @@ export function sharedLinks(
   all: readonly RelationNode[],
 ): SharedLink[] {
   const sizes = new Map<string, number>();
-  for (const trait of all.flatMap(traitsOf)) {
-    sizes.set(trait.key, (sizes.get(trait.key) ?? 0) + 1);
+  for (const { key } of all.flatMap(traitsOf)) {
+    sizes.set(key, (sizes.get(key) ?? 0) + 1);
   }
   const members = new Map<string, { name: string; nodes: RelationNode[] }>();
   for (const node of shown) {
-    for (const trait of traitsOf(node)) {
-      const group = members.get(trait.key) ?? { name: trait.name, nodes: [] };
+    for (const { key, name } of traitsOf(node)) {
+      const group = members.get(key) ?? { name, nodes: [] };
       group.nodes.push(node);
-      members.set(trait.key, group);
+      members.set(key, group);
     }
   }
+  // 珍しい共通点から足すので、names も重い順に並ぶ。
+  const traits = [...members]
+    .map(([key, group]) => ({ key, ...group, weight: Math.log(all.length / (sizes.get(key) ?? 1)) }))
+    .sort((left, right) => right.weight - left.weight || compare(left.key, right.key));
 
   const pairs = new Map<string, Pair>();
-  // 珍しい共通点から足すので、names も重い順に並ぶ。
-  const rarestFirst = [...members].sort(
-    ([left], [right]) => (sizes.get(left) ?? 0) - (sizes.get(right) ?? 0) || compare(left, right),
-  );
-  for (const [key, { name, nodes }] of rarestFirst) {
-    const score = Math.log(all.length / (sizes.get(key) ?? all.length));
-    for (const [index, one] of nodes.entries()) {
-      for (const other of nodes.slice(index + 1)) {
-        const [left, right] = one.id < other.id ? [one, other] : [other, one];
-        const id = `${left.id}\n${right.id}`;
-        const pair = pairs.get(id) ?? { left, right, score: 0, names: [] };
-        pair.score += score;
-        pair.names.push(name);
-        pairs.set(id, pair);
+  let rest = traits.reduce((sum, trait) => sum + trait.weight, 0);
+  for (const { name, nodes, weight } of traits) {
+    // 残りをすべて足しても届かなければ、新しい組は作らない。ありふれたタグの膨大な組を数えずに済む。
+    const canStart = rest >= MIN_SCORE;
+    rest -= weight;
+    const add = (left: RelationNode, right: RelationNode) => {
+      const id = relationPairKey(left.id, right.id);
+      const pair = pairs.get(id) ?? { left, right, score: 0, names: [] };
+      pair.score += weight;
+      pair.names.push(name);
+      pairs.set(id, pair);
+    };
+    if (canStart) {
+      for (const [index, one] of nodes.entries()) {
+        for (const other of nodes.slice(index + 1)) {
+          add(one, other);
+        }
+      }
+      continue;
+    }
+    const having = new Set(nodes);
+    for (const { left, right } of pairs.values()) {
+      if (having.has(left) && having.has(right)) {
+        add(left, right);
       }
     }
   }

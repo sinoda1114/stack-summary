@@ -119,6 +119,23 @@ describe("関係", () => {
     expect(screen.getByTestId("url").textContent).toBe("?group=tag");
   });
 
+  it("比べた組に共通点もあれば、1 本の線に理由を並べる", async () => {
+    const others = Array.from({ length: 20 }, (_, index) => ({ id: `x${index}`, name: `X${index}`, status: "unrated", stars: 0, category: null, subcategories: [], tags: [] }));
+    respond({ nodes: [...graph.nodes, ...others], edges: [{ fromId: "zod", toId: "hono", kind: "compared" }] });
+    renderPage("/relations?tech=hono");
+    await screen.findByTestId("3d");
+    const side = screen.getByRole("complementary", { name: "技術" });
+    expect(within(side).getAllByRole("button", { name: /Zod/ }).map((item) => item.textContent)).toEqual([
+      "ZodAPI フレームワーク、TypeScript比較",
+    ]);
+  });
+
+  it("前に小分類を選んで保存した URL は、分類の図で開く", async () => {
+    respond(graph);
+    renderPage("/relations?tech=subcategory:backend.web");
+    expect((await screen.findByTestId("3d")).textContent).toBe("API フレームワーク,Hono,Zod");
+  });
+
   it("図の点を押しても選べる", async () => {
     respond(graph);
     renderPage();

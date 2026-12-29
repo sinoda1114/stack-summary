@@ -10,14 +10,13 @@ import {
   type GraphLink,
   type GraphNode,
   gatherByColor,
-  glowColor,
   hasArrow,
   isLit,
+  LOOKS,
+  linkColor,
   linkDistance,
   linkStrength,
-  paletteOf,
   pullToCenter,
-  pulses,
   type RelationCanvasProps,
 } from "../relation-graph";
 
@@ -36,8 +35,7 @@ function drawnRadius(node: GraphNode, scale: number): number {
 
 export default function RelationGraph2D(props: RelationCanvasProps) {
   const { data, width, height, selectedId, isActive } = props;
-  const web = data.grouping === "web";
-  const colors = paletteOf(data.grouping);
+  const look = LOOKS[data.grouping];
   const graphRef = useRef<ForceGraphMethods<GraphNode, GraphLink> | undefined>(undefined);
   // 図は、データを受け取るとすぐに位置を決める。力を決めてから渡さないと、前の力で並ぶ。
   const [laid, setLaid] = useState<GraphData>(EMPTY_GRAPH);
@@ -71,8 +69,7 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
         duration,
       );
     },
-    // isActive は選択と一緒に変わる。
-    [data, selectedId, width, height],
+    [data, selectedId, isActive, width, height],
   );
 
   useEffect(() => {
@@ -82,7 +79,7 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
     }
     graph.d3Force("charge")?.strength(data.grouping === "web" ? -70 : -130);
     graph.d3Force("link")?.distance(linkDistance).strength(linkStrength);
-    graph.d3Force("gather", data.grouping === "tag" ? null : gatherByColor(data.grouping === "web" ? 0.1 : 0.35));
+    graph.d3Force("gather", gatherByColor(LOOKS[data.grouping].gather));
     graph.d3Force("pull", pullToCenter({ x: 0.1 / aspect, y: 0.1 * aspect, z: 0 }));
     setLaid(data);
   }, [data, aspect]);
@@ -93,14 +90,20 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
     }
   }, [data, frame, still]);
 
+  // 光が流れている間は毎回すべて描き直すので、選んだ点の線だけに流す。描画のたびに作り直すと光が頭に戻る。
+  const particles = useCallback(
+    (link: GraphLink) => (look.flows && !still && isLit(link, selectedId) ? 2 : 0),
+    [look, still, selectedId],
+  );
+
   function drawLabels(context: CanvasRenderingContext2D, scale: number) {
     const fontSize = LABEL_PX / scale;
     context.textAlign = "center";
     context.textBaseline = "top";
     context.lineJoin = "round";
     context.lineWidth = 3 / scale;
-    context.strokeStyle = colors.surface;
-    context.fillStyle = colors.label;
+    context.strokeStyle = look.surface;
+    context.fillStyle = look.label;
     const taken: Box[] = [];
     for (const node of data.nodes.filter(isActive).sort(byLabelPriority(selectedId))) {
       if (node.x === undefined || node.y === undefined) {
@@ -123,7 +126,7 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
       graphData={laid}
       width={width}
       height={height}
-      backgroundColor={colors.surface}
+      backgroundColor={look.surface}
       minZoom={0.2}
       maxZoom={8}
       warmupTicks={200}
@@ -142,13 +145,13 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
         const active = isActive(node);
         context.beginPath();
         context.arc(x, y, radius, 0, Math.PI * 2);
-        context.fillStyle = active ? (web ? glowColor(node.color) : node.color) : colors.mutedNode;
+        context.fillStyle = active ? look.nodeColor(node.color) : look.mutedNode;
         context.fill();
         if (active && hasRing(node, selectedId)) {
           context.beginPath();
           context.arc(x, y, radius + 2.5 / Math.min(scale, 1), 0, Math.PI * 2);
           context.lineWidth = 1.5 / Math.min(scale, 1);
-          context.strokeStyle = node.id === selectedId ? colors.label : node.color;
+          context.strokeStyle = node.id === selectedId ? look.label : node.color;
           context.stroke();
         }
       }}
@@ -165,14 +168,14 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
         context.fill();
       }}
       linkCurvature={0.12}
-      linkColor={(link) => (isLit(link, selectedId) ? colors.link : colors.mutedLink)}
-      linkWidth={(link) => (selectedId !== null && isLit(link, selectedId) ? 2 : 1)}
-      linkDirectionalArrowLength={(link) => (hasArrow(link.kind) && isLit(link, selectedId) ? 4 : 0)}
+      linkColor={(link) => linkColor(link, selectedId, look)}
+      linkWidth={(link) => (isLit(link, selectedId) ? 2 : 1)}
+      linkDirectionalArrowLength={(link) => (hasArrow(link.kind) && (selectedId === null || isLit(link, selectedId)) ? 4 : 0)}
       linkDirectionalArrowRelPos={0.6}
-      linkDirectionalParticles={(link) => (web && !still ? pulses(link, selectedId) : 0)}
+      linkDirectionalParticles={particles}
       linkDirectionalParticleSpeed={0.004}
       linkDirectionalParticleWidth={2.5}
-      linkDirectionalParticleColor={() => colors.label}
+      linkDirectionalParticleColor={() => look.label}
       onRenderFramePost={drawLabels}
       onNodeClick={(node) => props.onSelect(node.id)}
       onBackgroundClick={() => props.onSelect(null)}

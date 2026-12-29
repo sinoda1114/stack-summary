@@ -2,6 +2,7 @@ import { Button, CloseButton, Group, SegmentedControl, Select, Stack, Text, Text
 import { useDebouncedValue, useElementSize } from "@mantine/hooks";
 import {
   Component,
+  type CSSProperties,
   lazy,
   type ReactNode,
   Suspense,
@@ -23,6 +24,7 @@ import {
   categoryKey,
   connectionsOf,
   type Grouping,
+  LOOKS,
   listCategories,
   toGraphData,
 } from "../relation-graph";
@@ -77,8 +79,7 @@ function RelationExplorer(props: { graph: RelationGraph }) {
   const { ref, width, height } = useElementSize();
 
   const view = params.get("view") === "2d" ? "2d" : "3d";
-  const group = params.get("group");
-  const grouping: Grouping = group === "tag" || group === "category" ? group : "web";
+  const grouping = groupingOf(params);
   const category = params.get("category");
   const tags = useMemo(() => countTags(nodes), [nodes]);
   const tag = listedTag(tags, params.get("tag"));
@@ -219,9 +220,9 @@ function RelationExplorer(props: { graph: RelationGraph }) {
         ))}
       </div>
       <div className="relation-stage">
-        <div className="relation-canvas" data-grouping={grouping} ref={ref} role="img" aria-label="技術の関係の図">
+        <div className="relation-canvas" ref={ref} style={graphColors(grouping)} role="img" aria-label="技術の関係の図">
           <GraphBoundary key={view} onUse2D={view === "3d" ? () => update({ view: "2d" }) : null}>
-            <Suspense fallback={<Text className="meta relation-message">図を読み込み中</Text>}>
+            <Suspense fallback={<Text className="relation-message">図を読み込み中</Text>}>
               {width > 0 && height > 0 && shown.length > 0 ? (
                 <Canvas
                   data={data}
@@ -275,6 +276,20 @@ function RelationExplorer(props: { graph: RelationGraph }) {
       </div>
     </Stack>
   );
+}
+
+function groupingOf(params: URLSearchParams): Grouping {
+  const group = params.get("group");
+  if (group === "tag" || group === "category") {
+    return group;
+  }
+  // 分類が初期値だったころに小分類を選んで保存した URL。つながりの図には小分類の点が無い。
+  return /^(sub)?category:/.test(params.get("tech") ?? "") ? "category" : "web";
+}
+
+function graphColors(grouping: Grouping): CSSProperties {
+  const { surface, label } = LOOKS[grouping];
+  return { "--graph-surface": surface, "--graph-label": label } as CSSProperties;
 }
 
 const STAR_CHOICES = Array.from({ length: MAX_STARS }, (_, index) => ({

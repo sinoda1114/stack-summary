@@ -1,4 +1,4 @@
-import type { RelationEdge, RelationNode } from "../shared/relations";
+import { type RelationEdge, type RelationNode, relationPairKey } from "../shared/relations";
 import { scatter, sharedLinks } from "./shared-links";
 
 /** 点。技術か、同じ小分類やタグの技術を集める「まとまり」。 */
@@ -24,7 +24,7 @@ export type GraphLink = {
   source: string | GraphNode;
   target: string | GraphNode;
   kind: LinkKind;
-  /** 横の一覧に出す共通点。shared だけが持つ。 */
+  /** 横の一覧に出す共通点。比べた組などの線も、共通点が多ければ持つ。 */
   names?: string[];
 };
 
@@ -44,26 +44,56 @@ export type RelationCanvasProps = {
 
 export const UNCATEGORIZED = "none";
 
-type Palette = { surface: string; label: string; mutedNode: string; link: string; mutedLink: string };
+/** まとめ方ごとの見た目と並べ方。 */
+type Look = {
+  surface: string;
+  label: string;
+  mutedNode: string;
+  link: string;
+  litLink: string;
+  mutedLink: string;
+  nodeColor: (color: string) => string;
+  /** 同じ大分類を寄せる強さ。 */
+  gather: number;
+  /** 線の上に光を流す。 */
+  flows: boolean;
+};
 
-const LIGHT: Palette = {
+const LIGHT: Look = {
   surface: "#ffffff",
   label: "#14181f",
   mutedNode: "#dfe3e9",
   link: "#a9b1bd",
+  litLink: "#7d8796",
   mutedLink: "#eff1f4",
-};
-// 技術どうしの線が主役の図は、暗い地に光らせる。
-const DARK: Palette = {
-  surface: "#0a0e1a",
-  label: "#eef2fa",
-  mutedNode: "#232a3b",
-  link: "#3c4a6b",
-  mutedLink: "#141a29",
+  nodeColor: (color) => color,
+  gather: 0.35,
+  flows: false,
 };
 
-export function paletteOf(grouping: Grouping): Palette {
-  return grouping === "web" ? DARK : LIGHT;
+export const LOOKS: Record<Grouping, Look> = {
+  // 技術どうしの線が主役なので、暗い地に光らせる。
+  web: {
+    surface: "#0a0e1a",
+    label: "#eef2fa",
+    mutedNode: "#232a3b",
+    link: "rgba(143, 163, 200, 0.3)",
+    litLink: "#c3d3f5",
+    mutedLink: "rgba(143, 163, 200, 0.05)",
+    nodeColor: glowColor,
+    gather: 0.1,
+    flows: true,
+  },
+  category: LIGHT,
+  // タグは大分類をまたぐので、色では寄せない。
+  tag: { ...LIGHT, gather: 0 },
+};
+
+export function linkColor(link: GraphLink, selectedId: string | null, look: Look): string {
+  if (selectedId === null) {
+    return look.link;
+  }
+  return isLit(link, selectedId) ? look.litLink : look.mutedLink;
 }
 
 const UNCATEGORIZED_COLOR = "#a4acb8";
@@ -100,7 +130,7 @@ export function categoryColor(key: string): string {
 }
 
 /** 暗い地でも沈まないよう、白を混ぜた色。 */
-export function glowColor(color: string): string {
+function glowColor(color: string): string {
   const mixed = [1, 3, 5].map((at) => {
     const value = Number.parseInt(color.slice(at, at + 2), 16);
     return Math.round(value + (255 - value) * 0.3)
@@ -157,10 +187,7 @@ export function toGraphData(
     .filter((edge) => ids.has(edge.fromId) && ids.has(edge.toId))
     .map((edge): GraphLink => ({ source: edge.fromId, target: edge.toId, kind: edge.kind }));
   const links = grouping === "web" ? withShared(direct, nodes, all) : direct;
-  const degrees = new Map<string, number>();
-  for (const id of links.flatMap((link) => [endId(link.source), endId(link.target)])) {
-    degrees.set(id, (degrees.get(id) ?? 0) + 1);
-  }
+  const size = grouping === "web" ? sizeByLinks(links) : sizeByStars;
   return {
     grouping,
     nodes: [
@@ -174,17 +201,15 @@ export function toGraphData(
           weight: 100 + hub.memberIds.length,
         }),
       ),
-      ...nodes.map((node): GraphNode => {
-        const degree = degrees.get(node.id) ?? 0;
-        return {
+      ...nodes.map(
+        (node): GraphNode => ({
           id: node.id,
           name: node.name,
           tech: node,
           color: categoryColor(categoryKey(node)),
-          radius: grouping === "web" ? 1.4 + Math.sqrt(degree) * 0.8 : 2.6 + node.stars * 0.7,
-          weight: grouping === "web" ? degree : node.stars,
-        };
-      }),
+          ...size(node),
+        }),
+      ),
     ],
     links: [
       ...hubs.flatMap((hub) =>
@@ -195,29 +220,53 @@ export function toGraphData(
   };
 }
 
-/** 比べた組や保存した関係に、共通点の線を足す。同じ 2 技術は 1 本にして、共通点は名前だけ残す。 */
+type Size = Pick<GraphNode, "radius" | "weight">;
+
+function sizeByStars({ stars }: RelationNode): Size {
+  return { radius: 2.6 + stars * 0.7, weight: stars };
+}
+
+function sizeByLinks(links: readonly GraphLink[]): (node: RelationNode) => Size {
+  const counts = new Map<string, number>();
+  for (const id of links.flatMap((link) => [endId(link.source), endId(link.target)])) {
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return ({ id }) => {
+    const count = counts.get(id) ?? 0;
+    return { radius: 1.4 + Math.sqrt(count) * 0.8, weight: count };
+  };
+}
+
+/** 比べた組や保存した関係に、共通点の線を足す。同じ 2 技術は元の線を残し、共通点の名前だけ添える。 */
 function withShared(
   direct: readonly GraphLink[],
   nodes: readonly RelationNode[],
   all: readonly RelationNode[],
 ): GraphLink[] {
-  const pairKey = (link: GraphLink) => [endId(link.source), endId(link.target)].sort().join("\n");
-  const links = new Map(direct.map((link) => [pairKey(link), link]));
+  const links = new Map(
+    direct.map((link) => [relationPairKey(endId(link.source), endId(link.target)), link]),
+  );
   for (const { fromId, toId, names } of sharedLinks(nodes, all)) {
-    const link: GraphLink = { source: fromId, target: toId, kind: "shared", names };
-    const key = pairKey(link);
-    links.set(key, { ...link, ...links.get(key) });
+    const key = relationPairKey(fromId, toId);
+    const known = links.get(key);
+    links.set(key, known ? { ...known, names } : { source: fromId, target: toId, kind: "shared", names });
   }
   return [...links.values()];
 }
 
-/** まとまりの線は短く強く、技術どうしの線は長く弱くして、まとまりの形を保つ。 */
+// まとまりと共通点の線は短く強く、比べた組などの線は長く弱くして、近いものどうしの形を保つ。
+const PULLS: Partial<Record<LinkKind, { distance: number; strength: number }>> = {
+  member: { distance: 26, strength: 0.5 },
+  shared: { distance: 34, strength: 0.3 },
+};
+const LOOSE_PULL = { distance: 90, strength: 0.03 };
+
 export function linkDistance(link: GraphLink): number {
-  return link.kind === "member" ? 26 : link.kind === "shared" ? 34 : 90;
+  return (PULLS[link.kind] ?? LOOSE_PULL).distance;
 }
 
 export function linkStrength(link: GraphLink): number {
-  return link.kind === "member" ? 0.5 : link.kind === "shared" ? 0.3 : 0.03;
+  return (PULLS[link.kind] ?? LOOSE_PULL).strength;
 }
 
 export function hasArrow(kind: LinkKind): boolean {
@@ -283,19 +332,14 @@ export function endId(end: string | GraphNode): string {
   return typeof end === "string" ? end : end.id;
 }
 
-/** 選んだ点から出る線か。選んでいなければ、どの線も目立たせる。 */
+/** 選んだ点から出る線か。 */
 export function isLit(link: GraphLink, selectedId: string | null): boolean {
-  return (
-    selectedId === null || endId(link.source) === selectedId || endId(link.target) === selectedId
-  );
+  return endId(link.source) === selectedId || endId(link.target) === selectedId;
 }
 
-/** 線の上を流れる光の数。選んだ点の線はすべて、選んでいなければ一部の線だけに流す。 */
-export function pulses(link: GraphLink, selectedId: string | null): number {
-  if (selectedId !== null) {
-    return isLit(link, selectedId) ? 2 : 0;
-  }
-  return scatter(`${endId(link.source)}${endId(link.target)}`) % 5 === 0 ? 1 : 0;
+/** 選んでいないときに光を流す線か。全部に流すとうるさいので、決まった一部だけにする。 */
+export function flowsIdly(link: GraphLink): boolean {
+  return scatter(`${endId(link.source)}${endId(link.target)}`) % 5 === 0;
 }
 
 type Force = {
