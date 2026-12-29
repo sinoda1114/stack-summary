@@ -45,6 +45,7 @@ const graph: RelationGraph = {
     { fromId: "mystery", toId: "zod", kind: "compared" },
   ],
 };
+const TECHS = "Cloudflare Workers,Hono,Zod,Mystery";
 const ALL = "サーバーレス,API フレームワーク,未分類,Cloudflare Workers,Hono,Zod,Mystery";
 
 beforeEach(() => {
@@ -59,10 +60,32 @@ afterEach(() => {
 });
 
 describe("関係", () => {
-  it("はじめは 3D で、すべての技術を小分類ごとにまとめて出す", async () => {
+  it("はじめは 3D で、まとまりを作らずに技術どうしのつながりを出す", async () => {
     respond(graph);
-    renderPage();
-    expect((await screen.findByTestId("3d")).textContent).toBe(ALL);
+    renderPage("/relations");
+    expect((await screen.findByTestId("3d")).textContent).toBe(TECHS);
+  });
+
+  it("分類でまとめると、小分類がまとまりになる", async () => {
+    const user = userEvent.setup();
+    respond(graph);
+    renderPage("/relations");
+    await user.click(await screen.findByRole("radio", { name: "分類" }));
+    expect(screen.getByTestId("3d").textContent).toBe(ALL);
+    expect(screen.getByTestId("url").textContent).toBe("?group=category");
+  });
+
+  it("つながりの図で選ぶと、つなぐ理由になった共通点を横に出す", async () => {
+    const user = userEvent.setup();
+    const others = Array.from({ length: 20 }, (_, index) => ({ id: `x${index}`, name: `X${index}`, status: "unrated", stars: 0, category: null, subcategories: [], tags: [] }));
+    respond({ nodes: [...graph.nodes, ...others], edges: [] });
+    renderPage("/relations?tech=hono");
+    await screen.findByTestId("3d");
+    const side = screen.getByRole("complementary", { name: "技術" });
+    expect(within(side).getByRole("button", { name: /Zod/ }).textContent).toBe("ZodAPI フレームワーク、TypeScript");
+    expect(within(side).queryByRole("button", { name: /Cloudflare Workers/ })).toBeNull();
+    await user.click(within(side).getByRole("button", { name: /Zod/ }));
+    expect(screen.getByTestId("3d").textContent).toBe("Hono,Zod");
   });
 
   it("一覧で選ぶと、つながるものだけを強調し、向きに合う言葉と詳細へのリンクを出す", async () => {
@@ -120,37 +143,37 @@ describe("関係", () => {
 
   it("URL のタグ、状態、スターで絞り、大分類の件数も絞った数にする", async () => {
     respond(graph);
-    renderPage("/relations?tag=oss&status=adopted&stars=4");
+    renderPage("/relations?group=category&tag=oss&status=adopted&stars=4");
     expect((await screen.findByTestId("3d")).textContent).toBe("サーバーレス,Cloudflare Workers");
     expect(screen.getByRole("button", { name: /^バックエンド/ }).textContent).toBe("バックエンド0");
   });
 
   it("URL の無くなった状態では絞らない", async () => {
     respond(graph);
-    renderPage("/relations?status=deleted");
+    renderPage("/relations?group=category&status=deleted");
     expect((await screen.findByTestId("3d")).textContent).toBe(ALL);
   });
 
   it("技術のタグを押すと、そのタグで絞る", async () => {
     const user = userEvent.setup();
     respond(graph);
-    renderPage("/relations?tech=hono");
+    renderPage("/relations?group=category&tech=hono");
     await screen.findByTestId("3d");
     const tags = screen.getByRole("group", { name: "タグで絞り込む" });
     await user.click(within(tags).getByRole("button", { name: "TypeScript" }));
     expect(screen.getByTestId("3d").textContent).toBe("API フレームワーク,Hono,Zod");
-    expect(screen.getByTestId("url").textContent).toBe("?tag=TypeScript");
+    expect(screen.getByTestId("url").textContent).toBe("?group=category&tag=TypeScript");
   });
 
   it("2D への切り替えでは選択と絞り込みを、一覧へは共通の絞り込みだけを残す", async () => {
     const user = userEvent.setup();
     respond(graph);
-    renderPage("/relations?tech=hono&tag=OSS&stars=2");
+    renderPage("/relations?group=category&tech=hono&tag=OSS&stars=2");
 
     await screen.findByTestId("3d");
     await user.click(screen.getByRole("radio", { name: "2D" }));
     expect((await screen.findByTestId("2d")).textContent).toBe("API フレームワーク,Cloudflare Workers,Hono");
-    expect(screen.getByTestId("url").textContent).toBe("?tech=hono&tag=OSS&stars=2&view=2d");
+    expect(screen.getByTestId("url").textContent).toBe("?group=category&tech=hono&tag=OSS&stars=2&view=2d");
     await user.click(screen.getByRole("radio", { name: "一覧" }));
     expect(screen.getByTestId("path").textContent).toBe("/");
     expect(screen.getByTestId("url").textContent).toBe("?tag=OSS");
@@ -167,7 +190,7 @@ describe("関係", () => {
     expect(screen.getByTestId("url").textContent).toBe("?q=zod");
     await user.click(screen.getByRole("link", { name: "メニューの関係" }));
     expect(search).toHaveProperty("value", "");
-    await waitFor(() => expect(screen.getByTestId("3d").textContent).toBe(ALL));
+    await waitFor(() => expect(screen.getByTestId("3d").textContent).toBe(TECHS));
   });
 
   it("3D を描けない端末では、一覧を残して 2D へ戻れる", async () => {
@@ -215,7 +238,7 @@ function respond(data: RelationGraph): void {
   );
 }
 
-function renderPage(path = "/relations"): void {
+function renderPage(path = "/relations?group=category"): void {
   render(
     <MantineProvider>
       <MemoryRouter initialEntries={[path]}>

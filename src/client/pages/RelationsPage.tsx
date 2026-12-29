@@ -77,7 +77,8 @@ function RelationExplorer(props: { graph: RelationGraph }) {
   const { ref, width, height } = useElementSize();
 
   const view = params.get("view") === "2d" ? "2d" : "3d";
-  const grouping: Grouping = params.get("group") === "tag" ? "tag" : "category";
+  const group = params.get("group");
+  const grouping: Grouping = group === "tag" || group === "category" ? group : "web";
   const category = params.get("category");
   const tags = useMemo(() => countTags(nodes), [nodes]);
   const tag = listedTag(tags, params.get("tag"));
@@ -110,7 +111,7 @@ function RelationExplorer(props: { graph: RelationGraph }) {
     () => beforeCategory.filter((node) => category === null || categoryKey(node) === category),
     [beforeCategory, category],
   );
-  const data = useMemo(() => toGraphData(shown, edges, grouping), [shown, edges, grouping]);
+  const data = useMemo(() => toGraphData(shown, edges, grouping, nodes), [shown, edges, grouping, nodes]);
 
   const selected = data.nodes.find((node) => node.id === params.get("tech")) ?? null;
   const selectedId = selected?.id ?? null;
@@ -148,8 +149,9 @@ function RelationExplorer(props: { graph: RelationGraph }) {
             aria-labelledby="relation-grouping"
             radius={8}
             value={grouping}
-            onChange={(value) => update({ group: value === "tag" ? "tag" : null })}
+            onChange={(value) => update({ group: value === "web" ? null : value })}
             data={[
+              { value: "web", label: "つながり" },
               { value: "category", label: "分類" },
               { value: "tag", label: "共通のタグ" },
             ]}
@@ -217,7 +219,7 @@ function RelationExplorer(props: { graph: RelationGraph }) {
         ))}
       </div>
       <div className="relation-stage">
-        <div className="relation-canvas" ref={ref} role="img" aria-label="技術の関係の図">
+        <div className="relation-canvas" data-grouping={grouping} ref={ref} role="img" aria-label="技術の関係の図">
           <GraphBoundary key={view} onUse2D={view === "3d" ? () => update({ view: "2d" }) : null}>
             <Suspense fallback={<Text className="meta relation-message">図を読み込み中</Text>}>
               {width > 0 && height > 0 && shown.length > 0 ? (
@@ -256,7 +258,12 @@ function RelationExplorer(props: { graph: RelationGraph }) {
                   <li key={connection.node.id}>
                     <button type="button" onClick={() => select(connection.node.id)}>
                       <Dot color={connection.node.color} />
-                      <span>{connection.node.name}</span>
+                      <span>
+                        {connection.node.name}
+                        {connection.names.length === 0 ? null : (
+                          <small className="relation-shared">{connection.names.join("、")}</small>
+                        )}
+                      </span>
                       <small>{connection.label}</small>
                     </button>
                   </li>
@@ -329,6 +336,12 @@ function TechFacts(props: {
   );
 }
 
+const LINE_NOTES: Record<Grouping, string> = {
+  web: "線は、タグや小分類に共通点が多い技術と、同じメモで比べた技術をつなぎます",
+  category: "太字は小分類、技術どうしの線は同じメモで比べた組です",
+  tag: "太字は共通のタグ、技術どうしの線は同じメモで比べた組です",
+};
+
 function TechList(props: {
   nodes: readonly RelationNode[];
   grouping: Grouping;
@@ -341,8 +354,7 @@ function TechList(props: {
   return (
     <>
       <Text className="meta">
-        {props.nodes.length} 件。{props.grouping === "tag" ? "太字は共通のタグ" : "太字は小分類"}
-        、技術どうしの線は同じメモで比べた組です。押すとつながりを表示します
+        {props.nodes.length} 件。{LINE_NOTES[props.grouping]}。押すとつながりを表示します
       </Text>
       <ul>
         {props.nodes.map((node) => (

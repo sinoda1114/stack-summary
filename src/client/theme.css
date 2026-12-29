@@ -433,6 +433,15 @@ body:has(.sidebar-drawer) {
   text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
 }
 
+.relation-canvas[data-grouping="web"] {
+  background: #0a0e1a;
+  color: #eef2fa;
+}
+
+.relation-canvas[data-grouping="web"] .relation-labels span {
+  text-shadow: 0 0 3px #0a0e1a, 0 0 3px #0a0e1a, 0 0 3px #0a0e1a;
+}
+
 .relation-labels .relation-hub {
   font-size: 13px;
   font-weight: 600;
@@ -468,6 +477,11 @@ body:has(.sidebar-drawer) {
 .relation-side li span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.relation-side li .relation-shared {
+  display: block;
+  line-height: 1.5;
 }
 
 .relation-side li small {

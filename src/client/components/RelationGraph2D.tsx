@@ -6,16 +6,18 @@ import {
   byLabelPriority,
   claimSpace,
   EMPTY_GRAPH,
-  GRAPH_COLORS,
   type GraphData,
   type GraphLink,
   type GraphNode,
   gatherByColor,
+  glowColor,
   hasArrow,
   isLit,
   linkDistance,
   linkStrength,
+  paletteOf,
   pullToCenter,
+  pulses,
   type RelationCanvasProps,
 } from "../relation-graph";
 
@@ -34,6 +36,8 @@ function drawnRadius(node: GraphNode, scale: number): number {
 
 export default function RelationGraph2D(props: RelationCanvasProps) {
   const { data, width, height, selectedId, isActive } = props;
+  const web = data.grouping === "web";
+  const colors = paletteOf(data.grouping);
   const graphRef = useRef<ForceGraphMethods<GraphNode, GraphLink> | undefined>(undefined);
   // 図は、データを受け取るとすぐに位置を決める。力を決めてから渡さないと、前の力で並ぶ。
   const [laid, setLaid] = useState<GraphData>(EMPTY_GRAPH);
@@ -76,9 +80,9 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
     if (graph === undefined) {
       return;
     }
-    graph.d3Force("charge")?.strength(-130);
+    graph.d3Force("charge")?.strength(data.grouping === "web" ? -70 : -130);
     graph.d3Force("link")?.distance(linkDistance).strength(linkStrength);
-    graph.d3Force("gather", data.grouping === "category" ? gatherByColor(0.35) : null);
+    graph.d3Force("gather", data.grouping === "tag" ? null : gatherByColor(data.grouping === "web" ? 0.1 : 0.35));
     graph.d3Force("pull", pullToCenter({ x: 0.1 / aspect, y: 0.1 * aspect, z: 0 }));
     setLaid(data);
   }, [data, aspect]);
@@ -95,8 +99,8 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
     context.textBaseline = "top";
     context.lineJoin = "round";
     context.lineWidth = 3 / scale;
-    context.strokeStyle = GRAPH_COLORS.surface;
-    context.fillStyle = GRAPH_COLORS.label;
+    context.strokeStyle = colors.surface;
+    context.fillStyle = colors.label;
     const taken: Box[] = [];
     for (const node of data.nodes.filter(isActive).sort(byLabelPriority(selectedId))) {
       if (node.x === undefined || node.y === undefined) {
@@ -119,7 +123,7 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
       graphData={laid}
       width={width}
       height={height}
-      backgroundColor={GRAPH_COLORS.surface}
+      backgroundColor={colors.surface}
       minZoom={0.2}
       maxZoom={8}
       warmupTicks={200}
@@ -138,13 +142,13 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
         const active = isActive(node);
         context.beginPath();
         context.arc(x, y, radius, 0, Math.PI * 2);
-        context.fillStyle = active ? node.color : GRAPH_COLORS.mutedNode;
+        context.fillStyle = active ? (web ? glowColor(node.color) : node.color) : colors.mutedNode;
         context.fill();
         if (active && hasRing(node, selectedId)) {
           context.beginPath();
           context.arc(x, y, radius + 2.5 / Math.min(scale, 1), 0, Math.PI * 2);
           context.lineWidth = 1.5 / Math.min(scale, 1);
-          context.strokeStyle = node.id === selectedId ? GRAPH_COLORS.label : node.color;
+          context.strokeStyle = node.id === selectedId ? colors.label : node.color;
           context.stroke();
         }
       }}
@@ -161,10 +165,14 @@ export default function RelationGraph2D(props: RelationCanvasProps) {
         context.fill();
       }}
       linkCurvature={0.12}
-      linkColor={(link) => (isLit(link, selectedId) ? GRAPH_COLORS.link : GRAPH_COLORS.mutedLink)}
+      linkColor={(link) => (isLit(link, selectedId) ? colors.link : colors.mutedLink)}
       linkWidth={(link) => (selectedId !== null && isLit(link, selectedId) ? 2 : 1)}
       linkDirectionalArrowLength={(link) => (hasArrow(link.kind) && isLit(link, selectedId) ? 4 : 0)}
       linkDirectionalArrowRelPos={0.6}
+      linkDirectionalParticles={(link) => (web && !still ? pulses(link, selectedId) : 0)}
+      linkDirectionalParticleSpeed={0.004}
+      linkDirectionalParticleWidth={2.5}
+      linkDirectionalParticleColor={() => colors.label}
       onRenderFramePost={drawLabels}
       onNodeClick={(node) => props.onSelect(node.id)}
       onBackgroundClick={() => props.onSelect(null)}
