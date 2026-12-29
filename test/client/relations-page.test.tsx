@@ -132,8 +132,12 @@ describe("関係", () => {
 
   it("前に小分類を選んで保存した URL は、分類の図で開く", async () => {
     respond(graph);
+    const user = userEvent.setup();
     renderPage("/relations?tech=subcategory:backend.web");
     expect((await screen.findByTestId("3d")).textContent).toBe("API フレームワーク,Hono,Zod");
+    await user.click(screen.getByRole("radio", { name: "つながり" }));
+    expect(screen.getByTestId("3d").textContent).toBe(TECHS);
+    expect(screen.getByTestId("url").textContent).toBe("");
   });
 
   it("図の点を押しても選べる", async () => {

@@ -150,7 +150,11 @@ function RelationExplorer(props: { graph: RelationGraph }) {
             aria-labelledby="relation-grouping"
             radius={8}
             value={grouping}
-            onChange={(value) => update({ group: value === "web" ? null : value })}
+            onChange={(value) => {
+              const tech = params.get("tech");
+              // まとまりの点は、まとめ方が変わると無くなる。
+              update({ group: value === "web" ? null : value, tech: isHubId(tech) ? null : tech });
+            }}
             data={[
               { value: "web", label: "つながり" },
               { value: "category", label: "分類" },
@@ -284,7 +288,11 @@ function groupingOf(params: URLSearchParams): Grouping {
     return group;
   }
   // 分類が初期値だったころに小分類を選んで保存した URL。つながりの図には小分類の点が無い。
-  return /^(sub)?category:/.test(params.get("tech") ?? "") ? "category" : "web";
+  return isHubId(params.get("tech")) ? "category" : "web";
+}
+
+function isHubId(id: string | null): boolean {
+  return /^((sub)?category|tag):/.test(id ?? "");
 }
 
 function graphColors(grouping: Grouping): CSSProperties {
