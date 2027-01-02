@@ -99,18 +99,14 @@ export function TechClassification<T extends TechClassificationFields>(props: {
     if (categoryId === draft.categoryId) {
       return;
     }
-    if (categoryId === saved.categoryId) {
-      setPlaceDraft(null);
-      return;
-    }
     const placed = subcategories.some(
       (item) => item.categoryId === categoryId && draft.subcategoryIds.includes(item.id),
     );
-    setPlaceDraft({ categoryId, subcategoryIds: placed ? draft.subcategoryIds : [] });
+    const fallback = categoryId === saved.categoryId ? saved.subcategoryIds : [];
+    editPlace({ categoryId, subcategoryIds: placed ? draft.subcategoryIds : fallback });
   }
 
-  function chooseSubcategories(subcategoryIds: string[]): void {
-    const place = { categoryId: draft.categoryId, subcategoryIds };
+  function editPlace(place: Place): void {
     setPlaceDraft(samePlace(saved, place) ? null : place);
   }
 
@@ -156,7 +152,7 @@ export function TechClassification<T extends TechClassificationFields>(props: {
             .map((subcategory) => ({ value: subcategory.id, label: subcategory.name })),
         }))}
         value={draft.subcategoryIds}
-        onChange={chooseSubcategories}
+        onChange={(subcategoryIds) => editPlace({ categoryId: draft.categoryId, subcategoryIds })}
       />
       {TAG_KINDS.map((kind) => (
         <TagsInput

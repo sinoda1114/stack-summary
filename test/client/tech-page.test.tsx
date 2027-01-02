@@ -239,6 +239,22 @@ describe("技術詳細", () => {
     expect(screen.getByRole("button", { name: "分類とタグを保存" })).toHaveProperty("disabled", true);
   });
 
+  it("大分類を元に戻しても、その間に選んだ小分類は残る", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const server = stubStoredTech();
+    server.saveElsewhere({ categoryId: "backend", subcategoryIds: ["sub-web"] });
+    renderPage();
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "大分類" })).toHaveProperty("value", "バックエンド"));
+    await choose(user, "大分類", "インフラ");
+    await choose(user, "小分類", "Web フレームワーク");
+    await choose(user, "小分類", "エッジ");
+    await choose(user, "大分類", "バックエンド");
+    await user.click(screen.getByRole("button", { name: "分類とタグを保存" }));
+    await screen.findByText("分類とタグを保存しました");
+    expect(server.sent.at(-1)).toEqual({ categoryId: "backend", subcategoryIds: ["sub-web", "sub-edge"] });
+  });
+
   it("状態と分類は 1 つずつ保存し、片方の応答を待つ間は、もう片方を保存できない", async () => {
     stubBrowser();
     const user = userEvent.setup();
