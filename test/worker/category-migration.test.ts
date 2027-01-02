@@ -295,6 +295,29 @@ describe("15 個の大分類への移行", () => {
     ).all();
     expect(clashes.results).toEqual([]);
   });
+  it("0014 は、利用者がまとめ先の名前を変えていたら、記法をまとめない", async () => {
+    const review = migrations.find((item) => item.name.startsWith("0014"));
+    const at = "2027-01-02T00:00:00.000Z";
+    await env.DB.batch([
+      env.DB.prepare("UPDATE subcategories SET name = 'チームのデザイン規約' WHERE id = 'frontend.pattern'"),
+      env.DB.prepare(
+        `INSERT INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at)
+         VALUES ('language.markup', 'frontend', '画面の書き方の記法', 3, 'user', 1, ?1)`,
+      ).bind(at),
+      env.DB.prepare(
+        `INSERT INTO techs (id, name, name_key, status, status_by, category_id, classified_by, created_at, updated_at)
+         VALUES ('ripple', 'Ripple', 'ripple', 'unrated', 'model', 'frontend', 'user', ?1, ?1)`,
+      ).bind(at),
+      env.DB.prepare("INSERT INTO tech_subcategories (tech_id, subcategory_id) VALUES ('ripple', 'language.markup')"),
+    ]);
+
+    await env.DB.batch((review?.queries ?? []).map((query) => env.DB.prepare(query)));
+
+    const placed = await env.DB.prepare(
+      "SELECT s.name FROM tech_subcategories ts JOIN subcategories s ON s.id = ts.subcategory_id WHERE ts.tech_id = 'ripple'",
+    ).all();
+    expect(placed.results).toEqual([{ name: "画面の書き方の記法" }]);
+  });
 });
 
 async function rows() {
