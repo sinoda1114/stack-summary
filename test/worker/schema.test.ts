@@ -81,17 +81,18 @@ describe("D1 の初期スキーマ", () => {
   it("見直した小分類が、新しい名前、大分類、並びで入る", async () => {
     const named = await env.DB.prepare(
       `SELECT id, category_id, name FROM subcategories
-       WHERE id IN ('backend.web', 'dev-tools.browser-test', 'dev-tools.computer-use', 'devops.monitoring', 'infra.hosting', 'infra.vps', 'language.markup', 'devops.log')
+       WHERE id IN ('backend.web', 'dev-tools.browser-test', 'dev-tools.computer-use', 'devops.monitoring', 'infra.hosting', 'infra.vps', 'devops.log', 'ai-dev-tools.orchestrate', 'ai-app.framework')
        ORDER BY id`,
     ).all<{ id: string; category_id: string; name: string }>();
     expect(named.results).toEqual([
+      { id: "ai-app.framework", category_id: "ai-app", name: "エージェントのフレームワーク" },
+      { id: "ai-dev-tools.orchestrate", category_id: "ai-dev-tools", name: "並列エージェントの作業環境" },
       { id: "backend.web", category_id: "backend", name: "バックエンドフレームワーク" },
       { id: "dev-tools.browser-test", category_id: "dev-tools", name: "E2E テスト" },
       { id: "dev-tools.computer-use", category_id: "dev-tools", name: "Computer Use" },
       { id: "devops.monitoring", category_id: "devops", name: "監視・ログ・エラー追跡" },
       { id: "infra.hosting", category_id: "infra", name: "アプリのホスティング" },
       { id: "infra.vps", category_id: "infra", name: "VPS・クラウド基盤" },
-      { id: "language.markup", category_id: "frontend", name: "画面の書き方の記法" },
     ]);
 
     const orders = await env.DB.prepare(
