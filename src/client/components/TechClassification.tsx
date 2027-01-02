@@ -18,23 +18,24 @@ export type TechClassificationFields = {
 type Category = { id: string; name: string };
 type Subcategory = { id: string; name: string; categoryId: string };
 
-type Draft = {
-  categoryId: string | null;
-  subcategoryIds: string[];
-  tags: Record<TagKind, string[]>;
-};
+type Place = { categoryId: string | null; subcategoryIds: string[] };
+
+type Draft = Place & { tags: Record<TagKind, string[]> };
 
 export function TechClassification<T extends TechClassificationFields>(props: {
   tech: T;
   readOnly: boolean;
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
   onSaved: (tech: T) => void;
 }) {
-  const { tech } = props;
+  const { tech, saving, setSaving } = props;
   const [categories, setCategories] = useState<Category[]>([]);
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
-  const [draft, setDraft] = useState(() => draftOf(tech));
+  // 変えた項目だけを持つ。画面を開いた後で変わった値を、ほかの項目の保存のついでに戻さない。
+  const [placeDraft, setPlaceDraft] = useState<Place | null>(null);
+  const [tagDrafts, setTagDrafts] = useState<Partial<Draft["tags"]>>({});
   const [loaded, setLoaded] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -85,7 +86,33 @@ export function TechClassification<T extends TechClassificationFields>(props: {
     );
   }
 
-  const patch = changes(draftOf(tech), draft);
+  const saved = draftOf(tech);
+  const tagsOf = (kind: TagKind) => tagDrafts[kind] ?? saved.tags[kind];
+  const draft: Draft = {
+    ...saved,
+    ...placeDraft,
+    tags: { topic: tagsOf("topic"), vendor: tagsOf("vendor"), project: tagsOf("project") },
+  };
+  const patch = changes(saved, draft);
+
+  function chooseCategory(categoryId: string | null): void {
+    if (categoryId === draft.categoryId) {
+      return;
+    }
+    if (categoryId === saved.categoryId) {
+      setPlaceDraft(null);
+      return;
+    }
+    const placed = subcategories.some(
+      (item) => item.categoryId === categoryId && draft.subcategoryIds.includes(item.id),
+    );
+    setPlaceDraft({ categoryId, subcategoryIds: placed ? draft.subcategoryIds : [] });
+  }
+
+  function chooseSubcategories(subcategoryIds: string[]): void {
+    const place = { categoryId: draft.categoryId, subcategoryIds };
+    setPlaceDraft(samePlace(saved, place) ? null : place);
+  }
 
   async function save(): Promise<void> {
     setSaving(true);
@@ -100,7 +127,8 @@ export function TechClassification<T extends TechClassificationFields>(props: {
       setNotice(result.error.message);
       return;
     }
-    setDraft(draftOf(result.data));
+    setPlaceDraft(null);
+    setTagDrafts({});
     setNotice("分類とタグを保存しました");
     props.onSaved(result.data);
   }
@@ -115,14 +143,7 @@ export function TechClassification<T extends TechClassificationFields>(props: {
         disabled={saving || !loaded}
         data={categories.map((category) => ({ value: category.id, label: category.name }))}
         value={draft.categoryId}
-        onChange={(categoryId) => {
-          if (categoryId !== draft.categoryId) {
-            const placed = subcategories.some(
-              (item) => item.categoryId === categoryId && draft.subcategoryIds.includes(item.id),
-            );
-            setDraft({ ...draft, categoryId, subcategoryIds: placed ? draft.subcategoryIds : [] });
-          }
-        }}
+        onChange={chooseCategory}
       />
       <MultiSelect
         label="小分類"
@@ -135,7 +156,7 @@ export function TechClassification<T extends TechClassificationFields>(props: {
             .map((subcategory) => ({ value: subcategory.id, label: subcategory.name })),
         }))}
         value={draft.subcategoryIds}
-        onChange={(subcategoryIds) => setDraft({ ...draft, subcategoryIds })}
+        onChange={chooseSubcategories}
       />
       {TAG_KINDS.map((kind) => (
         <TagsInput
@@ -144,7 +165,7 @@ export function TechClassification<T extends TechClassificationFields>(props: {
           disabled={saving}
           splitChars={[]}
           value={draft.tags[kind]}
-          onChange={(names) => setDraft({ ...draft, tags: { ...draft.tags, [kind]: names } })}
+          onChange={(names) => setTagDrafts({ ...tagDrafts, [kind]: sameMembers(saved.tags[kind], names) ? undefined : names })}
         />
       ))}
       {modelTagLine}
@@ -177,10 +198,7 @@ function changes(saved: Draft, draft: Draft) {
     subcategoryIds?: string[];
     tags?: { name: string; kind: TagKind }[];
   } = {};
-  if (
-    saved.categoryId !== draft.categoryId ||
-    !sameMembers(saved.subcategoryIds, draft.subcategoryIds)
-  ) {
+  if (!samePlace(saved, draft)) {
     patch.categoryId = draft.categoryId;
     patch.subcategoryIds = draft.subcategoryIds;
   }
@@ -188,6 +206,10 @@ function changes(saved: Draft, draft: Draft) {
     patch.tags = TAG_KINDS.flatMap((kind) => draft.tags[kind].map((name) => ({ name, kind })));
   }
   return patch;
+}
+
+function samePlace(left: Place, right: Place): boolean {
+  return left.categoryId === right.categoryId && sameMembers(left.subcategoryIds, right.subcategoryIds);
 }
 
 function sameMembers(left: readonly string[], right: readonly string[]): boolean {

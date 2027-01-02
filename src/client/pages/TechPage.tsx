@@ -50,6 +50,7 @@ function TechView() {
   const [reasonDraft, setReasonDraft] = useState<string | null>(null);
   const [siteUrlDraft, setSiteUrlDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // 分類とタグの保存とも共有し、1 つずつ保存する。応答の順が入れ替わると、古い内容が画面に残る。
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -168,7 +169,14 @@ function TechView() {
           分類とタグ
         </Title>
         <div className="section-card">
-          <TechClassification key={detail.id} tech={detail} readOnly={mobile} onSaved={(next) => show(next, saved)} />
+          <TechClassification
+            key={detail.id}
+            tech={detail}
+            readOnly={mobile}
+            saving={saving}
+            setSaving={setSaving}
+            onSaved={(next) => show(next, saved)}
+          />
         </div>
       </section>
       {mobile ? null : (
