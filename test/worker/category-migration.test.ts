@@ -47,12 +47,12 @@ describe("15 個の大分類への移行", () => {
   it("本番に先に入れた見直しと 0004 が重なっても、小分類と利用者が変えた名前は変わらない", async () => {
     const review = migrations.find((item) => item.name.startsWith("0004"));
     await env.DB.prepare("UPDATE subcategories SET name = 'Git の置き場' WHERE id = 'dev-tools.git-host'").run();
-    const before = await env.DB.prepare("SELECT * FROM subcategories ORDER BY id").all();
+    const before = await env.DB.prepare("SELECT id, category_id, name, created_by, reviewed FROM subcategories ORDER BY id").all();
 
     await env.DB.batch((review?.queries ?? []).map((query) => env.DB.prepare(query)));
 
     expect(review?.queries.length).toBeGreaterThan(0);
-    const after = await env.DB.prepare("SELECT * FROM subcategories ORDER BY id").all();
+    const after = await env.DB.prepare("SELECT id, category_id, name, created_by, reviewed FROM subcategories ORDER BY id").all();
     expect(after.results).toEqual(before.results);
   });
 
@@ -60,6 +60,10 @@ describe("15 個の大分類への移行", () => {
     const review = migrations.find((item) => item.name.startsWith("0006"));
     const at = "2026-12-25T00:00:00.000Z";
     await env.DB.batch([
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at)
+         VALUES ('language.markup', 'frontend', '画面の書き方の記法', 3, 'user', 1, ?1)`,
+      ).bind(at),
       env.DB.prepare("DELETE FROM subcategories WHERE id = 'language.lang'"),
       env.DB.prepare("UPDATE subcategories SET name = 'サーバーの枠組み' WHERE id = 'backend.web'"),
       env.DB.prepare("UPDATE subcategories SET name = '監視・エラー追跡' WHERE id = 'devops.monitoring'"),
@@ -195,6 +199,79 @@ describe("15 個の大分類への移行", () => {
       `SELECT t.category_id, ts.subcategory_id FROM techs t JOIN tech_subcategories ts ON ts.tech_id = t.id WHERE t.id = 'sanity'`,
     ).all();
     expect(placed.results).toEqual([{ category_id: "external-api", subcategory_id: "external-api.cms" }]);
+  });
+  it("0014 は、小分類を分け、記法を画面の設計・書き方へまとめ、技術の入った置き場と利用者が変えた名前を残す", async () => {
+    const review = migrations.find((item) => item.name.startsWith("0014"));
+    const at = "2027-01-02T00:00:00.000Z";
+    await env.DB.batch([
+      env.DB.prepare(
+        "DELETE FROM subcategories WHERE id IN ('app.asset', 'app.design-ref', 'ai-dev-tools.cloud-fleet', 'ai-dev-tools.teamwork', 'ai-dev-tools.factory', 'ai-app.framework')",
+      ),
+      env.DB.prepare(
+        `INSERT INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at) VALUES
+           ('app.design', 'app', '画像・デザイン', 7, 'user', 1, ?1),
+           ('ai-dev-tools.orchestrate', 'ai-dev-tools', '複数エージェントの管理', 6, 'user', 1, ?1),
+           ('ai-app.kit', 'ai-app', 'エージェント開発キット', 1, 'user', 1, ?1),
+           ('ai-app.tool', 'ai-app', '道具箱', 2, 'user', 1, ?1),
+           ('ai-model.benchmark', 'ai-model', '性能の比較', 11, 'user', 1, ?1),
+           ('language.markup', 'frontend', '画面の書き方の記法', 3, 'user', 1, ?1),
+           ('backend.auth-spec', 'backend', '認証の規格', 7, 'user', 1, ?1),
+           ('security.standard', 'security', '監査・規制の基準', 9, 'user', 1, ?1),
+           ('reference.term', 'reference', '言葉の意味', 1, 'user', 1, ?1),
+           ('factory-by-user', 'ai-dev-tools', 'Software Factory', 15, 'user', 1, ?1)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name`,
+      ).bind(at),
+      env.DB.prepare(
+        `INSERT INTO techs (id, name, name_key, status, status_by, category_id, classified_by, created_at, updated_at) VALUES
+           ('tsrx', 'TSRX', 'tsrx', 'unrated', 'model', 'frontend', 'user', ?1, ?1),
+           ('oidc', 'OIDC', 'oidc', 'unrated', 'model', 'backend', 'user', ?1, ?1)`,
+      ).bind(at),
+      env.DB.prepare(
+        "INSERT INTO tech_subcategories (tech_id, subcategory_id) VALUES ('tsrx', 'language.markup'), ('oidc', 'backend.auth-spec')",
+      ),
+    ]);
+    const queries = review?.queries ?? [];
+    expect(queries.length).toBeGreaterThan(0);
+
+    await env.DB.batch(queries.map((query) => env.DB.prepare(query)));
+    const once = await env.DB.prepare("SELECT * FROM subcategories ORDER BY id").all();
+    await env.DB.batch(queries.map((query) => env.DB.prepare(query)));
+
+    expect((await env.DB.prepare("SELECT * FROM subcategories ORDER BY id").all()).results).toEqual(once.results);
+    const named = await env.DB.prepare(
+      `SELECT id, name FROM subcategories
+       WHERE id IN ('app.design', 'app.design-ref', 'app.asset', 'ai-dev-tools.orchestrate', 'ai-dev-tools.cloud-fleet',
+                    'ai-dev-tools.teamwork', 'ai-dev-tools.factory', 'factory-by-user', 'ai-app.kit', 'ai-app.framework',
+                    'ai-app.tool', 'ai-model.benchmark', 'language.markup', 'backend.auth-spec', 'security.standard',
+                    'reference.term', 'ai-model.context', 'reference.principle')
+       ORDER BY id`,
+    ).all();
+    expect(named.results).toEqual([
+      { id: "ai-app.framework", name: "エージェントのフレームワーク" },
+      { id: "ai-app.kit", name: "AI の SDK・ライブラリ" },
+      { id: "ai-app.tool", name: "道具箱" },
+      { id: "ai-dev-tools.cloud-fleet", name: "クラウドで任せるエージェント群" },
+      { id: "ai-dev-tools.orchestrate", name: "並列エージェントの作業環境" },
+      { id: "ai-dev-tools.teamwork", name: "人とエージェントの共同作業" },
+      { id: "ai-model.benchmark", name: "AI ベンチマーク" },
+      { id: "app.asset", name: "画像・素材づくり" },
+      { id: "app.design", name: "UI デザインツール" },
+      { id: "app.design-ref", name: "デザインの実例集" },
+      { id: "backend.auth-spec", name: "認証の規格" },
+      { id: "factory-by-user", name: "Software Factory" },
+      { id: "reference.term", name: "言葉の意味" },
+    ]);
+    const placed = await env.DB.prepare(
+      "SELECT tech_id, subcategory_id FROM tech_subcategories WHERE tech_id IN ('tsrx', 'oidc') ORDER BY tech_id",
+    ).all();
+    expect(placed.results).toEqual([
+      { tech_id: "oidc", subcategory_id: "backend.auth-spec" },
+      { tech_id: "tsrx", subcategory_id: "frontend.pattern" },
+    ]);
+    const orders = await env.DB.prepare(
+      `SELECT id FROM subcategories WHERE id IN ('app.design', 'app.design-ref', 'app.asset', 'app.launcher') ORDER BY sort_order`,
+    ).all<{ id: string }>();
+    expect(orders.results.map((row) => row.id)).toEqual(["app.design", "app.design-ref", "app.asset", "app.launcher"]);
   });
 });
 
