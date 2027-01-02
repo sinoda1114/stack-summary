@@ -1,4 +1,4 @@
-import type { ExtractTechOutput } from "../ai/prompts/extract.v1";
+import type { ExtractTechOutput } from "../ai/prompts/extract.v2";
 import type { SplitMemo, SplitPart } from "../ai/split-memos";
 import type { SavedMemo } from "../db/memos";
 import {
@@ -8,6 +8,7 @@ import {
   extractSavedMemo,
   failImport,
   finishImport,
+  loadOfferedTags,
   loadSavedImport,
   markImportProcessing,
   saveImportMemos,
@@ -41,17 +42,19 @@ export async function executeImport(
       ? await step.do("resume", IMPORT_STEP_RETRY, () => loadSavedImport(runner, importId))
       : null;
     const { memos, skippedCount } = saved ?? (await splitAndSave(step, runner, importId));
+    // 抽出で見せた一覧と、保存で照らす一覧を同じにする。
+    const tags = await step.do("tags", IMPORT_STEP_RETRY, () => loadOfferedTags(runner));
     const pairs: { memo: SavedMemo; extracted: ExtractTechOutput }[] = [];
     for (const memo of memos) {
       const extracted = await step.do(
         `extract:${memo.id}`,
         IMPORT_STEP_RETRY,
-        () => extractSavedMemo(runner, memo),
+        () => extractSavedMemo(runner, memo, tags),
       );
       pairs.push({ memo, extracted });
     }
     const applied = await step.do("resolve", IMPORT_STEP_RETRY, () =>
-      applyExtractions(runner, importId, pairs),
+      applyExtractions(runner, importId, pairs, tags),
     );
     const unclassified: string[] = [];
     // 1 ステップの制限時間は既定で 10 分。技術が多くても収まり、やり直しも小さく済むように分ける。
