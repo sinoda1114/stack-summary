@@ -7,7 +7,7 @@ import { OverviewPage } from "../../src/client/pages/OverviewPage";
 import { SettingsPage } from "../../src/client/pages/SettingsPage";
 import type { TechStatus } from "../../src/shared/labels";
 
-const UNDO = { saved: "before" };
+const UNDO = { saved: "before", before: "adopted" };
 
 let saved: { url: string; body: unknown }[];
 

@@ -12,6 +12,8 @@ type Call = { method: string; url: string; body: unknown };
 let calls: Call[];
 let refuse: { code: string; message: string } | null;
 let offline: boolean;
+/** サーバーが返す控え。before は、書く直前に保存されていた値。 */
+let undo: { saved: string; before?: unknown };
 let shown: OverviewCategory[];
 /** 保存を止めておくときに、止めた保存を順に再開する関数をためる。 */
 let held: (() => void)[] | null;
@@ -20,6 +22,7 @@ beforeEach(() => {
   calls = [];
   refuse = null;
   offline = false;
+  undo = { saved: "before" };
   shown = overview();
   held = null;
   vi.stubGlobal("scrollTo", () => undefined);
@@ -50,7 +53,7 @@ beforeEach(() => {
       await new Promise<void>((resume) => waiting.push(resume));
     }
     return refuse === null
-      ? Response.json({ success: true, data: { id: "made", undo: { saved: "before" } }, error: null })
+      ? Response.json({ success: true, data: { id: "made", undo }, error: null })
       : Response.json({ success: false, data: null, error: refuse }, { status: 409 });
   });
 });
@@ -73,7 +76,7 @@ describe("全体図の上での編集", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
     expect(await screen.findByText("元に戻しました")).toBeTruthy();
-    expect(calls.at(-1)).toEqual({ method: "POST", url: "/api/arrangement/restore", body: { saved: "before" } });
+    expect(calls.at(-1)).toEqual({ method: "POST", url: "/api/arrangement/restore", body: undo });
     await waitFor(() => expect(names("lang")).toEqual(["Bash", "Bend", "Rust"]));
   });
 
@@ -208,7 +211,7 @@ describe("全体図の上での編集", () => {
     await waitFor(() =>
       expect(calls).toEqual([
         { method: "DELETE", url: "/api/techs/bash", body: null },
-        { method: "POST", url: "/api/techs/restore", body: { saved: "before" } },
+        { method: "POST", url: "/api/techs/restore", body: undo },
       ]),
     );
   });
@@ -257,6 +260,7 @@ describe("全体図の上での編集", () => {
 
   it("5 の次は 0 に戻り、元に戻すと 5 になる", async () => {
     shown[0]?.subcategories[0]?.techs.splice(1, 1, { ...item("Bend"), stars: 5 });
+    undo.before = 5;
     await renderPage();
     await userEvent.click(tech("lang", "Bend スター 5"));
     expect(tech("lang", "Bend")).toBeTruthy();
@@ -266,12 +270,13 @@ describe("全体図の上での編集", () => {
     expect(tech("lang", "Bend スター 5")).toBeTruthy();
     expect(calls).toEqual([
       { method: "PATCH", url: "/api/techs/bend", body: { stars: 0 } },
-      { method: "POST", url: "/api/edits/restore", body: { saved: "before" } },
+      { method: "POST", url: "/api/edits/restore", body: undo },
     ]);
   });
 
   it("保存を待つ間に続けて押して 0 に戻っても、直前に見えていた 5 に戻せる", async () => {
     shown[0]?.subcategories[0]?.techs.splice(1, 1, { ...item("Bend"), stars: 3 });
+    undo.before = 5;
     await renderPage();
     held = [];
     await userEvent.click(tech("lang", "Bend スター 3"));
@@ -285,22 +290,23 @@ describe("全体図の上での編集", () => {
     held = [];
     await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
     expect(tech("lang", "Bend スター 5")).toBeTruthy();
-    await waitFor(() => expect(calls.map((call) => call.body)).toEqual([{ stars: 4 }, { stars: 5 }, { stars: 0 }, { saved: "before" }]));
+    await waitFor(() => expect(calls.map((call) => call.body)).toEqual([{ stars: 4 }, { stars: 5 }, { stars: 0 }, undo]));
   });
 
-  it("元に戻した直後に、読み込み直しを待たずに押しても、戻した数から数える", async () => {
+  it("元に戻した直後に、読み込み直しを待たずに押しても、サーバーが戻した数から数える", async () => {
     shown[0]?.subcategories[0]?.techs.splice(1, 1, { ...item("Bend"), stars: 4 });
+    undo.before = 2;
     await renderPage();
     await openPanel("lang", "Bend");
     await userEvent.click(await screen.findByRole("button", { name: "スター 4" }));
     await screen.findByText("Bend のスターを 0 に戻しました");
     held = [];
     await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
-    await userEvent.click(tech("lang", "Bend スター 4"));
+    await userEvent.click(tech("lang", "Bend スター 2"));
     const waiting = held;
     held = null;
     waiting[0]?.();
-    await waitFor(() => expect(calls.map((call) => call.body)).toEqual([{ stars: 0 }, { saved: "before" }, { stars: 5 }]));
+    await waitFor(() => expect(calls.map((call) => call.body)).toEqual([{ stars: 0 }, undo, { stars: 3 }]));
   });
 
   it("0 に戻した後にスターを付け直したら、「元に戻す」を取り下げる", async () => {
@@ -445,7 +451,7 @@ describe("全体図の上での編集", () => {
     await screen.findByText("元に戻しました");
     expect(calls).toEqual([
       { method: "PATCH", url: "/api/subcategories/lang", body: { name: "プログラミング言語" } },
-      { method: "POST", url: "/api/edits/restore", body: { saved: "before" } },
+      { method: "POST", url: "/api/edits/restore", body: undo },
     ]);
 
     refuse = { code: "name_taken", message: "その大分類には、同じ名前の小分類があります" };
@@ -470,7 +476,7 @@ describe("全体図の上での編集", () => {
     expect(calls).toEqual([
       { method: "POST", url: "/api/subcategories/lang/place", body: { categoryId: "base", order: ["runtime", "lang", "empty"] } },
       { method: "POST", url: "/api/subcategories", body: { categoryId: "base", name: "日付" } },
-      { method: "POST", url: "/api/edits/restore", body: { saved: "before" } },
+      { method: "POST", url: "/api/edits/restore", body: undo },
     ]);
   });
 

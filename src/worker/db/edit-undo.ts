@@ -50,7 +50,8 @@ function restoring(db: D1Database, undo: EditUndo, now: string): D1PreparedState
     case "status":
       return db
         .prepare(
-          `UPDATE techs SET status = ?1, own_status = ?2, updated_at = ?3
+          `UPDATE techs SET status = ?1, own_status = ?2,
+             updated_at = CASE COALESCE(own_status, status) WHEN ?5 THEN updated_at ELSE ?3 END
            WHERE id = ?4 AND COALESCE(own_status, status) IN (?5, ?6)
              AND (?2 IS NULL OR ?2 IN (SELECT id FROM tech_statuses))
            RETURNING id`,

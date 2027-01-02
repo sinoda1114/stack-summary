@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OverviewPage } from "../../src/client/pages/OverviewPage";
 
-const UNDO = { saved: "before" };
+const UNDO = { saved: "before", before: 2 };
 
 let saved: unknown[];
 let failing: boolean;

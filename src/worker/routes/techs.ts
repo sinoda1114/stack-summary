@@ -45,11 +45,11 @@ export function registerTechRoutes(app: Hono<{ Bindings: Env }>): void {
         parsed.patch,
         new Date().toISOString(),
       );
-      if (!patched.ok) {
+      const detail = patched.ok ? await loadTechDetail(c.env.DB, c.req.param("id")) : null;
+      if (!patched.ok || detail === null) {
         return c.json(fail("not_found", "技術が見つかりません"), 404);
       }
-      const detail = await loadTechDetail(c.env.DB, c.req.param("id"));
-      return c.json(ok(detail && { ...detail, undo: patched.undo }));
+      return c.json(ok({ ...detail, undo: patched.undo }));
     } catch (error) {
       if (!(error instanceof InvalidTechPatch)) {
         throw error;

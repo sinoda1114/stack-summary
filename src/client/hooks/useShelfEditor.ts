@@ -20,6 +20,9 @@ type Request = () => Promise<ApiResult<unknown>>;
 
 type Undoable = { undo: unknown };
 
+/** before は、サーバーが書く直前に読んだ値。画面が知らない間に変わっていれば、画面の値と違う。 */
+type UndoableTo<T> = { undo: { before: T } };
+
 type Preview = (categories: OverviewCategory[]) => OverviewCategory[];
 
 export type EditNotice = { text: string; failed: boolean; undo: Request | null; undoPreview?: Preview };
@@ -33,8 +36,8 @@ type Edit<T> = {
   starsOf?: string;
   /** 保存を待たずに画面へ出す形。無ければ、保存の後に読み込み直す。 */
   preview?: Preview;
-  /** 元に戻す保存を待たずに画面へ出す形。 */
-  undoPreview?: Preview;
+  /** 保存した結果から、元に戻す保存を待たずに画面へ出す形を作る。 */
+  undoPreview?: (data: T) => Preview;
   /** 画面に出した後も、保存した結果を読み込み直す。 */
   reloads?: true;
 };
@@ -72,7 +75,7 @@ export function useShelfEditor(
       if (saved.success) {
         // 続けて次の操作をしたときは、その結果だけを出す。先の操作の失敗は消さない。
         if (offer.current === mine) {
-          const done = { text: edit.text, failed: false, undo: edit.undo(saved.data), undoPreview: edit.undoPreview };
+          const done = { text: edit.text, failed: false, undo: edit.undo(saved.data), undoPreview: edit.undoPreview?.(saved.data) };
           setNotice((current) => (current?.failed === true ? current : done));
         }
       } else {
@@ -210,16 +213,16 @@ export function useShelfEditor(
     const show = (next: TechStatus): Preview => (current) => withTechChanged(current, tech.id, { status: next });
     run({
       text: status === "unrated" ? `${tech.name} の状態を外しました` : `${tech.name} を「${nameOf(status)}」にしました`,
-      request: () => send<Undoable>("PATCH", `/api/techs/${tech.id}`, { status }),
+      request: () => send<UndoableTo<TechStatus>>("PATCH", `/api/techs/${tech.id}`, { status }),
       undo: restoreEdit,
       preview: show(status),
-      undoPreview: show(tech.status),
+      undoPreview: (data) => (current) => show(data.undo.before)(current),
     });
   }
 
   /** offersUndo は、「元に戻す」を出すか。続けて押して増やす間は出さず、押しすぎて 0 に戻ったときは出す。 */
   function setStars(tech: OverviewTech, stars: number, offersUndo = stars === 0): void {
-    const save = () => send<Undoable>("PATCH", `/api/techs/${tech.id}`, { stars });
+    const save = () => send<UndoableTo<number>>("PATCH", `/api/techs/${tech.id}`, { stars });
     const show = (next: number): Preview => (current) => withTechChanged(current, tech.id, { stars: next });
     if (offersUndo) {
       run({
@@ -229,7 +232,7 @@ export function useShelfEditor(
         undo: restoreEdit,
         preview: show(stars),
         // 続けて押したときに、戻した数から数えられるようにする。
-        undoPreview: show(tech.stars),
+        undoPreview: (data) => (current) => show(data.undo.before)(current),
       });
       return;
     }

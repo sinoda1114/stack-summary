@@ -51,7 +51,7 @@ describe("状態、スター、名前を変えた操作の取り消し", () => {
 
   it.each(EDITS)("%s は、保存の処理の途中に別の画面が保存した値へ戻る", async (_what, path, first, later) => {
     let saved: unknown;
-    const undo = await edit("PATCH", path, first, beforeFirstBatch(async () => {
+    const undo = await edit("PATCH", path, first, interrupted("before", async () => {
       await edit("PATCH", path, later);
       saved = await rows();
     }));
@@ -94,6 +94,14 @@ describe("状態、スター、名前を変えた操作の取り消し", () => {
     expect(await tech()).toMatchObject({ status: "adopted" });
   });
 
+  it("もう戻っている状態の取り消しでは、最終更新を進めない", async () => {
+    const undo = await edit("PATCH", "/api/techs/hono", { status: "adopted" });
+    await restore(undo);
+    await env.DB.prepare("UPDATE techs SET updated_at = ?").bind(NOW).run();
+    expect(await restore(undo)).toBe(200);
+    expect(await tech()).toMatchObject({ status: "unrated", updated_at: NOW });
+  });
+
   it("スターを戻しても、最終更新は変わらない", async () => {
     const undo = await edit("PATCH", "/api/techs/hono", { stars: 3 });
     await restore(undo);
@@ -115,6 +123,11 @@ describe("状態、スター、名前を変えた操作の取り消し", () => {
     const saved = await rows();
     expect(await restore(undo)).toBe(409);
     expect(await rows()).toEqual(saved);
+  });
+
+  it("保存した直後に技術が消えたら、控えの無い成功ではなく 404 を返す", async () => {
+    const db = interrupted("after", () => env.DB.prepare("DELETE FROM techs").run());
+    expect((await call("PATCH", "/api/techs/hono", { stars: 3 }, db)).status).toBe(404);
   });
 
   it("技術が消えていたら 409、形の違う控えは 400", async () => {
@@ -204,16 +217,22 @@ function tech(): Promise<unknown> {
   ).first();
 }
 
-function beforeFirstBatch(save: () => Promise<void>): D1Database {
-  let pending: (() => Promise<void>) | null = save;
+function interrupted(when: "before" | "after", save: () => Promise<unknown>): D1Database {
+  let pending: (() => Promise<unknown>) | null = save;
   return new Proxy(env.DB, {
     get(db, key) {
       if (key === "batch") {
         return async (statements: D1PreparedStatement[]) => {
           const interrupt = pending;
           pending = null;
-          await interrupt?.();
-          return db.batch(statements);
+          if (when === "before") {
+            await interrupt?.();
+          }
+          const results = await db.batch(statements);
+          if (when === "after") {
+            await interrupt?.();
+          }
+          return results;
         };
       }
       const value: unknown = Reflect.get(db, key);
