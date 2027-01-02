@@ -11,7 +11,7 @@ import {
   type SplitMemo,
   type SplitPart,
 } from "../ai/split-memos";
-import type { ExtractTechOutput } from "../ai/prompts/extract.v1";
+import type { ExtractTechOutput } from "../ai/prompts/extract.v2";
 import {
   findImportById,
   updateImport,
@@ -22,7 +22,8 @@ import {
   writeModelAnnotations,
 } from "../db/model-annotations";
 import { listImportMemos, upsertSplitMemo, type SavedMemo } from "../db/memos";
-import { upsertTag } from "../db/tags";
+import { listTechTags } from "../db/tags";
+import { tagNameKey } from "../../shared/tag-name";
 import {
   classifyTechRow,
   listCategories,
@@ -139,6 +140,7 @@ export async function extractSavedMemo(
     model: runner.modelLight,
     title: memo.title,
     body: memo.body,
+    tagNames: (await listTechTags(runner.db)).map((tag) => tag.name),
   });
 }
 
@@ -157,6 +159,9 @@ export async function applyExtractions(
   const rows =
     runner.matchNear === undefined ? [] : await listAliasRows(runner.db);
   const techs: TechToClassify[] = [];
+  const tagIdOf = new Map(
+    (await listTechTags(runner.db)).map((tag) => [tagNameKey(tag.name), tag.id]),
+  );
   for (const pair of pairs) {
     for (const tech of pair.extracted.techs) {
       const context = `${pair.memo.title}\n${pair.memo.body}`;
@@ -201,7 +206,8 @@ export async function applyExtractions(
       if (resolved.created || incomingKey === resolved.nameKey) {
         fold.notes.push({
           memoId: pair.memo.id,
-          tagIds: await tagIdsFor(runner.db, tech.tags),
+          // 一覧に無い名前は捨てる。AI に新しいタグを作らせると、1 件だけのタグが増える。
+          tagIds: tech.tags.flatMap((name) => tagIdOf.get(tagNameKey(name)) ?? []),
         });
       }
       folded.set(resolved.techId, fold);
@@ -392,20 +398,6 @@ type FoldedTech = {
   aliases: Map<string, { key: string; label: string }>;
   notes: { memoId: string; tagIds: string[] }[];
 };
-
-async function tagIdsFor(
-  db: D1Database,
-  tags: readonly { name: string; kind: "topic" | "vendor" | "project" }[],
-): Promise<string[]> {
-  const tagIds: string[] = [];
-  for (const tag of tags) {
-    if (tag.name.trim().length === 0) {
-      continue;
-    }
-    tagIds.push(await upsertTag(db, { name: tag.name, kind: tag.kind }));
-  }
-  return tagIds;
-}
 
 function rememberAliases(
   resolved: { techId: string; name: string; aliases: readonly { key: string; label: string }[] },

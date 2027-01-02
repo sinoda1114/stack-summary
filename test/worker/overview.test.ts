@@ -138,7 +138,7 @@ describe("全体図と技術詳細", () => {
       ]);
     }
 
-    expect(await listTechTags(env.DB)).toEqual([{ name: "Security" }]);
+    expect(await listTechTags(env.DB)).toEqual([{ id: "Security", name: "Security" }]);
     const tagged = await loadOverview(env.DB, { status: null, tag: "Security", q: null });
     expect(tagged[0]?.subcategories[0]?.techs.map((tech) => tech.name)).toEqual(["Hono", "Motia"]);
   });

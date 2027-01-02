@@ -1,4 +1,4 @@
-import { shownTagNames, tagDisplayName, tagNameKey } from "../../shared/tag-name";
+import { shownTags, tagDisplayName, tagNameKey } from "../../shared/tag-name";
 
 export type TagKind = "topic" | "vendor" | "project";
 
@@ -37,18 +37,18 @@ export async function upsertTag(
   return raced;
 }
 
-// 絞り込みは種類を分けないので、同じ名前のタグは 1 つにまとめる。
-export async function listTechTags(db: D1Database): Promise<{ name: string }[]> {
+/** 技術に付いているタグ。絞り込みも AI の選択肢も種類を分けないので、同じ名前は 1 つにまとめる。 */
+export async function listTechTags(db: D1Database): Promise<{ id: string; name: string }[]> {
   const listed = await db
     .prepare(
-      `SELECT name FROM tags
+      `SELECT id, name FROM tags
        WHERE id IN (SELECT tag_id FROM tech_tags)
        ORDER BY name_key IS NULL, name`,
     )
-    .all<{ name: string }>();
-  return [...shownTagNames(listed.results).values()]
-    .sort((left, right) => left.localeCompare(right, "ja"))
-    .map((name) => ({ name }));
+    .all<{ id: string; name: string }>();
+  return [...shownTags(listed.results).values()].sort((left, right) =>
+    left.name.localeCompare(right.name, "ja"),
+  );
 }
 
 async function findTag(

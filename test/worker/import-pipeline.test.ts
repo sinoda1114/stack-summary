@@ -136,18 +136,52 @@ describe("取り込み", () => {
         runner(scripted([splitBody(text, 0), extractBody(name, "subject", aliases, vendor)]).generator),
         await queue(text),
       );
+    await offerTags(["Cloudflare", "Edge"]);
     await importTechs("Cloudflare Workers（CFW）を使う", "Cloudflare Workers", ["CFW"], "Cloudflare");
     await importTechs("Cloudflare Workers をまた見た", "Cloudflare Workers", ["workerd"], "Edge");
     await importTechs("CFW が速い", "CFW", [], "Cloudflare");
 
-    const techs = await env.DB.prepare("SELECT name FROM techs").all();
+    const techs = await env.DB.prepare("SELECT name FROM techs WHERE id <> 'holder'").all();
     expect(techs.results).toEqual([{ name: "Cloudflare Workers" }]);
     const aliases = await env.DB.prepare("SELECT alias FROM tech_aliases ORDER BY alias_key").all();
     expect(aliases.results).toEqual([{ alias: "CFW" }, { alias: "Cloudflare Workers" }, { alias: "workerd" }]);
     const tags = await env.DB.prepare(
-      "SELECT g.name FROM tech_tags tt JOIN tags g ON g.id = tt.tag_id ORDER BY g.name",
+      "SELECT g.name FROM tech_tags tt JOIN tags g ON g.id = tt.tag_id WHERE tt.tech_id <> 'holder' ORDER BY g.name",
     ).all();
     expect(tags.results).toEqual([{ name: "Cloudflare" }, { name: "Edge" }]);
+  });
+
+  it("AI には今あるタグを渡し、一覧に無い名前は捨て、表記の違いは今のタグにそろえる", async () => {
+    await offerTags(["Cloudflare", "オープンソース"]);
+    const script = scripted([
+      splitBody("題", 0),
+      JSON.stringify({
+        techs: [
+          { name: "Hono", relation: "subject", aliases: [], tags: ["cloudflare", "オープンソース", "Web framework"] },
+        ],
+      }),
+    ]);
+    await executeImport(immediateStep(), runner(script.generator), await queue("Hono がよい"));
+    expect(script.requests[1]?.system).toContain("- Cloudflare");
+    expect(await tagsOf("Hono")).toEqual(["Cloudflare", "オープンソース"]);
+    expect((await env.DB.prepare("SELECT name FROM tags ORDER BY name").all()).results).toEqual([
+      { name: "Cloudflare" },
+      { name: "オープンソース" },
+    ]);
+  });
+
+  it("利用者がタグを決めた技術には、後の取り込みで AI のタグを足さない", async () => {
+    await offerTags(["Cloudflare", "Edge"]);
+    const importHono = async (text: string, tag: string) =>
+      executeImport(
+        immediateStep(),
+        runner(scripted([splitBody(text, 0), extractBody("Hono", "subject", [], tag)]).generator),
+        await queue(text),
+      );
+    await importHono("Hono がよい", "Cloudflare");
+    await env.DB.prepare("UPDATE tech_tags SET source = 'user' WHERE tech_id <> 'holder'").run();
+    await importHono("Hono をまた見た", "Edge");
+    expect(await tagsOf("Hono")).toEqual(["Cloudflare"]);
   });
 
   it("分類の答えが形に合わない技術があっても、取り込みを終えて名前を残す", async () => {
@@ -290,6 +324,7 @@ describe("取り込み", () => {
   it("再処理は利用者の別名と分類と既存の関係を残し、モデルの別名だけ入れ直す", async () => {
     await insertSubcategory("sub-user", "backend", "利用者");
     await insertSubcategory("sub-model", "backend", "モデル");
+    await offerTags(["Cloudflare", "Edge"]);
     const importId = await queue("Hono を比較した");
     await executeImport(
       immediateStep(),
@@ -301,7 +336,7 @@ describe("取り込み", () => {
       ),
       importId,
     );
-    const tech = await env.DB.prepare("SELECT id FROM techs").first<{ id: string }>();
+    const tech = await env.DB.prepare("SELECT id FROM techs WHERE id <> 'holder'").first<{ id: string }>();
     if (tech === null) {
       throw new Error("技術がありません");
     }
@@ -345,7 +380,7 @@ describe("取り込み", () => {
     expect(aliases.results.map((row) => row.alias_key)).toEqual(["hono", "keepme", "newname"]);
     expect(aliases.results.find((row) => row.alias_key === "keepme")?.source).toBe("user");
     const tags = await env.DB.prepare(
-      "SELECT g.name FROM tech_tags tt JOIN tags g ON g.id = tt.tag_id",
+      "SELECT g.name FROM tech_tags tt JOIN tags g ON g.id = tt.tag_id WHERE tt.tech_id <> 'holder'",
     ).all();
     expect(tags.results).toEqual([{ name: "Edge" }]);
     const relation = await env.DB.prepare("SELECT relation FROM memo_techs").first<{
@@ -670,7 +705,7 @@ describe("取り込み", () => {
             name: "Hono",
             relation: "subject",
             aliases: ["honojs"],
-            tags: [{ name: "Cloudflare", kind: "vendor" }],
+            tags: ["Cloudflare"],
           },
           {
             name: "Cloudflare Workers",
@@ -826,6 +861,35 @@ function splitBody(title: string, skippedCount: number, to = 1): string {
   });
 }
 
+/** AI が選べるタグ。技術に付いているものだけが一覧に入るので、置き場の技術に付ける。 */
+async function offerTags(names: readonly string[]): Promise<void> {
+  await env.DB.prepare(
+    "INSERT INTO techs (id, name, name_key, created_at, updated_at) VALUES ('holder', '置き場', '置き場', ?, ?)",
+  )
+    .bind(NOW, NOW)
+    .run();
+  for (const name of names) {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tags (id, name, kind, name_key) VALUES (?, ?, 'vendor', ?)").bind(
+        name,
+        name,
+        name.toLowerCase(),
+      ),
+      env.DB.prepare("INSERT INTO tech_tags (tech_id, tag_id, source) VALUES ('holder', ?, 'user')").bind(name),
+    ]);
+  }
+}
+
+async function tagsOf(techName: string): Promise<string[]> {
+  const found = await env.DB.prepare(
+    `SELECT g.name FROM tech_tags tt JOIN tags g ON g.id = tt.tag_id
+     JOIN techs t ON t.id = tt.tech_id WHERE t.name = ? ORDER BY g.name`,
+  )
+    .bind(techName)
+    .all<{ name: string }>();
+  return found.results.map((row) => row.name);
+}
+
 function extractBody(
   name: string,
   relation: "subject" | "comparison" | "mention",
@@ -838,7 +902,7 @@ function extractBody(
         name,
         relation,
         aliases,
-        tags: [{ name: vendor, kind: "vendor" }],
+        tags: [vendor],
       },
     ],
   });

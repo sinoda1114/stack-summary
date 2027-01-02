@@ -325,7 +325,7 @@ describe("別名の照合と新機能の解決", () => {
               name: "Workers",
               aliases: [],
               relation: "subject",
-              tags: [{ name: "新しいタグ", kind: "topic" }],
+              tags: ["新しいタグ"],
             },
           ],
         },

@@ -1,4 +1,4 @@
-import type { ExtractTechOutput } from "../ai/prompts/extract.v1";
+import type { ExtractTechOutput } from "../ai/prompts/extract.v2";
 import type { SplitMemo, SplitPart } from "../ai/split-memos";
 import type { SavedMemo } from "../db/memos";
 import {
