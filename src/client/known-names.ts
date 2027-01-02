@@ -2,7 +2,7 @@
  * 小分類ごとの、誰でも知っている代表の名前。小分類の名前だけでは中身が浮かばないときの手がかりにする。
  * 小分類の ID で引く。利用者が足した小分類と、代表が思い当たらない小分類には無い。
  */
-const KNOWN: Readonly<Record<string, readonly string[]>> = {
+export const KNOWN_NAMES: Readonly<Record<string, readonly string[]>> = {
   "language.lang": ["Rust", "Go"],
   "language.formal": ["Coq", "TLA+"],
   "language.runtime": ["Node.js"],
@@ -171,5 +171,5 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
 /** 小分類の下に添える代表の名前。その小分類にもう登録してある名前は出さない。 */
 export function knownNames(subcategoryId: string, registered: readonly string[]): string[] {
   const taken = new Set(registered.map((name) => name.toLowerCase()));
-  return (KNOWN[subcategoryId] ?? []).filter((name) => !taken.has(name.toLowerCase()));
+  return (KNOWN_NAMES[subcategoryId] ?? []).filter((name) => !taken.has(name.toLowerCase()));
 }
