@@ -29,7 +29,7 @@ export function registerSubcategoryRoutes(app: Hono<{ Bindings: Env }>): void {
       const status = created.code === "name_taken" ? 409 : created.code === "not_found" ? 404 : 400;
       return c.json(fail(created.code, created.code === "name_taken" ? NAME_TAKEN : "小分類を作れません"), status);
     }
-    return c.json(ok({ id: created.id }), 201);
+    return c.json(ok({ id: created.id, undo: created.undo }), 201);
   });
 
   app.patch("/api/subcategories/:id", async (c) => {
@@ -64,7 +64,7 @@ export function registerSubcategoryRoutes(app: Hono<{ Bindings: Env }>): void {
       const status = updated.code === "name_taken" ? 409 : updated.code === "not_found" ? 404 : 400;
       return c.json(fail(updated.code, updated.code === "name_taken" ? NAME_TAKEN : "小分類を更新できません"), status);
     }
-    return c.json(ok({ id: c.req.param("id") }));
+    return c.json(ok({ id: c.req.param("id"), undo: updated.undo }));
   });
 
   app.post("/api/subcategories/:id/merge", async (c) => {

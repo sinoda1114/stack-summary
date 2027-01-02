@@ -8,6 +8,7 @@ import {
   unplaceTech,
   type ArrangementResult,
 } from "../db/arrangement";
+import { parseEditUndo, restoreEdit } from "../db/edit-undo";
 import { fail, ok, readRecord } from "../http";
 
 const FAILURES = {
@@ -85,6 +86,20 @@ export function registerArrangementRoutes(app: Hono<{ Bindings: Env }>): void {
     }
     const restored = await restoreArrangement(c.env.DB, undo, new Date().toISOString());
     return restored.ok ? c.json(ok({ restored: true })) : failure(c, restored.code);
+  });
+
+  app.post("/api/edits/restore", async (c) => {
+    const undo = parseEditUndo(await readRecord(c.req.raw));
+    if (undo === null) {
+      return c.json(fail("invalid", "元に戻す内容の指定が不正です"), 400);
+    }
+    const restored = await restoreEdit(c.env.DB, undo, new Date().toISOString());
+    if (restored.ok) {
+      return c.json(ok({ restored: true }));
+    }
+    const message =
+      restored.code === "changed" ? "別の画面か取り込みで、後から変わっています" : "同じ名前の分類があります";
+    return c.json(fail(restored.code, message), 409);
   });
 }
 

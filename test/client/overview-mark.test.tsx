@@ -7,6 +7,8 @@ import { OverviewPage } from "../../src/client/pages/OverviewPage";
 import { SettingsPage } from "../../src/client/pages/SettingsPage";
 import type { TechStatus } from "../../src/shared/labels";
 
+const UNDO = { saved: "before", before: "adopted" };
+
 let saved: { url: string; body: unknown }[];
 
 beforeEach(() => {
@@ -25,8 +27,9 @@ beforeEach(() => {
     removeEventListener: () => undefined,
   }));
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (init?.method === "PATCH") {
+    if (init?.method !== undefined) {
       saved.push({ url: String(input), body: JSON.parse(String(init.body)) });
+      return Response.json({ success: true, data: { undo: UNDO }, error: null });
     }
     const url = String(input);
     const data = url.startsWith("/api/overview") ? overview() : url.startsWith("/api/techs/") ? { name: "Hono", aliases: [], reason: "軽いから", siteUrl: null, memos: [] } : [];
@@ -144,7 +147,7 @@ describe("状態とスターの付け方", () => {
     expect(await within(detail).findByText("保守しやすいから")).toBeTruthy();
     await userEvent.click(await screen.findByRole("menuitem", { name: "採用中 外す" }));
     await userEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
-    await waitFor(() => expect(saved.map((call) => call.body)).toEqual([{ status: "unrated" }, { status: "adopted" }]));
+    await waitFor(() => expect(saved.map((call) => call.body)).toEqual([{ status: "unrated" }, UNDO]));
   });
 
   it("前の読み込みが終わらないうちに戻ったら、後から届いた古い説明では上書きしない", async () => {
@@ -184,7 +187,8 @@ describe("状態とスターの付け方", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "見送り" }));
     await screen.findByText("Astro を「見送り」にしました");
     await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
-    await waitFor(() => expect(saved.at(-1)?.body).toEqual({ status: "adopted" }));
+    expect(tech("Astro 採用中")).toBeTruthy();
+    await waitFor(() => expect(saved.at(-1)).toEqual({ url: "/api/edits/restore", body: UNDO }));
   });
 
   it("指の長押しでもメニューが開き、離してもスターは付かない。動かしたときは開かない", async () => {

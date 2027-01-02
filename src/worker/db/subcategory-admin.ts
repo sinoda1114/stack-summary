@@ -1,3 +1,5 @@
+import type { EditUndo } from "./edit-undo";
+
 export type SubcategoryChoice = {
   id: string;
   name: string;
@@ -27,7 +29,7 @@ export async function listSubcategoryChoices(
 export async function createUserSubcategory(
   db: D1Database,
   input: { categoryId: string; name: string; now: string },
-): Promise<{ ok: true; id: string } | { ok: false; code: "invalid" | "not_found" | "name_taken" }> {
+): Promise<{ ok: true; id: string; undo: EditUndo } | { ok: false; code: "invalid" | "not_found" | "name_taken" }> {
   const name = input.name.trim();
   if (name.length === 0) {
     return { ok: false, code: "invalid" };
@@ -62,14 +64,14 @@ export async function createUserSubcategory(
     }
     throw error;
   }
-  return { ok: true, id };
+  return { ok: true, id, undo: { kind: "subcategory_added", id, categoryId: input.categoryId, name } };
 }
 
 export async function patchSubcategory(
   db: D1Database,
   id: string,
   patch: { name?: string; categoryId?: string; reviewed?: boolean; now?: string },
-): Promise<{ ok: true } | { ok: false; code: "not_found" | "invalid" | "name_taken" }> {
+): Promise<{ ok: true; undo?: EditUndo } | { ok: false; code: "not_found" | "invalid" | "name_taken" }> {
   const current = await db
     .prepare("SELECT id, category_id, name FROM subcategories WHERE id = ?")
     .bind(id)
@@ -93,6 +95,7 @@ export async function patchSubcategory(
   }
   const reviewed = patch.reviewed === true ? 1 : null;
   const statements: D1PreparedStatement[] = [
+    db.prepare("SELECT name FROM subcategories WHERE id = ?").bind(id),
     reviewed === null
       ? db
           .prepare("UPDATE subcategories SET name = ?, category_id = ? WHERE id = ?")
@@ -110,14 +113,20 @@ export async function patchSubcategory(
     statements.push(markUserClassified(db, id, patch.now), settleCategories(db, patch.now));
   }
   try {
-    await db.batch(statements);
+    const [read] = await db.batch<{ name: string }>(statements);
+    const before = read?.results[0]?.name;
+    if (before === undefined) {
+      return { ok: false, code: "not_found" };
+    }
+    return patch.name === undefined || patch.categoryId !== undefined || patch.reviewed !== undefined
+      ? { ok: true }
+      : { ok: true, undo: { kind: "subcategory_name", id, before, after: name } };
   } catch (error) {
     if (isUnique(error)) {
       return { ok: false, code: "name_taken" };
     }
     throw error;
   }
-  return { ok: true };
 }
 
 export async function mergeSubcategory(

@@ -538,7 +538,7 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 | `DELETE /api/statuses/:id` | 足した状態を消す。はじめからある状態は 400 |
 | `GET /api/techs` | 技術の一覧（`id` `name` `status`）。統合先の候補はここから取る |
 | `GET /api/techs/:id` | 技術の詳細（公式サイト・別名・タグ・関連メモを新しい順、最終更新日） |
-| `PATCH /api/techs/:id` | 状態・理由・公式サイト（`siteUrl`）・大分類・小分類・タグ・スター（`stars`、0 から 5 の整数）の更新。変えた項目の出所を `user` にする（公式サイトは出所を持たない）。`siteUrl` は `http` か `https` の URL だけで、空なら消す。大分類または小分類を変えたら `classified_by = 'user'`。小分類は、別の大分類のものも選べる。選んだ小分類がどれも大分類に属さなければ、大分類を小分類に合わせる。大分類だけを送ったとき、そこに置き場所が無ければ小分類なしにする |
+| `PATCH /api/techs/:id` | 状態・理由・公式サイト（`siteUrl`）・大分類・小分類・タグ・スター（`stars`、0 から 5 の整数）の更新。変えた項目の出所を `user` にする（公式サイトは出所を持たない）。`siteUrl` は `http` か `https` の URL だけで、空なら消す。大分類または小分類を変えたら `classified_by = 'user'`。小分類は、別の大分類のものも選べる。選んだ小分類がどれも大分類に属さなければ、大分類を小分類に合わせる。大分類だけを送ったとき、そこに置き場所が無ければ小分類なしにする。状態だけか、スターだけを変えたときは、戻り値に `undo` も入れる |
 | `GET /api/relations` | 図に使う、すべての技術とつながり。`nodes` は `{ id, name, status, stars, category, subcategories, tags }`（`category` は `{ id, name }`、未分類は `null`。`tags` は名前で、種類や大文字だけが違うものは 1 つにまとめる）、`edges` は `{ fromId, toId, kind }`。`kind` は `tech_relations` の値か `compared`。`compared` は、同じメモに主題と比較で出る 2 技術で、保存せず読むたびに求める。同じ 2 技術は 1 本で、保存した関係を優先する |
 | `POST /api/techs/:id/merge` | §6.10 |
 | `POST /api/techs/:id/aliases` / `DELETE /api/techs/:id/aliases/:key` | 別名の追加・削除。追加の出所は `user`。正式名の `name_key` と同じキーは削除できない |
@@ -548,7 +548,7 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 | `POST /api/mentions/promote` | §6.6 |
 | `GET /api/subcategories/:id` | 小分類の比較一覧。利用者が並べた順を先に、残りを名前の順に並べる |
 | `GET /api/subcategories` | 小分類の一覧（`id` `name` `categoryId` `categoryName`）。確認済みも含む。未整理の画面の統合先はここから取る |
-| `PATCH /api/subcategories/:id` | 改名・大分類の移動・確認済みにする |
+| `PATCH /api/subcategories/:id` | 改名・大分類の移動・確認済みにする。名前だけを変えたときは、戻り値に `undo` も入れる |
 | `POST /api/subcategories/:id/merge` | `{ intoId }` へ統合（中の技術を移す） |
 | `POST /api/techs/:id/place` | `{ fromId, toId, order? }`。技術を小分類 `toId` に置き、`fromId` から外す。ほかの小分類には残す。`fromId` が `null` なら、今の置き場所を残したまま `toId` にも置く（小分類なしの技術は移る）。`order` は置いた後の `toId` の技術の ID の並び。無ければ並べた技術の後ろに置く。戻り値は `{ undo }` |
 | `DELETE /api/techs/:id/subcategories/:subcategoryId` | 技術を小分類から外す。ほかの小分類には残し、大分類を残った小分類に合わせる。どこにも残らなければ、大分類だけを残す。戻り値は `{ undo }` |
@@ -557,8 +557,9 @@ Haiku の分割のずれは、続いた 2 件を 1 件にまとめたもので�
 | `POST /api/subcategories/:id/place` | `{ categoryId, order }`。小分類を大分類に置き、`order` の順に並べる。大分類が変わるときは、中の技術も付いていく。戻り値は `{ undo }` |
 | `DELETE /api/subcategories/:id?moveTo=` | 小分類を消す。技術は消さず、`moveTo` の小分類へ移す。無ければ外すだけにし、大分類は外したときと同じ決まりで決める。戻り値は `{ undo }` |
 | `POST /api/arrangement/restore` | 技術の `place` と小分類から外す操作、小分類の `place` と削除が返した `undo`（その操作で変わった小分類、技術の分類、置き場所の、前と後の値）を送り返し、変わった所だけを元に戻す。その後に別の画面や取り込みが保存した名前、大分類、順番、置き場所、分類は残す。後から並べ直した大分類では、順番を戻さない。その後に消えた技術と小分類は飛ばし、後から入った技術は、その小分類に残す |
-| `POST /api/subcategories` | 利用者が小分類を作る（`created_by = 'user'`、`reviewed = 1`）。分割はこれと移動で行う |
-| `GET/POST/PATCH /api/categories` | 大分類の一覧・追加・改名・並べ替え |
+| `POST /api/edits/restore` | 状態、スター、改名、小分類の追加が返した `undo`（書く直前の値と、その操作が書いた値）を送り返し、元に戻す。その操作が書いたままのときだけ戻す。もう戻っていれば、送り直しと見なして成功を返す。足した小分類は、名前と大分類が足したままで、中に技術が無いときだけ消す。別の画面や取り込みが後から変えていれば、何も書かずに 409（`changed`）。戻す名前を別の分類が使っていれば 409（`name_taken`） |
+| `POST /api/subcategories` | 利用者が小分類を作る（`created_by = 'user'`、`reviewed = 1`）。分割はこれと移動で行う。戻り値は `{ id, undo }` |
+| `GET/POST/PATCH /api/categories` | 大分類の一覧・追加・改名・並べ替え。名前だけを変えたときは、戻り値に `undo` も入れる |
 | `GET /api/memos?q=&tag=` | メモの検索。言葉で探したときは、本文の当たった場所の前後 120 文字（長い言葉では、言葉の全体が入る長さ）を `excerpt` に入れる（`instr` による部分一致。`%` と `_` は文字として扱う） |
 | `GET /api/memos/:id` | メモの詳細（関連技術・言及・似たメモ） |
 | `POST /api/inquiries` | `{ question }`。答えの文を軽いモデルで書き `{ answer }` を返す。アプリの使い方の説明も指示に入れ、使い方の質問にも同じモデルが答える。質問は先に振り分けない。利用者のメモを知らないモデルが振り分けると、技術や案件の質問を断るため。画面右下の AIチャット から呼ぶ。渡すのはメモ 40 件（本文は 2000 字まで）と技術 80 件まで。技術には、大分類と小分類の名前も付ける。うち新しい 10 件と 20 件は必ず入れ、残りは質問と同じ語があるものを選ぶ。英字の語が当たったものを先にし、珍しい語ほど重く数える。言い換えと、ひらがなだけの語は拾わない。全体の件数も渡す。一覧が空ならモデルを呼ばない。質問は 2000 字まで |

@@ -5,6 +5,8 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OverviewPage } from "../../src/client/pages/OverviewPage";
 
+const UNDO = { saved: "before", before: 2 };
+
 let saved: unknown[];
 let failing: boolean;
 let placedTwice: boolean;
@@ -27,11 +29,11 @@ beforeEach(() => {
   }));
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (init?.method === "PATCH") {
+    if (init?.method !== undefined) {
       saved.push(JSON.parse(String(init.body)));
       return failing
         ? Response.json({ success: false, data: null, error: { code: "X", message: "通信エラー" } }, { status: 500 })
-        : Response.json({ success: true, data: {}, error: null });
+        : Response.json({ success: true, data: { undo: UNDO }, error: null });
     }
     const data = url.startsWith("/api/overview")
       ? overview()
@@ -62,7 +64,7 @@ describe("スマホ幅でのスターと状態の付け方", () => {
     await afterRelease();
     await userEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
     expect(tech("Hono スター 2")).toBeTruthy();
-    await waitFor(() => expect(saved).toEqual([{ stars: 4 }, { stars: 2 }]));
+    await waitFor(() => expect(saved).toEqual([{ stars: 4 }, UNDO]));
   });
 
   it("今付いているものに重ねて離すと外れ、何も無い所で離すと変えない", async () => {

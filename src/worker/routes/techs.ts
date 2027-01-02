@@ -39,23 +39,23 @@ export function registerTechRoutes(app: Hono<{ Bindings: Env }>): void {
       return c.json(fail("invalid", parsed.message), 400);
     }
     try {
-      const updated = await patchTech(
+      const patched = await patchTech(
         c.env.DB,
         c.req.param("id"),
         parsed.patch,
         new Date().toISOString(),
       );
-      if (!updated) {
+      const detail = patched.ok ? await loadTechDetail(c.env.DB, c.req.param("id")) : null;
+      if (!patched.ok || detail === null) {
         return c.json(fail("not_found", "技術が見つかりません"), 404);
       }
+      return c.json(ok({ ...detail, undo: patched.undo }));
     } catch (error) {
       if (!(error instanceof InvalidTechPatch)) {
         throw error;
       }
       return c.json(fail("invalid", error.message), 400);
     }
-    const detail = await loadTechDetail(c.env.DB, c.req.param("id"));
-    return c.json(ok(detail));
   });
 
   app.delete("/api/techs/:id", async (c) => {

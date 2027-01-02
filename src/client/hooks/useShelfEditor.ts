@@ -20,6 +20,9 @@ type Request = () => Promise<ApiResult<unknown>>;
 
 type Undoable = { undo: unknown };
 
+/** before は、サーバーが書く直前に読んだ値。画面が知らない間に変わっていれば、画面の値と違う。 */
+type UndoableTo<T> = { undo: { before: T } };
+
 type Preview = (categories: OverviewCategory[]) => OverviewCategory[];
 
 export type EditNotice = { text: string; failed: boolean; undo: Request | null; undoPreview?: Preview };
@@ -33,8 +36,8 @@ type Edit<T> = {
   starsOf?: string;
   /** 保存を待たずに画面へ出す形。無ければ、保存の後に読み込み直す。 */
   preview?: Preview;
-  /** 元に戻す保存を待たずに画面へ出す形。 */
-  undoPreview?: Preview;
+  /** 保存した結果から、元に戻す保存を待たずに画面へ出す形を作る。 */
+  undoPreview?: (data: T) => Preview;
   /** 画面に出した後も、保存した結果を読み込み直す。 */
   reloads?: true;
 };
@@ -72,7 +75,7 @@ export function useShelfEditor(
       if (saved.success) {
         // 続けて次の操作をしたときは、その結果だけを出す。先の操作の失敗は消さない。
         if (offer.current === mine) {
-          const done = { text: edit.text, failed: false, undo: edit.undo(saved.data), undoPreview: edit.undoPreview };
+          const done = { text: edit.text, failed: false, undo: edit.undo(saved.data), undoPreview: edit.undoPreview?.(saved.data) };
           setNotice((current) => (current?.failed === true ? current : done));
         }
       } else {
@@ -96,10 +99,11 @@ export function useShelfEditor(
     }
     enqueue(async () => {
       const restored = await request();
+      const retry = restored.error?.code === "changed" ? null : request;
       setNotice(
         restored.success
           ? { text: "元に戻しました", failed: false, undo: null }
-          : { text: `元に戻せませんでした。${restored.error.message}`, failed: true, undo: request, undoPreview: preview },
+          : { text: `元に戻せませんでした。${restored.error.message}`, failed: true, undo: retry, undoPreview: preview },
       );
       reload();
     });
@@ -162,11 +166,10 @@ export function useShelfEditor(
   }
 
   function rename(kind: "categories" | "subcategories", item: { id: string; name: string }, name: string): void {
-    const save = (next: string) => () => send("PATCH", `/api/${kind}/${item.id}`, { name: next });
     run({
       text: `名前を「${name}」に変えました`,
-      request: save(name),
-      undo: () => save(item.name),
+      request: () => send<Undoable>("PATCH", `/api/${kind}/${item.id}`, { name }),
+      undo: restoreEdit,
       preview: (current) => withRenamed(current, item.id, name),
     });
   }
@@ -174,8 +177,8 @@ export function useShelfEditor(
   function addSubcategory(categoryId: string, name: string): void {
     run({
       text: `「${name}」を追加しました`,
-      request: () => send<{ id: string }>("POST", "/api/subcategories", { categoryId, name }),
-      undo: ({ id }) => () => send("DELETE", `/api/subcategories/${id}`),
+      request: () => send<Undoable>("POST", "/api/subcategories", { categoryId, name }),
+      undo: restoreEdit,
     });
   }
 
@@ -207,30 +210,29 @@ export function useShelfEditor(
 
   const { nameOf } = useStatuses();
   function setStatus(tech: OverviewTech, status: TechStatus): void {
-    const save = (next: TechStatus) => () => send("PATCH", `/api/techs/${tech.id}`, { status: next });
     const show = (next: TechStatus): Preview => (current) => withTechChanged(current, tech.id, { status: next });
     run({
       text: status === "unrated" ? `${tech.name} の状態を外しました` : `${tech.name} を「${nameOf(status)}」にしました`,
-      request: save(status),
-      undo: () => save(tech.status),
+      request: () => send<UndoableTo<TechStatus>>("PATCH", `/api/techs/${tech.id}`, { status }),
+      undo: restoreEdit,
       preview: show(status),
-      undoPreview: show(tech.status),
+      undoPreview: (data) => (current) => show(data.undo.before)(current),
     });
   }
 
   /** offersUndo は、「元に戻す」を出すか。続けて押して増やす間は出さず、押しすぎて 0 に戻ったときは出す。 */
   function setStars(tech: OverviewTech, stars: number, offersUndo = stars === 0): void {
-    const save = (next: number) => () => send("PATCH", `/api/techs/${tech.id}`, { stars: next });
+    const save = () => send<UndoableTo<number>>("PATCH", `/api/techs/${tech.id}`, { stars });
     const show = (next: number): Preview => (current) => withTechChanged(current, tech.id, { stars: next });
     if (offersUndo) {
       run({
         text: stars === 0 ? `${tech.name} のスターを 0 に戻しました` : `${tech.name} をスター ${stars} にしました`,
         starsOf: tech.id,
-        request: save(stars),
-        undo: () => save(tech.stars),
+        request: save,
+        undo: restoreEdit,
         preview: show(stars),
         // 続けて押したときに、戻した数から数えられるようにする。
-        undoPreview: show(tech.stars),
+        undoPreview: (data) => (current) => show(data.undo.before)(current),
       });
       return;
     }
@@ -242,7 +244,7 @@ export function useShelfEditor(
     setNotice((current) => (current?.failed === true ? null : current));
     setCategories((current) => (current === null ? null : show(stars)(current)));
     enqueue(async () => {
-      const saved = await save(stars)();
+      const saved = await save();
       if (!saved.success) {
         setNotice({ text: `保存できませんでした。${saved.error.message}`, failed: true, undo: null });
         reload();
@@ -275,6 +277,10 @@ export type ShelfEditor = ReturnType<typeof useShelfEditor>;
 
 function restore(data: Undoable): Request {
   return () => send("POST", "/api/arrangement/restore", data.undo);
+}
+
+function restoreEdit(data: Undoable): Request {
+  return () => send("POST", "/api/edits/restore", data.undo);
 }
 
 function send<T>(method: string, url: string, body?: unknown): Promise<ApiResult<T>> {

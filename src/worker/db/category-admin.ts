@@ -1,3 +1,5 @@
+import type { EditUndo } from "./edit-undo";
+
 export type CategoryItem = {
   id: string;
   name: string;
@@ -47,35 +49,33 @@ export async function patchCategory(
   db: D1Database,
   id: string,
   patch: { name?: string; sortOrder?: number },
-): Promise<{ ok: true } | { ok: false; code: "not_found" | "invalid" | "name_taken" }> {
-  const current = await db
-    .prepare("SELECT id FROM categories WHERE id = ?")
-    .bind(id)
-    .first();
-  if (current === null) {
-    return { ok: false, code: "not_found" };
+): Promise<{ ok: true; undo?: EditUndo } | { ok: false; code: "not_found" | "invalid" | "name_taken" }> {
+  const name = patch.name?.trim();
+  if (name?.length === 0) {
+    return { ok: false, code: "invalid" };
   }
-  if (patch.name !== undefined) {
-    const name = patch.name.trim();
-    if (name.length === 0) {
-      return { ok: false, code: "invalid" };
-    }
-    try {
-      await db.prepare("UPDATE categories SET name = ? WHERE id = ?").bind(name, id).run();
-    } catch (error) {
-      if (isUnique(error)) {
-        return { ok: false, code: "name_taken" };
-      }
-      throw error;
-    }
+  const statements = [db.prepare("SELECT name FROM categories WHERE id = ?").bind(id)];
+  if (name !== undefined) {
+    statements.push(db.prepare("UPDATE categories SET name = ? WHERE id = ?").bind(name, id));
   }
   if (patch.sortOrder !== undefined) {
-    await db
-      .prepare("UPDATE categories SET sort_order = ? WHERE id = ?")
-      .bind(patch.sortOrder, id)
-      .run();
+    statements.push(db.prepare("UPDATE categories SET sort_order = ? WHERE id = ?").bind(patch.sortOrder, id));
   }
-  return { ok: true };
+  try {
+    const [read] = await db.batch<{ name: string }>(statements);
+    const before = read?.results[0]?.name;
+    if (before === undefined) {
+      return { ok: false, code: "not_found" };
+    }
+    return name === undefined || patch.sortOrder !== undefined
+      ? { ok: true }
+      : { ok: true, undo: { kind: "category_name", id, before, after: name } };
+  } catch (error) {
+    if (isUnique(error)) {
+      return { ok: false, code: "name_taken" };
+    }
+    throw error;
+  }
 }
 
 function isUnique(error: unknown): boolean {
