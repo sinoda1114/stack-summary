@@ -103,6 +103,7 @@ describe("GET /api/health", () => {
       { OWNER_EMAIL: "  " },
       { OWNER_EMAIL: undefined },
       { OWNER_EMAIL: "", PREVIEW_OPEN: "1", ACCESS_TEAM_DOMAIN: "", ACCESS_AUD: "" },
+      { OWNER_EMAIL: "  ", PREVIEW_OPEN: "1", ACCESS_TEAM_DOMAIN: "", ACCESS_AUD: "" },
     ];
     for (const bindings of cases) {
       const response = await call("/api/health", { token, env: bindings });

@@ -569,6 +569,14 @@ describe("全体図", () => {
     expect(screen.queryByRole("link", { name: /ログインの比較/ })).toBeNull();
   });
 
+  it("図へ切り替えると、タグと状態の絞り込みだけを引き継ぐ", async () => {
+    stubBrowser();
+    stubOverview([category("backend", "バックエンド", many(1))]);
+    renderPage("/?q=tech&tag=OSS&status=adopted");
+    await userEvent.click(await screen.findByRole("radio", { name: "3D" }));
+    await waitFor(() => expect(screen.getByTestId("url").textContent).toBe("?tag=OSS&status=adopted"));
+  });
+
   it("別の画面で Ctrl+K を押すと、全体図の検索欄へ移る", async () => {
     stubBrowser();
     stubOverview([category("backend", "バックエンド", [tech("hono", "Hono", "unrated")])]);
@@ -699,10 +707,10 @@ function stubOverview(
   return fetchMock;
 }
 
-function renderPage(): void {
+function renderPage(at = "/"): void {
   render(
     <MantineProvider env="test">
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[at]}>
         <OverviewPage />
         <Url />
       </MemoryRouter>

@@ -14,6 +14,7 @@ import {
 } from "../../src/worker/ai/clef-classifier";
 import { findImportById, insertQueuedImport, updateImport } from "../../src/worker/db/imports";
 import { loadOverview } from "../../src/worker/db/overview";
+import { patchTech } from "../../src/worker/db/tech-detail";
 import { aliasKey } from "../../src/worker/ingest/normalize";
 import {
   createImport,
@@ -127,6 +128,47 @@ describe("取り込み", () => {
 
     await importHono("Hono は画面にも使う", "frontend", []);
     expect(await placed()).toEqual([{ category_id: "frontend", subcategory_id: null }]);
+  });
+
+  it("利用者が分類した技術は、後の取り込みで AI に聞かず、分類も変えない", async () => {
+    await insertSubcategory("sub-user", "backend", "利用者が選ぶ小分類");
+    await insertSubcategory("sub-model", "backend", "AI が選ぶ小分類");
+    let asked = 0;
+    const importHono = async (text: string) =>
+      executeImport(
+        immediateStep(),
+        runner(scripted([splitBody(text, 0), extractBody("Hono", "subject", [], "Cloudflare")]).generator, {
+          version: "test",
+          async classify() {
+            asked += 1;
+            return { categoryId: "backend", subcategories: [{ kind: "existing", subcategoryId: "sub-model" }], confidence: 1 };
+          },
+        }),
+        await queue(text),
+      );
+    await importHono("Hono がよい");
+    await classifyByUser("Hono", "sub-user");
+    await importHono("Hono をまた見た");
+
+    expect(asked).toBe(1);
+    expect(await classificationOf("Hono")).toEqual([{ classified_by: "user", subcategory_id: "sub-user" }]);
+  });
+
+  it("AI の答えを待つ間に利用者が分類したら、利用者の分類を残す", async () => {
+    await insertSubcategory("sub-user", "backend", "利用者が選ぶ小分類");
+    await insertSubcategory("sub-model", "backend", "AI が選ぶ小分類");
+    await executeImport(
+      immediateStep(),
+      runner(scripted([splitBody("題", 0), extractBody("Hono", "subject", [], "Cloudflare")]).generator, {
+        version: "test",
+        async classify() {
+          await classifyByUser("Hono", "sub-user");
+          return { categoryId: "backend", subcategories: [{ kind: "existing", subcategoryId: "sub-model" }], confidence: 1 };
+        },
+      }),
+      await queue("Hono がよい"),
+    );
+    expect(await classificationOf("Hono")).toEqual([{ classified_by: "user", subcategory_id: "sub-user" }]);
   });
 
   it("別の取り込みに正式名だけで出ても、前の別名とタグは残り、略称が二重登録にならない", async () => {
@@ -638,6 +680,18 @@ describe("取り込み", () => {
     expect(await findImportById(env.DB, importId)).toMatchObject({ status: "done", error: null });
   });
 
+  it("同じ本文が 2 つのメモに分かれても、1 件として数え、技術を読み取るのも 1 度だけにする", async () => {
+    const importId = await queue("Hono がよい\nHono がよい");
+    const split = JSON.stringify({
+      memos: [1, 2].map((line) => ({ title: "題", from: line, to: line, memoDate: null })),
+      skippedCount: 0,
+    });
+    const script = scripted([split, emptyExtract()]);
+    await executeImport(immediateStep(), runner(script.generator), importId);
+    expect(await findImportById(env.DB, importId)).toMatchObject({ status: "done", memoCount: 1 });
+    expect(script.requests).toHaveLength(2);
+  });
+
   it("前の分け方のメモが残る失敗は、分け直しても 1 度だけで、次のやり直しではメモが増えない", async () => {
     const importId = await queue("Hono がよい\nVite も見た");
     const split = (...ranges: [number, number][]) =>
@@ -936,6 +990,21 @@ async function failedImport(error: string): Promise<string> {
   const id = await queue("本文");
   await updateImport(env.DB, id, { status: "failed", error, now: NOW });
   return id;
+}
+
+async function classifyByUser(techName: string, subcategoryId: string): Promise<void> {
+  const tech = await env.DB.prepare("SELECT id FROM techs WHERE name = ?").bind(techName).first<{ id: string }>();
+  await patchTech(env.DB, tech?.id ?? "", { categoryId: "backend", subcategoryIds: [subcategoryId] }, NOW);
+}
+
+async function classificationOf(techName: string): Promise<unknown[]> {
+  const found = await env.DB.prepare(
+    `SELECT t.classified_by, ts.subcategory_id FROM techs t
+     LEFT JOIN tech_subcategories ts ON ts.tech_id = t.id WHERE t.name = ?`,
+  )
+    .bind(techName)
+    .all();
+  return found.results;
 }
 
 async function insertSubcategory(
