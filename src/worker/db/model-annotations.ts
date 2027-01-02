@@ -28,8 +28,8 @@ const HAS_USER_TAG =
   "EXISTS (SELECT 1 FROM tech_tags u WHERE u.tech_id = ?1 AND u.source = 'user')";
 
 /**
- * モデルの別名とタグを入れ直す。利用者がタグを決めた技術のタグは、消しも足しもしない。keepTechIds の技術は、前の行がほかの取り込みのメモから
- * 得たものかもしれないので、消さずに足すだけにする。
+ * モデルの別名とタグを入れ直す。利用者がタグを決めた技術には、モデルのタグを足さない。
+ * keepTechIds の技術は、前の行がほかの取り込みのメモから得たものかもしれないので、消さずに足すだけにする。
  */
 export async function writeModelAnnotations(
   db: D1Database,
@@ -65,10 +65,7 @@ export async function writeModelAnnotations(
       }
       statements.push(
         db
-          .prepare(
-            `DELETE FROM tech_tags
-             WHERE tech_id = ?1 AND source = 'model' AND NOT ${HAS_USER_TAG}`,
-          )
+          .prepare("DELETE FROM tech_tags WHERE tech_id = ? AND source = 'model'")
           .bind(item.techId),
       );
     }

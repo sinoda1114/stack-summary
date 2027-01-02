@@ -170,17 +170,25 @@ describe("取り込み", () => {
     ]);
   });
 
-  it("利用者がタグを決めた技術には、後の取り込みで AI のタグを足さない", async () => {
-    await offerTags(["Cloudflare", "Edge"]);
-    const importHono = async (text: string, tag: string) =>
+  it("利用者がタグを決めた技術では、AI のタグを足さず、同じ取り込みのやり直しで前の AI のタグを外す", async () => {
+    await offerTags(["Cloudflare", "Edge", "Workers"]);
+    const importHono = async (importId: string, text: string, tag: string) =>
       executeImport(
         immediateStep(),
         runner(scripted([splitBody(text, 0), extractBody("Hono", "subject", [], tag)]).generator),
-        await queue(text),
+        importId,
       );
-    await importHono("Hono がよい", "Cloudflare");
-    await env.DB.prepare("UPDATE tech_tags SET source = 'user' WHERE tech_id <> 'holder'").run();
-    await importHono("Hono をまた見た", "Edge");
+    const first = await queue("Hono がよい");
+    await importHono(first, "Hono がよい", "Edge");
+    await env.DB.prepare(
+      "INSERT INTO tech_tags (tech_id, tag_id, source) SELECT id, 'Cloudflare', 'user' FROM techs WHERE name = 'Hono'",
+    ).run();
+    expect(await tagsOf("Hono")).toEqual(["Cloudflare", "Edge"]);
+
+    await importHono(first, "Hono がよい", "Workers");
+    expect(await tagsOf("Hono")).toEqual(["Cloudflare"]);
+
+    await importHono(await queue("Hono をまた見た"), "Hono をまた見た", "Edge");
     expect(await tagsOf("Hono")).toEqual(["Cloudflare"]);
   });
 

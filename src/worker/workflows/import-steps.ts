@@ -22,7 +22,7 @@ import {
   writeModelAnnotations,
 } from "../db/model-annotations";
 import { listImportMemos, upsertSplitMemo, type SavedMemo } from "../db/memos";
-import { listTechTags } from "../db/tags";
+import { listTechTags, type TechTag } from "../db/tags";
 import { tagNameKey } from "../../shared/tag-name";
 import {
   classifyTechRow,
@@ -131,16 +131,21 @@ export async function loadSavedImport(
     : null;
 }
 
+export function loadOfferedTags(runner: ImportRunner): Promise<TechTag[]> {
+  return listTechTags(runner.db);
+}
+
 export async function extractSavedMemo(
   runner: ImportRunner,
   memo: SavedMemo,
+  tags: readonly TechTag[],
 ): Promise<ExtractTechOutput> {
   return extractTechs(runner.generator, {
     // メモから技術名、関係、別名、タグを書くので、軽いモデルを使う。
     model: runner.modelLight,
     title: memo.title,
     body: memo.body,
-    tagNames: (await listTechTags(runner.db)).map((tag) => tag.name),
+    tagNames: tags.map((tag) => tag.name),
   });
 }
 
@@ -150,6 +155,7 @@ export async function applyExtractions(
   runner: ImportRunner,
   importId: string,
   pairs: readonly { memo: SavedMemo; extracted: ExtractTechOutput }[],
+  tags: readonly TechTag[],
 ): Promise<{
   techs: TechToClassify[];
   notes: string[];
@@ -159,9 +165,7 @@ export async function applyExtractions(
   const rows =
     runner.matchNear === undefined ? [] : await listAliasRows(runner.db);
   const techs: TechToClassify[] = [];
-  const tagIdOf = new Map(
-    (await listTechTags(runner.db)).map((tag) => [tagNameKey(tag.name), tag.id]),
-  );
+  const tagIdOf = new Map(tags.map((tag) => [tagNameKey(tag.name), tag.id]));
   for (const pair of pairs) {
     for (const tech of pair.extracted.techs) {
       const context = `${pair.memo.title}\n${pair.memo.body}`;

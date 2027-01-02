@@ -2,6 +2,8 @@ import { shownTags, tagDisplayName, tagNameKey } from "../../shared/tag-name";
 
 export type TagKind = "topic" | "vendor" | "project";
 
+export type TechTag = { id: string; name: string };
+
 export async function upsertTag(
   db: D1Database,
   input: { name: string; kind: TagKind },
@@ -38,14 +40,14 @@ export async function upsertTag(
 }
 
 /** 技術に付いているタグ。絞り込みも AI の選択肢も種類を分けないので、同じ名前は 1 つにまとめる。 */
-export async function listTechTags(db: D1Database): Promise<{ id: string; name: string }[]> {
+export async function listTechTags(db: D1Database): Promise<TechTag[]> {
   const listed = await db
     .prepare(
       `SELECT id, name FROM tags
        WHERE id IN (SELECT tag_id FROM tech_tags)
        ORDER BY name_key IS NULL, name`,
     )
-    .all<{ id: string; name: string }>();
+    .all<TechTag>();
   return [...shownTags(listed.results).values()].sort((left, right) =>
     left.name.localeCompare(right.name, "ja"),
   );
