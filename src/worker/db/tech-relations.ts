@@ -6,7 +6,7 @@ import {
   type RelationNode,
   relationPairKey,
 } from "../../shared/relations";
-import { shownTagNames, tagNameKey } from "../../shared/tag-name";
+import { shownTags, tagNameKey } from "../../shared/tag-name";
 import { STATUS_OF_T } from "./statuses";
 
 export async function relationPairExists(
@@ -98,9 +98,9 @@ export async function loadRelationGraph(db: D1Database): Promise<RelationGraph> 
   );
   const tagRows = (tags?.results ?? []) as { tech_id: string; name: string }[];
   const tagsOf = groupByTech(tagRows);
-  const shown = shownTagNames(tagRows);
+  const shown = shownTags(tagRows);
   const tagNames = (techId: string) => [
-    ...new Set((tagsOf.get(techId) ?? []).flatMap(({ name }) => shown.get(tagNameKey(name) ?? "") ?? [])),
+    ...new Set((tagsOf.get(techId) ?? []).flatMap(({ name }) => shown.get(tagNameKey(name) ?? "")?.name ?? [])),
   ];
   const edges = new Map<string, RelationEdge>();
   for (const list of [relations, compared]) {

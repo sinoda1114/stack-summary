@@ -325,12 +325,12 @@ describe("別名の照合と新機能の解決", () => {
               name: "Workers",
               aliases: [],
               relation: "subject",
-              tags: [{ name: "新しいタグ", kind: "topic" }],
+              tags: ["新しいタグ"],
             },
           ],
         },
       },
-    ]);
+    ], []);
     const aliases = await env.DB.prepare(
       "SELECT alias_key FROM tech_aliases WHERE tech_id = ? ORDER BY alias_key",
     )
@@ -366,7 +366,7 @@ describe("別名の照合と新機能の解決", () => {
           ],
         },
       },
-    ]);
+    ], []);
     const afterRetry = await env.DB.prepare(
       "SELECT alias_key FROM tech_aliases WHERE tech_id = ? ORDER BY alias_key",
     )
@@ -443,6 +443,7 @@ describe("別名の照合と新機能の解決", () => {
           },
         },
       ],
+      [],
     );
     expect(await techCount()).toBe(1);
     const aliases = await env.DB.prepare(

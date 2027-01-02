@@ -23,9 +23,13 @@ export async function techIdsInOtherImports(
   return new Set(found.results.map((row) => row.tech_id));
 }
 
+/** 利用者がタグを決めた技術か。技術の id は ?1。 */
+const HAS_USER_TAG =
+  "EXISTS (SELECT 1 FROM tech_tags u WHERE u.tech_id = ?1 AND u.source = 'user')";
+
 /**
- * モデルの別名とタグを入れ直す。keepTechIds の技術は、前の行がほかの取り込みのメモから
- * 得たものかもしれないので、消さずに足すだけにする。
+ * モデルの別名とタグを入れ直す。利用者がタグを決めた技術には、モデルのタグを足さない。
+ * keepTechIds の技術は、前の行がほかの取り込みのメモから得たものかもしれないので、消さずに足すだけにする。
  */
 export async function writeModelAnnotations(
   db: D1Database,
@@ -61,9 +65,7 @@ export async function writeModelAnnotations(
       }
       statements.push(
         db
-          .prepare(
-            "DELETE FROM tech_tags WHERE tech_id = ? AND source = 'model'",
-          )
+          .prepare("DELETE FROM tech_tags WHERE tech_id = ? AND source = 'model'")
           .bind(item.techId),
       );
     }
@@ -73,7 +75,7 @@ export async function writeModelAnnotations(
           db
             .prepare(
               `INSERT INTO tech_tags (tech_id, tag_id, source)
-               VALUES (?, ?, 'model')
+               SELECT ?1, ?2, 'model' WHERE NOT ${HAS_USER_TAG}
                ON CONFLICT(tech_id, tag_id) DO NOTHING`,
             )
             .bind(item.techId, tagId),

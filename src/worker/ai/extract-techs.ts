@@ -7,19 +7,19 @@ import {
   extractSystemPrompt,
   extractTechSchema,
   type ExtractTechOutput,
-} from "./prompts/extract.v1";
+} from "./prompts/extract.v2";
 
 export { EXTRACT_PROMPT_VERSION };
 
 export async function extractTechs(
   generator: StructuredGenerator,
-  input: { model: string; title: string; body: string },
+  input: { model: string; title: string; body: string; tagNames: readonly string[] },
 ): Promise<ExtractTechOutput> {
   return generateValidated(
     generator,
     {
       model: input.model,
-      system: extractSystemPrompt,
+      system: extractSystemPrompt(input.tagNames),
       contents: JSON.stringify({ title: input.title, body: input.body }),
     },
     extractTechSchema,

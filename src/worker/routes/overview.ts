@@ -14,7 +14,7 @@ export function registerOverviewRoutes(app: Hono<{ Bindings: Env }>): void {
   });
 
   app.get("/api/tags", async (c) => {
-    return c.json(ok(await listTechTags(c.env.DB)));
+    return c.json(ok((await listTechTags(c.env.DB)).map(({ name }) => ({ name }))));
   });
 }
 

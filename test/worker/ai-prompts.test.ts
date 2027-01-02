@@ -17,7 +17,7 @@ import {
   classifySystemPrompt,
   toClassificationProposal,
 } from "../../src/worker/ai/prompts/classify.v1";
-import { extractSystemPrompt, extractTechSchema } from "../../src/worker/ai/prompts/extract.v1";
+import { extractSystemPrompt, extractTechSchema } from "../../src/worker/ai/prompts/extract.v2";
 import { splitRangeSchema } from "../../src/worker/ai/prompts/split.v2";
 import { importTextProblem } from "../../src/worker/env";
 import { z } from "zod";
@@ -43,7 +43,7 @@ describe("Gemini の指示とモック", () => {
             name: "Cloudflare Workers",
             relation: "subject",
             aliases: ["Workers"],
-            tags: [{ name: "Cloudflare", kind: "vendor" }],
+            tags: ["Cloudflare"],
           },
         ],
       }),
@@ -52,19 +52,21 @@ describe("Gemini の指示とモック", () => {
       model: "test-model",
       title: "Worker Previews",
       body: "Worker Previews を試した",
+      tagNames: ["Cloudflare", "オープンソース"],
     });
     expect(extracted.techs).toEqual([
       {
         name: "Cloudflare Workers",
         relation: "subject",
         aliases: ["Workers"],
-        tags: [{ name: "Cloudflare", kind: "vendor" }],
+        tags: ["Cloudflare"],
       },
     ]);
     const request = generator.requests[0];
     expect(request?.system).toContain("既存技術の ID は返さない");
     expect(request?.system).toContain("親の製品名を name に入れる");
-    expect(request?.system).toContain("vendor のタグ");
+    expect(request?.system).toContain("- Cloudflare\n- オープンソース: ソースが公開されている");
+    expect(request?.system).toContain("一覧に無い名前は作らない");
     expect(request?.system).toContain("短い呼び方と製品の正式名");
     expect(request?.contents).toBe(
       JSON.stringify({
@@ -75,7 +77,7 @@ describe("Gemini の指示とモック", () => {
     expect(JSON.stringify(extractTechSchema.toJSONSchema())).not.toContain(
       '"id"',
     );
-    expect(extractSystemPrompt).not.toContain("技術一覧");
+    expect(extractSystemPrompt([])).not.toContain("技術一覧");
   });
 
   it("余計な項目と実在しない日付は 1 回だけ再試行する", async () => {
@@ -108,7 +110,7 @@ describe("Gemini の指示とモック", () => {
           name: "Hono",
           relation: "subject",
           aliases: [],
-          tags: [{ name: "Web", kind: "topic", extra: true }],
+          tags: [{ name: "Web" }],
         },
       ],
     });
@@ -129,7 +131,7 @@ describe("Gemini の指示とモック", () => {
           name: "Hono",
           relation: "subject",
           aliases: [],
-          tags: [{ name: "Web", kind: "topic" }],
+          tags: ["Web"],
         },
       ],
     });
