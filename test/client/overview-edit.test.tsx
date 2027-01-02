@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -134,6 +134,38 @@ describe("全体図の上での編集", () => {
     }));
     held[2]?.();
     await waitFor(() => expect(names("lang")).toEqual(["Rust", "Bend", "Bash"]));
+  });
+
+  it("タブに戻って読み直している間にスターを付けたら、遅れて届いた前の内容では消さず、保存の後に読み直す", async () => {
+    await renderPage();
+    const serve = globalThis.fetch;
+    const late: (() => void)[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await serve(input, init);
+      if (String(input).startsWith("/api/overview") && late.length === 0) {
+        await new Promise<void>((resume) => late.push(resume));
+      }
+      return response;
+    });
+    await returnToTab();
+    await waitFor(() => expect(late).toHaveLength(1));
+    await userEvent.click(tech("lang", "Bash"));
+    showSavedStar();
+    late[0]?.();
+    expect(await screen.findByRole("button", { name: "Zig" })).toBeTruthy();
+    expect(tech("lang", "Bash スター 1")).toBeTruthy();
+  });
+
+  it("保存を待つ間にタブへ戻っても、保存が終わってから読み直す", async () => {
+    await renderPage();
+    held = [];
+    await userEvent.click(tech("lang", "Bash"));
+    await waitFor(() => expect(held).toHaveLength(1));
+    await returnToTab();
+    showSavedStar();
+    held[0]?.();
+    expect(await screen.findByRole("button", { name: "Zig" })).toBeTruthy();
+    expect(tech("lang", "Bash スター 1")).toBeTruthy();
   });
 
   it("元に戻せなかったときは、もう一度戻せる", async () => {
@@ -527,6 +559,16 @@ function overview(): OverviewCategory[] {
       ungrouped: [],
     },
   ];
+}
+
+/** Bash のスターを保存した後の、サーバーの内容。読み直したことが分かるよう、技術を 1 つ増やす。 */
+function showSavedStar(): void {
+  shown = overview();
+  shown[0]?.subcategories[0]?.techs.splice(0, 1, { ...item("Bash"), stars: 1 }, item("Zig"));
+}
+
+async function returnToTab(): Promise<void> {
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
 }
 
 function choices() {

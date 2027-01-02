@@ -106,6 +106,17 @@ describe("スマホ幅でのスターと状態の付け方", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("開いた後に指の操作が取り消されたら、何も付けずに閉じる", async () => {
+    await renderOverview();
+    const palette = hold("Hono スター 2");
+    placeCell(palette, "スター 4", 100);
+    touch(window, "pointerMove", 110, 110);
+    touch(window, "pointerCancel", 110, 110);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(tech("Hono スター 2")).toBeTruthy();
+    expect(saved).toEqual([]);
+  });
+
   it("開いた後に遅れて届く contextmenu で、開き直さない", async () => {
     await renderOverview();
     const palette = hold("Hono スター 2");
@@ -253,7 +264,7 @@ function placeCell(palette: HTMLElement, name: string, at: number): void {
   }
 }
 
-function touch(target: Element | Window, type: "pointerDown" | "pointerMove" | "pointerUp", x: number, y: number): void {
+function touch(target: Element | Window, type: "pointerDown" | "pointerMove" | "pointerUp" | "pointerCancel", x: number, y: number): void {
   fireEvent[type](target, { pointerId: 1, pointerType: "touch", isPrimary: true, button: 0, clientX: x, clientY: y });
 }
 

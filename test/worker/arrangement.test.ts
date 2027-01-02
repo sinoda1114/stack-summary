@@ -230,6 +230,13 @@ describe("全体図の並べ替えと移動", () => {
     expect(await rows()).toEqual(once);
   });
 
+  it("移動のついでに大分類が直った別の技術は、取り消しても小分類に残る", async () => {
+    await insertTech("stray", "frontend", ["backend.api"]);
+    const undo = await send("POST", "/api/techs/alpha/place", { fromId: "backend.api", toId: "backend.auth" });
+    await send("POST", "/api/arrangement/restore", undo);
+    expect((await shelves())["backend.api"]).toEqual(["alpha", "beta", "gamma", "stray"]);
+  });
+
   it("並べ替えとその取り消しは、技術の最終更新日を変えない", async () => {
     const undo = await send("POST", "/api/techs/beta/place", {
       fromId: "backend.api",

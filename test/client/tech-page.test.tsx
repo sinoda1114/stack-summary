@@ -42,6 +42,20 @@ describe("技術詳細", () => {
     expect(patch?.[1]?.body).toBe(JSON.stringify({ status: "watching", reason: "速いが様子を見る" }));
   });
 
+  it("選んでから元に戻した状態は、ほかの項目の保存で送らない", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const fetchMock = stubApi();
+    renderPage();
+    for (const name of ["採用中", "未評価"]) {
+      await user.click(await screen.findByRole("combobox", { name: "状態" }));
+      await user.click(await screen.findByRole("option", { name }));
+    }
+    await user.type(screen.getByRole("textbox", { name: "理由" }), "軽い");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(patchBody(fetchMock)).toEqual({ reason: "軽い" }));
+  });
+
   it("別の画面で変わった状態と理由を、公式サイトだけの保存で元へ戻さない", async () => {
     stubBrowser();
     const user = userEvent.setup();
