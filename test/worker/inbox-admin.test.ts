@@ -40,7 +40,7 @@ describe("未整理と分類の管理", () => {
         `DELETE FROM categories
          WHERE id NOT IN (
            'language','frontend','backend','database','infra','dev-tools',
-           'ai-model','ai-dev-tools','external-api','ai-app','security','app','reference'
+           'ai-model','ai-dev-tools','ai-app','security','app','reference'
          )`,
       ),
     ]);
@@ -247,7 +247,7 @@ describe("未整理と分類の管理", () => {
         id: "sub-fresh",
         name: "新しい",
         categoryId: "backend",
-        categoryName: "バックエンド",
+        categoryName: "バックエンド・組み込む機能",
       },
     ]);
 

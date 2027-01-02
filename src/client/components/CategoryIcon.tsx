@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 
-// 大分類の id は、名前や並びを変えても変わらない(migrations/0001、0003)。
+// 大分類の id は、名前や並びを変えても変わらない(migrations/0001、0003、0015)。
 const SHAPES: Record<string, ReactNode> = {
   language: <path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4.5l-3 15" />,
   frontend: <path d="M3 5h18v14H3zM3 9.5h18M9 9.5V19" />,
+  ui: <path d="M4 4h6.5v6.5H4zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5zM16.75 3.5L20.5 7.25 16.75 11 13 7.25z" />,
+  design: <path d="M4 20l1.2-4.8L16.5 3.9a2 2 0 0 1 2.9 0l.7.7a2 2 0 0 1 0 2.9L8.8 18.8zM14 6.5l3.5 3.5M13 20h7" />,
   "app-build": <path d="M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5" />,
   backend: <path d="M4 4h16v6.5H4zM4 13.5h16V20H4zM7.5 7.25h.1M7.5 16.75h.1" />,
   database: (
@@ -12,7 +14,6 @@ const SHAPES: Record<string, ReactNode> = {
       <path d="M4 5.5v13c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8v-13M4 12c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8" />
     </>
   ),
-  "external-api": <path d="M9 2.5v5M15 2.5v5M6 7.5h12v4a6 6 0 0 1-12 0zM12 17.5v4" />,
   infra: <path d="M7 19h10.5a4 4 0 0 0 .6-7.95A6.2 6.2 0 0 0 6.2 10 4.5 4.5 0 0 0 7 19z" />,
   devops: <path d="M2.5 12.5h4l3-8 5 15 3-7h4" />,
   security: <path d="M12 3l8 3v6c0 4.6-3.4 7.8-8 9-4.6-1.2-8-4.4-8-9V6zM8.5 12l2.5 2.5 4.5-5" />,

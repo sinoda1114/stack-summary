@@ -26,7 +26,7 @@ describe("15 個の大分類への移行", () => {
     ]);
     const before = await rows();
 
-    await applyD1Migrations(db, migrations);
+    await applyD1Migrations(db, migrations.filter((item) => item.name < "0015"));
 
     // 後の migration が足した列は見ない。もとの列の値が変わらないことを確かめる。
     expect(await rows()).toMatchObject(before);
@@ -120,6 +120,8 @@ describe("15 個の大分類への移行", () => {
     const review = migrations.find((item) => item.name.startsWith("0013"));
     const at = "2026-12-26T00:00:00.000Z";
     await env.DB.batch([
+      externalApi(at),
+      env.DB.prepare("UPDATE subcategories SET category_id = 'external-api' WHERE id = 'external-api.mail'"),
       env.DB.prepare("UPDATE subcategories SET name = 'サイト制作' WHERE id = 'app-build.site'"),
       env.DB.prepare("UPDATE subcategories SET name = '置くだけの公開' WHERE id = 'infra.drop'"),
       env.DB.prepare(
@@ -155,7 +157,7 @@ describe("15 個の大分類への移行", () => {
     ]);
     const named = await env.DB.prepare(
       `SELECT id, name FROM subcategories
-       WHERE id IN ('app-build.site', 'database.distributed', 'database.nosql', 'database.relational', 'external-api.cms', 'infra.drop', 'infra.selfhost')
+       WHERE id IN ('app-build.site', 'database.distributed', 'database.nosql', 'database.relational', 'external-api.cms', 'infra.drop')
        ORDER BY id`,
     ).all();
     expect(named.results).toEqual([
@@ -164,7 +166,6 @@ describe("15 個の大分類への移行", () => {
       { id: "database.nosql", name: "NoSQL" },
       { id: "database.relational", name: "SQLite 系" },
       { id: "infra.drop", name: "置くだけの公開" },
-      { id: "infra.selfhost", name: "セルフホスト" },
     ]);
   });
 
@@ -172,6 +173,7 @@ describe("15 個の大分類への移行", () => {
     const review = migrations.find((item) => item.name.startsWith("0013"));
     const at = "2026-12-26T00:00:00.000Z";
     await env.DB.batch([
+      externalApi(at),
       env.DB.prepare("DELETE FROM tech_subcategories WHERE subcategory_id = 'database.nosql'"),
       env.DB.prepare(
         `INSERT INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at) VALUES
@@ -206,11 +208,11 @@ describe("15 個の大分類への移行", () => {
     const at = "2027-01-02T00:00:00.000Z";
     await env.DB.batch([
       env.DB.prepare(
-        "DELETE FROM subcategories WHERE id IN ('app.asset', 'app.design-ref', 'ai-dev-tools.cloud-fleet', 'ai-dev-tools.teamwork', 'ai-dev-tools.factory', 'ai-app.framework')",
+        "DELETE FROM subcategories WHERE id IN ('app.design', 'app.asset', 'app.design-ref', 'ai-dev-tools.cloud-fleet', 'ai-dev-tools.teamwork', 'ai-dev-tools.factory', 'ai-app.framework')",
       ),
       env.DB.prepare(
         `INSERT INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at) VALUES
-           ('app.design', 'app', '画像・デザイン', 7, 'user', 1, ?1),
+           ('app.design', 'app', '画像・デザイン', 0, 'user', 1, ?1),
            ('ai-dev-tools.orchestrate', 'ai-dev-tools', '複数エージェントの管理', 6, 'user', 1, ?1),
            ('ai-app.kit', 'ai-app', 'エージェント開発キット', 1, 'user', 1, ?1),
            ('ai-app.tool', 'ai-app', '道具箱', 2, 'user', 1, ?1),
@@ -324,6 +326,13 @@ async function rows() {
   const techs = await db.prepare("SELECT * FROM techs ORDER BY id").all();
   const links = await db.prepare("SELECT tech_id, subcategory_id FROM tech_subcategories ORDER BY tech_id").all();
   return { techs: techs.results, links: links.results };
+}
+
+// 0015 でなくした大分類。0013 はこれがある時点の migration なので、作り直してから流す。
+function externalApi(at: string): D1PreparedStatement {
+  return env.DB
+    .prepare("INSERT OR IGNORE INTO categories (id, name, sort_order, created_at) VALUES ('external-api', '外部サービス・API', 6, ?)")
+    .bind(at);
 }
 
 function subcategory(id: string, categoryId: string, name: string): D1PreparedStatement {

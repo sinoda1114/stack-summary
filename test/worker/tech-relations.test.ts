@@ -80,7 +80,7 @@ describe("技術の関係とタグの名寄せ", () => {
         name: "Hono",
         status: "adopted",
         stars: 4,
-        category: { id: "backend", name: "バックエンド" },
+        category: { id: "backend", name: "バックエンド・組み込む機能" },
         subcategories: [{ id: "backend.web", name: web?.name }],
         tags: ["OSS"],
       },
