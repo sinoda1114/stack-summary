@@ -101,6 +101,61 @@ describe("全体図", () => {
     expect(runtime.getAttribute("href")).toBe("/subcategories/runtimes");
   });
 
+  it("小分類名の下に、誰でも知っている代表の名前を添える", async () => {
+    stubBrowser();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          success: true,
+          data: [
+            {
+              id: "design",
+              name: "デザイン・映像",
+              subcategoryCount: 3,
+              ungrouped: [],
+              subcategories: [
+                {
+                  id: "app.design",
+                  name: "UI デザインツール",
+                  techs: [{ id: "tech-1", name: "Paper", status: "unrated", memoCount: 1, stars: 0 }],
+                },
+                {
+                  id: "app.record",
+                  name: "画面録画",
+                  techs: [
+                    { id: "tech-2", name: "Loom", status: "unrated", memoCount: 1, stars: 0 },
+                    { id: "tech-3", name: "OBS Studio", status: "unrated", memoCount: 1, stars: 0 },
+                  ],
+                },
+                {
+                  id: "made-by-user",
+                  name: "自分で足した小分類",
+                  techs: [{ id: "tech-4", name: "Kalka", status: "unrated", memoCount: 1, stars: 0 }],
+                },
+              ],
+            },
+          ],
+          error: null,
+        }),
+      ),
+    );
+
+    const { container } = render(
+      <MantineProvider>
+        <MemoryRouter>
+          <OverviewPage />
+        </MemoryRouter>
+      </MantineProvider>,
+    );
+
+    const link = await screen.findByRole("link", { name: "UI デザインツール" });
+    const known = (row: string) => container.querySelector(`[data-row="${row}"] .shelf-known`)?.textContent ?? null;
+    expect(link.closest(".shelf-label")?.textContent).toBe("UI デザインツールFigma、Sketch など");
+    expect(known("app.record")).toBeNull();
+    expect(known("made-by-user")).toBeNull();
+  });
+
   it("絞り込みで残った1件でも小分類名を出す", async () => {
     stubBrowser();
     vi.stubGlobal(

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { TechStatus } from "../../shared/labels";
 import type { ShelfEditor } from "../hooks/useShelfEditor";
 import type { StarOrder } from "../hooks/useStarOrder";
+import { knownNames } from "../known-names";
 import {
   emptyKey,
   uniqueTechs,
@@ -119,7 +120,14 @@ function ShelfRow(
       {subcategory === null || arranging === null ? (
         row.label === null ? null : (
           <Text className="shelf-label">
-            {subcategory === null ? row.label : <Link to={`/subcategories/${subcategory.id}`}>{row.label}</Link>}
+            {subcategory === null ? (
+              row.label
+            ) : (
+              <>
+                <Link to={`/subcategories/${subcategory.id}`}>{row.label}</Link>
+                <KnownNames subcategory={subcategory} />
+              </>
+            )}
           </Text>
         )
       ) : (
@@ -200,6 +208,14 @@ function ShelfRow(
   );
 }
 
+function KnownNames({ subcategory }: { subcategory: OverviewSubcategory }) {
+  const names = knownNames(
+    subcategory.id,
+    subcategory.techs.map((tech) => tech.name),
+  );
+  return names.length === 0 ? null : <span className="shelf-known">{names.join("、")} など</span>;
+}
+
 function EditableLabel(props: {
   /** 名前を出さない行(FR-27)でも、取っ手とメニューは出す。 */
   named: boolean;
@@ -240,6 +256,7 @@ function EditableLabel(props: {
           <Link to={`/subcategories/${subcategory.id}`} draggable={false}>
             {subcategory.name}
           </Link>
+          <KnownNames subcategory={subcategory} />
         </Text>
       ) : null}
       <EditMenu label={`${subcategory.name} を編集`}>
