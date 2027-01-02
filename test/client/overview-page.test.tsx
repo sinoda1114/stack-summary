@@ -156,6 +156,45 @@ describe("全体図", () => {
     expect(known("made-by-user")).toBeNull();
   });
 
+  it("絞り込み中は代表の名前を添えない", async () => {
+    stubBrowser();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          success: true,
+          data: [
+            {
+              id: "design",
+              name: "デザイン・映像",
+              subcategoryCount: 2,
+              ungrouped: [],
+              subcategories: [
+                {
+                  id: "app.design",
+                  name: "UI デザインツール",
+                  techs: [{ id: "tech-1", name: "Paper", status: "unrated", memoCount: 1, stars: 0 }],
+                },
+              ],
+            },
+          ],
+          error: null,
+        }),
+      ),
+    );
+
+    const { container } = render(
+      <MantineProvider>
+        <MemoryRouter initialEntries={["/?q=paper"]}>
+          <OverviewPage />
+        </MemoryRouter>
+      </MantineProvider>,
+    );
+
+    await screen.findByRole("link", { name: "UI デザインツール" });
+    expect(container.querySelector(".shelf-known")).toBeNull();
+  });
+
   it("絞り込みで残った1件でも小分類名を出す", async () => {
     stubBrowser();
     vi.stubGlobal(

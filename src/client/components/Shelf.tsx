@@ -125,7 +125,7 @@ function ShelfRow(
             ) : (
               <>
                 <Link to={`/subcategories/${subcategory.id}`}>{row.label}</Link>
-                <KnownNames subcategory={subcategory} />
+                {filtering ? null : <KnownNames subcategory={subcategory} />}
               </>
             )}
           </Text>
@@ -208,6 +208,7 @@ function ShelfRow(
   );
 }
 
+/** 絞り込み中は小分類の技術が一部しか届かず、登録済みの名前を除けないので、呼ぶ側で出さない。 */
 function KnownNames({ subcategory }: { subcategory: OverviewSubcategory }) {
   const names = knownNames(
     subcategory.id,
