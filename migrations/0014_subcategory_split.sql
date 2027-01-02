@@ -5,6 +5,7 @@
 -- 「画像・デザイン」には、画面を設計するキャンバス、見本を集めたサイト、宣伝用の画像を作る道具が混ざっていた。
 UPDATE OR IGNORE subcategories SET name = 'UI デザインツール'
 WHERE id = 'app.design' AND name = '画像・デザイン';
+-- どちらも「UI デザインツール」のすぐ後ろに入れるので、後から足すほうが前に来る。並びは UI デザインツール、デザインの実例集、画像・素材づくり。
 UPDATE subcategories SET sort_order = sort_order + 1
 WHERE category_id = 'app'
   AND sort_order > (SELECT sort_order FROM subcategories WHERE id = 'app.design')
@@ -27,6 +28,7 @@ SELECT 'app.design-ref', 'app', 'デザインの実例集',
 -- もとの小分類は、いちばん件数の多い「手元で並べて動かす道具」の置き場にする。
 UPDATE OR IGNORE subcategories SET name = '並列エージェントの作業環境'
 WHERE id = 'ai-dev-tools.orchestrate' AND name = '複数エージェントの管理';
+-- 後から足すほうが前に来る。並びは 並列エージェントの作業環境、クラウドで任せるエージェント群、人とエージェントの共同作業。
 UPDATE subcategories SET sort_order = sort_order + 1
 WHERE category_id = 'ai-dev-tools'
   AND sort_order > (SELECT sort_order FROM subcategories WHERE id = 'ai-dev-tools.orchestrate')
@@ -43,7 +45,8 @@ INSERT OR IGNORE INTO subcategories (id, category_id, name, sort_order, created_
 SELECT 'ai-dev-tools.cloud-fleet', 'ai-dev-tools', 'クラウドで任せるエージェント群',
        COALESCE((SELECT sort_order + 1 FROM subcategories WHERE id = 'ai-dev-tools.orchestrate'), 0),
        'user', 1, '2027-01-02T00:00:00.000Z';
--- 開発の工程そのものを自動で回す道具(Archon、Cezar)の置き場。本番では利用者が画面から作ってあるので、足さない。
+-- 開発の工程そのものを自動で回す道具(Archon、Cezar)の置き場。
+-- 同じ名前の小分類が AI コーディングに既にあれば(本番は利用者が画面から作成済み)、足さない。
 UPDATE subcategories SET sort_order = sort_order + 1
 WHERE category_id = 'ai-dev-tools'
   AND sort_order > (SELECT sort_order FROM subcategories WHERE id = 'ai-dev-tools.harness')

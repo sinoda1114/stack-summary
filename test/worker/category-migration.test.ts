@@ -47,6 +47,7 @@ describe("15 個の大分類への移行", () => {
   it("本番に先に入れた見直しと 0004 が重なっても、小分類と利用者が変えた名前は変わらない", async () => {
     const review = migrations.find((item) => item.name.startsWith("0004"));
     await env.DB.prepare("UPDATE subcategories SET name = 'Git の置き場' WHERE id = 'dev-tools.git-host'").run();
+    // 並びは比べない。0004 は当時の並びの値を条件にしていて、0014 が小分類を足して後ろへ送った行に当たる(本番で 0004 を流し直すことはない)。
     const before = await env.DB.prepare("SELECT id, category_id, name, created_by, reviewed FROM subcategories ORDER BY id").all();
 
     await env.DB.batch((review?.queries ?? []).map((query) => env.DB.prepare(query)));
@@ -242,8 +243,7 @@ describe("15 個の大分類への移行", () => {
       `SELECT id, name FROM subcategories
        WHERE id IN ('app.design', 'app.design-ref', 'app.asset', 'ai-dev-tools.orchestrate', 'ai-dev-tools.cloud-fleet',
                     'ai-dev-tools.teamwork', 'ai-dev-tools.factory', 'factory-by-user', 'ai-app.kit', 'ai-app.framework',
-                    'ai-app.tool', 'ai-model.benchmark', 'language.markup', 'backend.auth-spec', 'security.standard',
-                    'reference.term', 'ai-model.context', 'reference.principle')
+                    'ai-app.tool', 'ai-model.benchmark', 'backend.auth-spec', 'reference.term')
        ORDER BY id`,
     ).all();
     expect(named.results).toEqual([
@@ -268,10 +268,32 @@ describe("15 個の大分類への移行", () => {
       { tech_id: "oidc", subcategory_id: "backend.auth-spec" },
       { tech_id: "tsrx", subcategory_id: "frontend.pattern" },
     ]);
+    const gone = await env.DB.prepare(
+      `SELECT id FROM subcategories
+       WHERE id IN ('language.markup', 'security.standard', 'ai-model.context', 'reference.principle', 'ai-dev-tools.factory')`,
+    ).all();
+    expect(gone.results).toEqual([]);
     const orders = await env.DB.prepare(
-      `SELECT id FROM subcategories WHERE id IN ('app.design', 'app.design-ref', 'app.asset', 'app.launcher') ORDER BY sort_order`,
+      `SELECT id FROM subcategories
+       WHERE id IN ('app.design', 'app.design-ref', 'app.asset', 'app.launcher',
+                    'ai-dev-tools.orchestrate', 'ai-dev-tools.cloud-fleet', 'ai-dev-tools.teamwork', 'ai-dev-tools.harness')
+       ORDER BY category_id, sort_order`,
     ).all<{ id: string }>();
-    expect(orders.results.map((row) => row.id)).toEqual(["app.design", "app.design-ref", "app.asset", "app.launcher"]);
+    expect(orders.results.map((row) => row.id)).toEqual([
+      "ai-dev-tools.orchestrate",
+      "ai-dev-tools.cloud-fleet",
+      "ai-dev-tools.teamwork",
+      "ai-dev-tools.harness",
+      "app.design",
+      "app.design-ref",
+      "app.asset",
+      "app.launcher",
+    ]);
+    const clashes = await env.DB.prepare(
+      `SELECT category_id, sort_order FROM subcategories WHERE category_id IN ('app', 'ai-dev-tools')
+       GROUP BY category_id, sort_order HAVING COUNT(*) > 1`,
+    ).all();
+    expect(clashes.results).toEqual([]);
   });
 });
 

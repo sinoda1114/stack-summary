@@ -82,7 +82,7 @@ export const provisionalCategoryGuidance: readonly CategoryGuidance[] = [
   {
     id: "ai-model",
     name: "AI モデル・手法",
-    include: ["GPT", "Midjourney", "Clef", "RAG"],
+    include: ["GPT", "Midjourney", "Clef", "SWE-bench"],
     exclude: ["Claude Code", "ChatGPT"],
   },
   {
@@ -94,7 +94,7 @@ export const provisionalCategoryGuidance: readonly CategoryGuidance[] = [
   {
     id: "reference",
     name: "用語・資料",
-    include: ["The Twelve-Factor App", "Zenn"],
+    include: ["Zenn", "Anthropic Academy"],
     exclude: ["RAG", "OIDC"],
   },
 ];
@@ -196,9 +196,9 @@ export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = 
   "ai-dev-tools.assist": ["GitHub Copilot", "Amazon Q Developer"],
   "ai-dev-tools.autonomous": ["Devin", "Pullfrog"],
   "ai-dev-tools.generate": ["v0", "Lovable"],
-  "ai-dev-tools.harness": ["Ralph", "Ruflo"],
+  "ai-dev-tools.harness": ["Ralph"],
   "ai-dev-tools.factory": ["Archon", "Cezar"],
-  "ai-dev-tools.orchestrate": ["Maestri", "Threadbear", "bb"],
+  "ai-dev-tools.orchestrate": ["Maestri", "Threadbear", "Team Machine"],
   "ai-dev-tools.cloud-fleet": ["Cursor Projects", "Devin Managed Devins"],
   "ai-dev-tools.teamwork": ["Multica", "Buzz"],
   "ai-dev-tools.instruction": ["AGENTS.md", "DESIGN.md"],
@@ -241,7 +241,7 @@ export const subcategoryExamples: Readonly<Record<string, readonly string[]>> = 
   "app.ime": ["ATOK", "azooKey"],
   "app.dictation": ["VoiceInk", "Superwhisper"],
   "app.video": ["Remotion", "Motion Canvas"],
-  "app.design": ["Figma", "Paper"],
+  "app.design": ["Figma", "Pen.dev"],
   "app.design-ref": ["Mobbin"],
   "app.asset": ["Canva", "Ultramock"],
   "app.launcher": ["Raycast"],

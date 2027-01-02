@@ -81,7 +81,7 @@ describe("D1 の初期スキーマ", () => {
   it("見直した小分類が、新しい名前、大分類、並びで入る", async () => {
     const named = await env.DB.prepare(
       `SELECT id, category_id, name FROM subcategories
-       WHERE id IN ('backend.web', 'dev-tools.browser-test', 'dev-tools.computer-use', 'devops.monitoring', 'infra.hosting', 'infra.vps', 'language.markup', 'devops.log', 'ai-dev-tools.orchestrate', 'ai-app.framework')
+       WHERE id IN ('backend.web', 'dev-tools.browser-test', 'dev-tools.computer-use', 'devops.monitoring', 'infra.hosting', 'infra.vps', 'devops.log', 'ai-dev-tools.orchestrate', 'ai-app.framework')
        ORDER BY id`,
     ).all<{ id: string; category_id: string; name: string }>();
     expect(named.results).toEqual([
