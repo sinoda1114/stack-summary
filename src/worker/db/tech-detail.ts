@@ -1,5 +1,6 @@
-import { isBuiltInStatus, type TechStatus } from "../../shared/labels";
-import { STATUS_OF_T, statusExists } from "./statuses";
+import type { TechStatus } from "../../shared/labels";
+import type { EditUndo } from "./edit-undo";
+import { STATUS_OF_T, statusColumns, statusExists } from "./statuses";
 import { settleCategories } from "./subcategory-admin";
 import { upsertTag } from "./tags";
 
@@ -152,13 +153,13 @@ export async function patchTech(
     tags?: { name: string; kind: "topic" | "vendor" | "project" }[];
   },
   now: string,
-): Promise<boolean> {
+): Promise<{ ok: true; undo?: EditUndo } | { ok: false; code: "not_found" }> {
   const current = await db
     .prepare("SELECT id, category_id FROM techs WHERE id = ?")
     .bind(id)
     .first<{ id: string; category_id: string | null }>();
   if (current === null) {
-    return false;
+    return { ok: false, code: "not_found" };
   }
   const nextCategory =
     patch.categoryId !== undefined ? patch.categoryId : current.category_id;
@@ -183,7 +184,7 @@ export async function patchTech(
   const values: (string | number | null)[] = [Object.keys(content).length === 0 ? null : now];
   if (patch.status !== undefined) {
     assignments.push("status = ?", "own_status = ?", "status_by = 'user'");
-    values.push(...(isBuiltInStatus(patch.status) ? [patch.status, null] : ["unrated", patch.status]));
+    values.push(...statusColumns(patch.status));
   }
   if (stars !== undefined) {
     assignments.push("stars = ?");
@@ -202,6 +203,7 @@ export async function patchTech(
     values.push(nextCategory);
   }
   const statements: D1PreparedStatement[] = [
+    db.prepare(`SELECT ${STATUS_OF_T} AS status, t.stars FROM techs t WHERE t.id = ?`).bind(id),
     db
       .prepare(`UPDATE techs SET ${assignments.join(", ")} WHERE id = ?`)
       .bind(...values, id),
@@ -268,8 +270,20 @@ export async function patchTech(
       );
     }
   }
-  await db.batch(statements);
-  return true;
+  const [read] = await db.batch<{ status: TechStatus; stars: number }>(statements);
+  const before = read?.results[0];
+  if (before === undefined) {
+    return { ok: false, code: "not_found" };
+  }
+  if (Object.keys(patch).length > 1) {
+    return { ok: true };
+  }
+  if (patch.status !== undefined) {
+    return { ok: true, undo: { kind: "status", id, before: before.status, after: patch.status } };
+  }
+  return stars === undefined
+    ? { ok: true }
+    : { ok: true, undo: { kind: "stars", id, before: before.stars, after: stars } };
 }
 
 async function assertSubcategories(db: D1Database, subcategoryIds: readonly string[]): Promise<void> {

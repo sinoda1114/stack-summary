@@ -1,9 +1,13 @@
-import { isBuiltInStatus, TECH_STATUS_LABELS } from "../../shared/labels";
+import { isBuiltInStatus, TECH_STATUS_LABELS, type BuiltInStatus, type TechStatus } from "../../shared/labels";
 import { STATUS_LIMIT, type CountedStatus, type StatusIconName } from "../../shared/statuses";
 import { isUnique } from "./subcategory-admin";
 
 /** 技術 t の今の状態。利用者が足した状態は own_status に入る。 */
 export const STATUS_OF_T = "COALESCE(t.own_status, t.status)";
+
+export function statusColumns(id: TechStatus): [status: BuiltInStatus, ownStatus: string | null] {
+  return isBuiltInStatus(id) ? [id, null] : ["unrated", id];
+}
 
 export type StatusSaved = { ok: true; id: string } | { ok: false; code: "name_taken" | "too_many" | "not_found" };
 
