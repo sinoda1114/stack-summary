@@ -15,7 +15,8 @@ describe("0015 の分類の作り直し", () => {
       db.prepare(
         `INSERT INTO subcategories (id, category_id, name, sort_order, created_by, reviewed, created_at) VALUES
            ('mine.b', 'frontend', '自分の置き場 B', 90, 'user', 1, ?1), ('mine.a', 'frontend', '自分の置き場 A', 91, 'user', 1, ?1),
-           ('mine.bot', 'security', 'ボット対策', 92, 'user', 1, ?1)`,
+           ('mine.bot', 'security', 'ボット対策', 92, 'user', 1, ?1), ('mine.pay', 'backend', '決済', 93, 'user', 1, ?1),
+           ('mine.mail', 'external-api', 'メール送信', 94, 'user', 1, ?1)`,
       ).bind(AT),
       db.prepare("INSERT INTO categories (id, name, sort_order, created_at) VALUES ('mine', '自分の大分類', 16, ?1)").bind(AT),
       db.prepare("UPDATE subcategories SET name = '電子メール' WHERE id = 'external-api.mail'"),
@@ -51,7 +52,7 @@ describe("0015 の分類の作り直し", () => {
     expect(
       await all(
         `SELECT id, category_id, name FROM subcategories
-         WHERE id IN ('app.own', 'app.social', 'app.video', 'external-api.directory', 'external-api.mail', 'external-api.payment', 'security.bot')
+         WHERE id IN ('app.own', 'app.social', 'app.video', 'external-api.directory', 'external-api.mail', 'external-api.map', 'external-api.payment', 'security.bot')
          ORDER BY id`,
       ),
     ).toEqual([
@@ -59,6 +60,7 @@ describe("0015 の分類の作り直し", () => {
       { id: "app.video", category_id: "reference", name: "コードで動画を作る" },
       { id: "external-api.directory", category_id: "external-api", name: "AI 向けの Web 検索・サービス検索" },
       { id: "external-api.mail", category_id: "backend", name: "電子メール" },
+      { id: "external-api.map", category_id: "backend", name: "地図・交通のデータ" },
       { id: "external-api.payment", category_id: "backend", name: "決済・課金" },
     ]);
     expect(await all("SELECT id, name FROM categories WHERE sort_order > 14 ORDER BY sort_order")).toEqual([

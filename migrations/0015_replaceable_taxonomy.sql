@@ -1,6 +1,7 @@
 -- 分類の作り直し(2027-01-02、本人が選んだ案)。小分類は「それを外したら、代わりに何を入れるか」だけで分ける。
 -- 言語、会社、手元かクラウドかはタグで表す。
 -- 利用者が変えた名前と、利用者が移した大分類には触れない。何度流しても同じ結果になる。
+-- 並びは案の順にそろえるので、画面で並べ替えた大分類と小分類の順は上書きする。
 -- 技術をどの小分類へ移すかは本番のデータの話なので、ここでは扱わない。役目を終えた小分類も、技術が残っていれば消さない。
 
 -- 「フロントエンド」から画面に置く部品と描くものを、「アプリ・機材」からデザインと映像の道具を分ける。
@@ -31,64 +32,56 @@ WITH listed AS (
 )
 UPDATE categories SET sort_order = placed.position FROM placed WHERE categories.id = placed.id;
 
--- 大分類だけが変わる小分類。決済、メール、地図は組み込む機能なので「バックエンド・組み込む機能」へ移す。
-WITH v (id, old_category, new_category) AS (
+-- 大分類を移す小分類と、名前を変える小分類。決済、メール、地図は組み込む機能なので「バックエンド・組み込む機能」へ移す。
+-- 名前は、中身と、置き換えの相手が分かるものにする。
+-- 1 行を 1 回で変える。移した先や変えた後の名前が既にあれば、その小分類は何も変えない(流し直しても同じ)。
+WITH v (id, old_category, new_category, old_name, new_name) AS (
   VALUES
-    ('frontend.ui', 'frontend', 'ui'),
-    ('frontend.headless', 'frontend', 'ui'),
-    ('frontend.icon', 'frontend', 'ui'),
-    ('frontend.ai-ui', 'frontend', 'ui'),
-    ('frontend.motion', 'frontend', 'ui'),
-    ('frontend.three', 'frontend', 'ui'),
-    ('frontend.chart', 'frontend', 'ui'),
-    ('frontend.diagram', 'frontend', 'ui'),
-    ('frontend.table', 'frontend', 'ui'),
-    ('app.design', 'app', 'design'),
-    ('app.design-ref', 'app', 'design'),
-    ('app.asset', 'app', 'design'),
-    ('app.video', 'app', 'design'),
-    ('app.record', 'app', 'design'),
-    ('external-api.payment', 'external-api', 'backend'),
-    ('external-api.mail', 'external-api', 'backend'),
-    ('external-api.map', 'external-api', 'backend'),
-    ('ai-app.personal', 'ai-app', 'app')
+    ('frontend.form', 'frontend', 'frontend', 'フォーム・入力', 'フォーム'),
+    ('frontend.style', 'frontend', 'frontend', 'CSS の書き方', 'CSS の枠組み'),
+    ('frontend.ui', 'frontend', 'ui', 'UI 部品集', 'UI 部品集'),
+    ('frontend.headless', 'frontend', 'ui', '見た目なしの UI 部品', '見た目なしの UI 部品'),
+    ('frontend.icon', 'frontend', 'ui', 'アイコン', 'アイコン'),
+    ('frontend.ai-ui', 'frontend', 'ui', 'AI 向けの画面部品', 'AI チャットの UI 部品'),
+    ('frontend.motion', 'frontend', 'ui', 'アニメーション', 'アニメーション'),
+    ('frontend.three', 'frontend', 'ui', '3D・シェーダー', '3D'),
+    ('frontend.chart', 'frontend', 'ui', 'グラフ', 'グラフ'),
+    ('frontend.diagram', 'frontend', 'ui', '図・ダイアグラム', '図・ダイアグラム'),
+    ('frontend.table', 'frontend', 'ui', '表', '表'),
+    ('app.design', 'app', 'design', 'UI デザインツール', 'UI デザインツール'),
+    ('app.design-ref', 'app', 'design', 'デザインの実例集', 'デザインの実例集'),
+    ('app.asset', 'app', 'design', '画像・素材づくり', '画像・素材づくり'),
+    ('app.video', 'app', 'design', '動画づくり', 'コードで動画を作る'),
+    ('app.record', 'app', 'design', '画面の記録', '画面録画'),
+    ('external-api.payment', 'external-api', 'backend', '決済', '決済・課金'),
+    ('external-api.mail', 'external-api', 'backend', 'メール・通知', 'メール送信'),
+    ('external-api.map', 'external-api', 'backend', '地図・交通のデータ', '地図・交通のデータ'),
+    ('database.filesystem', 'database', 'database', 'ファイルとして使うしくみ', 'ストレージのマウント'),
+    ('database.pipeline', 'database', 'database', 'データの加工・連携', '文書の読み取り(PDF など)'),
+    ('infra.selfhost', 'infra', 'infra', 'セルフホスト', 'セルフホスト用の PaaS'),
+    ('infra.sandbox', 'infra', 'infra', 'サンドボックス', 'クラウドのサンドボックス'),
+    ('infra.network', 'infra', 'infra', 'CDN・ドメイン', '独自ドメインの管理'),
+    ('devops.release', 'devops', 'devops', 'デプロイ・リリース', '段階リリース・見守り'),
+    ('security.access', 'security', 'security', 'アクセス制御・通信の保護', 'アクセス制御'),
+    ('dev-tools.history', 'dev-tools', 'dev-tools', '変更の履歴管理', 'Git に代わるバージョン管理'),
+    ('ai-dev-tools.ade', 'ai-dev-tools', 'ai-dev-tools', 'ADE（AI 開発環境）', 'ADE(並列エージェントの作業環境)'),
+    ('ai-dev-tools.cloud-fleet', 'ai-dev-tools', 'ai-dev-tools', 'クラウドで任せるエージェント群', 'クラウドで任せるエージェント'),
+    ('ai-dev-tools.skill', 'ai-dev-tools', 'ai-dev-tools', 'スキル集', 'スキル集(開発の進め方)'),
+    ('ai-dev-tools.understand', 'ai-dev-tools', 'ai-dev-tools', 'コード・ライブラリ文書の理解', 'コードベースの解説'),
+    ('ai-app.kit', 'ai-app', 'ai-app', 'AI の SDK・ライブラリ', 'モデル呼び出しのライブラリ'),
+    ('ai-app.framework', 'ai-app', 'ai-app', 'エージェントのフレームワーク', 'エージェントのフレームワーク・SDK'),
+    ('ai-model.convert', 'ai-model', 'ai-model', '翻訳・変換のモデル', '翻訳のモデル'),
+    ('ai-app.personal', 'ai-app', 'app', '個人向けエージェント', '個人向けエージェント'),
+    ('app.meeting', 'app', 'app', '会議・通話', '会議メモ'),
+    ('app.browser', 'app', 'app', 'ブラウザ・拡張機能', 'リンクのコピー(拡張機能)')
 )
-UPDATE OR IGNORE subcategories SET category_id = v.new_category
-FROM v
-WHERE subcategories.id = v.id AND subcategories.category_id = v.old_category
-  AND EXISTS (SELECT 1 FROM categories WHERE id = v.new_category);
-
--- 中身と、置き換えの相手が分かる名前にする。
-WITH v (id, old_name, new_name) AS (
-  VALUES
-    ('frontend.form', 'フォーム・入力', 'フォーム'),
-    ('frontend.style', 'CSS の書き方', 'CSS の枠組み'),
-    ('frontend.ai-ui', 'AI 向けの画面部品', 'AI チャットの UI 部品'),
-    ('frontend.three', '3D・シェーダー', '3D'),
-    ('app.video', '動画づくり', 'コードで動画を作る'),
-    ('app.record', '画面の記録', '画面録画'),
-    ('external-api.payment', '決済', '決済・課金'),
-    ('external-api.mail', 'メール・通知', 'メール送信'),
-    ('database.filesystem', 'ファイルとして使うしくみ', 'ストレージのマウント'),
-    ('database.pipeline', 'データの加工・連携', '文書の読み取り(PDF など)'),
-    ('infra.selfhost', 'セルフホスト', 'セルフホスト用の PaaS'),
-    ('infra.sandbox', 'サンドボックス', 'クラウドのサンドボックス'),
-    ('infra.network', 'CDN・ドメイン', '独自ドメインの管理'),
-    ('devops.release', 'デプロイ・リリース', '段階リリース・見守り'),
-    ('security.access', 'アクセス制御・通信の保護', 'アクセス制御'),
-    ('dev-tools.history', '変更の履歴管理', 'Git に代わるバージョン管理'),
-    ('ai-dev-tools.ade', 'ADE（AI 開発環境）', 'ADE(並列エージェントの作業環境)'),
-    ('ai-dev-tools.cloud-fleet', 'クラウドで任せるエージェント群', 'クラウドで任せるエージェント'),
-    ('ai-dev-tools.skill', 'スキル集', 'スキル集(開発の進め方)'),
-    ('ai-dev-tools.understand', 'コード・ライブラリ文書の理解', 'コードベースの解説'),
-    ('ai-app.kit', 'AI の SDK・ライブラリ', 'モデル呼び出しのライブラリ'),
-    ('ai-app.framework', 'エージェントのフレームワーク', 'エージェントのフレームワーク・SDK'),
-    ('ai-model.convert', '翻訳・変換のモデル', '翻訳のモデル'),
-    ('app.meeting', '会議・通話', '会議メモ'),
-    ('app.browser', 'ブラウザ・拡張機能', 'リンクのコピー(拡張機能)')
-)
-UPDATE OR IGNORE subcategories SET name = v.new_name
-FROM v WHERE subcategories.id = v.id AND subcategories.name = v.old_name;
+UPDATE OR IGNORE subcategories
+SET category_id = CASE
+      WHEN subcategories.category_id = v.old_category AND EXISTS (SELECT 1 FROM categories WHERE id = v.new_category)
+      THEN v.new_category ELSE subcategories.category_id
+    END,
+    name = CASE WHEN subcategories.name = v.old_name THEN v.new_name ELSE subcategories.name END
+FROM v WHERE subcategories.id = v.id;
 
 -- 置き換えの相手が違うのに、ほかの小分類に混ざっていたものの置き場を足す。
 WITH v (id, category_id, name) AS (
@@ -244,8 +237,8 @@ WITH lists (category_id, ids) AS (VALUES
 )
 UPDATE subcategories SET sort_order = placed.position FROM placed WHERE subcategories.id = placed.id;
 
--- 大分類が変わった小分類の技術は、置いてある小分類の大分類に合わせる
--- (settleCategories と同じ決まり。今の大分類に置き場所が残っていれば変えない)。
+-- 技術の大分類を、置いてある小分類の大分類に合わせる
+-- (settleCategories と同じ文。今の大分類に置き場所が残っていれば変えない)。
 UPDATE techs
 SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
     category_id = (
@@ -255,15 +248,7 @@ SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
       WHERE ts.tech_id = techs.id
       ORDER BY c.sort_order, c.id LIMIT 1
     )
-WHERE id IN (
-    SELECT tech_id FROM tech_subcategories WHERE subcategory_id IN (
-      'frontend.ui', 'frontend.headless', 'frontend.icon', 'frontend.ai-ui',
-      'frontend.motion', 'frontend.three', 'frontend.chart', 'frontend.diagram',
-      'frontend.table', 'app.design', 'app.design-ref', 'app.asset',
-      'app.video', 'app.record', 'external-api.payment', 'external-api.mail',
-      'external-api.map', 'ai-app.personal'
-    )
-  )
+WHERE id IN (SELECT tech_id FROM tech_subcategories)
   AND NOT EXISTS (
     SELECT 1 FROM tech_subcategories ts
     JOIN subcategories s ON s.id = ts.subcategory_id

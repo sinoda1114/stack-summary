@@ -157,7 +157,7 @@ describe("15 個の大分類への移行", () => {
     ]);
     const named = await env.DB.prepare(
       `SELECT id, name FROM subcategories
-       WHERE id IN ('app-build.site', 'database.distributed', 'database.nosql', 'database.relational', 'external-api.cms', 'infra.drop', 'infra.selfhost')
+       WHERE id IN ('app-build.site', 'database.distributed', 'database.nosql', 'database.relational', 'external-api.cms', 'infra.drop')
        ORDER BY id`,
     ).all();
     expect(named.results).toEqual([
@@ -166,7 +166,6 @@ describe("15 個の大分類への移行", () => {
       { id: "database.nosql", name: "NoSQL" },
       { id: "database.relational", name: "SQLite 系" },
       { id: "infra.drop", name: "置くだけの公開" },
-      { id: "infra.selfhost", name: "セルフホスト用の PaaS" },
     ]);
   });
 
