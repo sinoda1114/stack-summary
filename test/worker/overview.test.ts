@@ -215,7 +215,7 @@ describe("全体図と技術詳細", () => {
       { status: "adopted", reason: "本番で使う", subcategoryIds: [subcategoryId] },
       NOW,
     );
-    expect(patched).toBe(true);
+    expect(patched).toEqual({ ok: true });
     const after = await loadTechDetail(env.DB, techId);
     expect(after?.status).toBe("adopted");
     expect(after?.statusBy).toBe("user");

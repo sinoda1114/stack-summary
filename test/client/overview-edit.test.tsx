@@ -145,6 +145,19 @@ describe("全体図の上での編集", () => {
     expect(await screen.findByText("元に戻しました")).toBeTruthy();
   });
 
+  it("別の画面で変わっていて戻せなければ、理由と今の内容を出し、「元に戻す」は残さない", async () => {
+    await renderPage();
+    await openPanel("lang", "Bash");
+    await userEvent.click(await screen.findByRole("button", { name: "採用中" }));
+    await screen.findByText("Bash を「採用中」にしました");
+    shown[0]?.subcategories[0]?.techs.splice(0, 1, { ...item("Bash"), status: "rejected" });
+    refuse = { code: "changed", message: "別の画面か取り込みで、後から変わっています" };
+    await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("元に戻せませんでした。別の画面か取り込みで、後から変わっています");
+    expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
+    await waitFor(() => expect(tech("lang", "Bash 見送り")).toBeTruthy());
+  });
+
   it("絞り込みを外しても、全部を読み込み直せるまでは動かせない", async () => {
     await renderPage("?q=b");
     offline = true;
@@ -250,7 +263,11 @@ describe("全体図の上での編集", () => {
     await screen.findByText("Bend のスターを 0 に戻しました");
     await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
     await screen.findByText("元に戻しました");
-    expect(calls.map((call) => call.body)).toEqual([{ stars: 0 }, { stars: 5 }]);
+    expect(tech("lang", "Bend スター 5")).toBeTruthy();
+    expect(calls).toEqual([
+      { method: "PATCH", url: "/api/techs/bend", body: { stars: 0 } },
+      { method: "POST", url: "/api/edits/restore", body: { saved: "before" } },
+    ]);
   });
 
   it("保存を待つ間に続けて押して 0 に戻っても、直前に見えていた 5 に戻せる", async () => {
@@ -265,9 +282,10 @@ describe("全体図の上での編集", () => {
     held = null;
     waiting[0]?.();
     await screen.findByText("Bend のスターを 0 に戻しました");
+    held = [];
     await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
-    await screen.findByText("元に戻しました");
-    expect(calls.map((call) => call.body)).toEqual([{ stars: 4 }, { stars: 5 }, { stars: 0 }, { stars: 5 }]);
+    expect(tech("lang", "Bend スター 5")).toBeTruthy();
+    await waitFor(() => expect(calls.map((call) => call.body)).toEqual([{ stars: 4 }, { stars: 5 }, { stars: 0 }, { saved: "before" }]));
   });
 
   it("元に戻した直後に、読み込み直しを待たずに押しても、戻した数から数える", async () => {
@@ -282,7 +300,7 @@ describe("全体図の上での編集", () => {
     const waiting = held;
     held = null;
     waiting[0]?.();
-    await waitFor(() => expect(calls.map((call) => call.body)).toEqual([{ stars: 0 }, { stars: 4 }, { stars: 5 }]));
+    await waitFor(() => expect(calls.map((call) => call.body)).toEqual([{ stars: 0 }, { saved: "before" }, { stars: 5 }]));
   });
 
   it("0 に戻した後にスターを付け直したら、「元に戻す」を取り下げる", async () => {
@@ -427,7 +445,7 @@ describe("全体図の上での編集", () => {
     await screen.findByText("元に戻しました");
     expect(calls).toEqual([
       { method: "PATCH", url: "/api/subcategories/lang", body: { name: "プログラミング言語" } },
-      { method: "PATCH", url: "/api/subcategories/lang", body: { name: "言語" } },
+      { method: "POST", url: "/api/edits/restore", body: { saved: "before" } },
     ]);
 
     refuse = { code: "name_taken", message: "その大分類には、同じ名前の小分類があります" };
@@ -436,7 +454,7 @@ describe("全体図の上での編集", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("同じ名前の小分類があります");
   });
 
-  it("小分類を下へ動かし、追加できる。空の小分類は「空の小分類」で出す", async () => {
+  it("小分類を下へ動かし、追加して元に戻せる。空の小分類は「空の小分類」で出す", async () => {
     await renderPage();
     expect(screen.queryByRole("link", { name: "検証" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "基礎 の空の小分類 1 個を出す" }));
@@ -447,9 +465,12 @@ describe("全体図の上での編集", () => {
     await userEvent.click(screen.getByRole("button", { name: "基礎 に小分類を追加" }));
     await userEvent.type(screen.getByRole("textbox", { name: "新しい小分類の名前" }), "日付{Enter}");
     await screen.findByText("「日付」を追加しました");
+    await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    await screen.findByText("元に戻しました");
     expect(calls).toEqual([
       { method: "POST", url: "/api/subcategories/lang/place", body: { categoryId: "base", order: ["runtime", "lang", "empty"] } },
       { method: "POST", url: "/api/subcategories", body: { categoryId: "base", name: "日付" } },
+      { method: "POST", url: "/api/edits/restore", body: { saved: "before" } },
     ]);
   });
 
