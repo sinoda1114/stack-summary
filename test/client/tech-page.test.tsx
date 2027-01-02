@@ -158,6 +158,115 @@ describe("技術詳細", () => {
     expect(screen.getByRole("textbox", { name: "理由" })).toHaveProperty("value", "安定");
   });
 
+  it("状態を保存した後に分類とタグを保存しても、開いた後で変わった分類とタグを元へ戻さない", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const server = stubStoredTech();
+    renderPage();
+    const category = await screen.findByRole("combobox", { name: "大分類" });
+    await waitFor(() => expect(category).toHaveProperty("disabled", false));
+
+    server.saveElsewhere({ categoryId: "backend", subcategoryIds: ["sub-web"], tags: [...detail("", "").tags, { name: "Cloudflare", kind: "vendor", source: "user" }] });
+    await choose(user, "状態", "採用中");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(category).toHaveProperty("value", "バックエンド"));
+    expect(screen.getByRole("button", { name: "分類とタグを保存" })).toHaveProperty("disabled", true);
+
+    await user.type(screen.getByRole("combobox", { name: "プロジェクトのタグ" }), "line-send{Enter}");
+    await user.click(screen.getByRole("button", { name: "分類とタグを保存" }));
+    await screen.findByText("分類とタグを保存しました");
+    expect(server.sent.at(-1)).toEqual({
+      tags: [
+        { name: "Edge", kind: "topic" },
+        { name: "Cloudflare", kind: "vendor" },
+        { name: "line-send", kind: "project" },
+      ],
+    });
+  });
+
+  it("状態を保存しても、書きかけの分類とタグは残る。触っていない種類のタグは、変わった後のものを送る", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const server = stubStoredTech();
+    renderPage();
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "大分類" })).toHaveProperty("disabled", false));
+    await choose(user, "大分類", "インフラ");
+    await user.type(screen.getByRole("combobox", { name: "プロジェクトのタグ" }), "line-send{Enter}");
+
+    server.saveElsewhere({ categoryId: "backend", tags: [...detail("", "").tags, { name: "Cloudflare", kind: "vendor", source: "user" }] });
+    await choose(user, "状態", "採用中");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    await screen.findByText("Cloudflare");
+    await user.click(screen.getByRole("button", { name: "分類とタグを保存" }));
+    await screen.findByText("分類とタグを保存しました");
+    expect(server.sent.at(-1)).toEqual({
+      categoryId: "infra",
+      subcategoryIds: [],
+      tags: [
+        { name: "Edge", kind: "topic" },
+        { name: "Cloudflare", kind: "vendor" },
+        { name: "line-send", kind: "project" },
+      ],
+    });
+
+    server.saveElsewhere({ categoryId: "backend", tags: [] });
+    await choose(user, "状態", "様子見");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "大分類" })).toHaveProperty("value", "バックエンド"));
+    expect(screen.queryByText("line-send")).toBeNull();
+  });
+
+  it("選んでから元に戻した分類とタグは、状態を保存した後も、別の画面の分類とタグを上書きしない", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    const server = stubStoredTech();
+    server.saveElsewhere({ categoryId: "backend", subcategoryIds: ["sub-web"] });
+    renderPage();
+    const category = await screen.findByRole("combobox", { name: "大分類" });
+    await waitFor(() => expect(category).toHaveProperty("value", "バックエンド"));
+    await choose(user, "大分類", "インフラ");
+    await choose(user, "大分類", "バックエンド");
+    await choose(user, "小分類", "エッジ");
+    await choose(user, "小分類", "エッジ");
+    await user.type(screen.getByRole("combobox", { name: "話題のタグ" }), "x{Enter}{Backspace}");
+    expect(screen.getByRole("button", { name: "分類とタグを保存" })).toHaveProperty("disabled", true);
+
+    server.saveElsewhere({ categoryId: "infra", subcategoryIds: [], tags: [] });
+    await choose(user, "状態", "採用中");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(category).toHaveProperty("value", "インフラ"));
+    expect(screen.queryByText("Edge")).toBeNull();
+    expect(screen.getByRole("button", { name: "分類とタグを保存" })).toHaveProperty("disabled", true);
+  });
+
+  it("状態と分類は 1 つずつ保存し、片方の応答を待つ間は、もう片方を保存できない", async () => {
+    stubBrowser();
+    const user = userEvent.setup();
+    stubStoredTech();
+    const answer = globalThis.fetch;
+    const held: (() => void)[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        await new Promise<void>((resume) => held.push(resume));
+      }
+      return answer(input, init);
+    });
+    renderPage();
+    const saveStatus = await screen.findByRole("button", { name: "保存" });
+    const saveTags = screen.getByRole("button", { name: "分類とタグを保存" });
+    await user.type(screen.getByRole("combobox", { name: "プロジェクトのタグ" }), "line-send{Enter}");
+    await choose(user, "状態", "採用中");
+
+    await user.click(saveStatus);
+    expect(saveTags).toHaveProperty("disabled", true);
+    held[0]?.();
+    await waitFor(() => expect(saveTags).toHaveProperty("disabled", false));
+    await user.click(saveTags);
+    expect(saveStatus).toHaveProperty("disabled", true);
+    held[1]?.();
+    await waitFor(() => expect(saveStatus).toHaveProperty("disabled", false));
+  });
+
   it("公式サイトを別のタブで開くリンクを出し、直したときだけ送る", async () => {
     stubBrowser();
     const user = userEvent.setup();
@@ -461,6 +570,34 @@ function stubApi() {
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+
+function stubStoredTech() {
+  const answer = stubApi();
+  const sent: object[] = [];
+  let stored = detail("unrated", "");
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) !== "/api/techs/tech-1") {
+      return answer(input, init);
+    }
+    if (init?.method === "PATCH") {
+      const patch = JSON.parse(String(init.body)) as Partial<typeof stored>;
+      sent.push(patch);
+      stored = { ...stored, ...patch, tags: patch.tags?.map((tag) => ({ ...tag, source: "user" })) ?? stored.tags };
+    }
+    return Response.json({ success: true, data: stored, error: null });
+  });
+  return {
+    sent,
+    saveElsewhere(next: Partial<typeof stored>): void {
+      stored = { ...stored, ...next };
+    },
+  };
+}
+
+async function choose(user: ReturnType<typeof userEvent.setup>, label: string, option: string): Promise<void> {
+  await user.click(screen.getByRole("combobox", { name: label }));
+  await user.click(await screen.findByRole("option", { name: option }));
 }
 
 function patchBody(fetchMock: ReturnType<typeof stubApi>): unknown {
